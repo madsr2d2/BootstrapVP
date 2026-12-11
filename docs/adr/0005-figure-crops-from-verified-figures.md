@@ -5,7 +5,7 @@ Every Figure crop the vision step sees is rendered with PyMuPDF from its Verifie
 This reverses ADR 0003's "PyMuPDF caption-anchored crops are not needed as a fallback". Two things changed:
 
 - **The requirement.** Figures carry Normative content that the prose does not repeat, so every crop must be right, not most of them. Downstream work depends on it.
-- **The measurement** (#5). Against the 43 verified regions, docling's crop agrees (IoU ≥ 0.9) for 34 Figures. Even among those 34, 4 crops leave part of the verified region out, by up to 13 pt (Figure 35). Agreement is a triage signal, not a guarantee. The other 9 are unpaired, mispaired or misaligned (ADR 0003). PyMuPDF renders the verified region itself, so it is right whenever the review is.
+- **The measurement** (#5). Against the 43 verified regions, docling's crop agrees (IoU ≥ 0.9) for 34 Figures. Even among those 34, 4 crops leave part of the verified region out, by up to 13 pt (Figure 35). Agreement is a triage signal, not a guarantee. The other 9 are unpaired, mispaired or misaligned, as measured in #2 (ADR 0003). Each crop's provenance keeps docling's IoU, so the comparison can be re-run. PyMuPDF renders the verified region itself, so it is right whenever the review is.
 
 The issue asked us to pick per Figure, using docling's crop where it matches. Measured: 43 crops from PyMuPDF, 0 from docling. One source also keeps the provenance simple.
 

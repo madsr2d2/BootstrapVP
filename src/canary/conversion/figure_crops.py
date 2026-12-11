@@ -40,7 +40,10 @@ class FigureCrop(BaseModel):
     verified: bool
     verdict_fingerprint: str | None
     """The fingerprint of the verdict the crop was cut under, to tell if it changed since."""
+    docling_iou: float | None
+    """How far docling's own crop overlapped the Figure's region, kept to re-check ADR 0005."""
     crop_path: str | None
+    """The crop file; relative to ``figure-crops.json`` once written there."""
 
 
 class UnverifiedFigures(Exception):
@@ -62,6 +65,8 @@ def cut_figure_crops(
     import pymupdf
 
     out_dir.mkdir(parents=True, exist_ok=True)
+    for old in out_dir.glob("figure-*.png"):  # a Figure no longer verified keeps no crop
+        old.unlink()
     crops = []
     with pymupdf.open(pdf) as document:
         for figure in registry:
@@ -80,6 +85,7 @@ def cut_figure_crops(
                     region_source=verdicts[figure.number].region_source if region else None,
                     verified=region is not None,
                     verdict_fingerprint=verdicts[figure.number].fingerprint if region else None,
+                    docling_iou=figure.docling_iou,
                     crop_path=crop_path,
                 )
             )
@@ -87,8 +93,16 @@ def cut_figure_crops(
 
 
 def write_figure_crops(crops: list[FigureCrop], path: Path) -> None:
+    """Write the crops' provenance to ``path``, with crop files relative to it."""
+    import os
+
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps([crop.model_dump() for crop in crops], indent=1))
+    entries = [
+        crop.model_dump()
+        | {"crop_path": crop.crop_path and Path(os.path.relpath(crop.crop_path, path.parent)).as_posix()}
+        for crop in crops
+    ]
+    path.write_text(json.dumps(entries, indent=1))
 
 
 def load_vision_crops(crops_path: Path, verdicts_path: Path) -> list[FigureCrop]:
@@ -97,7 +111,10 @@ def load_vision_crops(crops_path: Path, verdicts_path: Path) -> list[FigureCrop]
     A crop is refused when its Figure was not verified, when its verdict is no longer
     the one it was cut under, or when its file is gone.
     """
-    crops = [FigureCrop.model_validate(c) for c in json.loads(crops_path.read_text())]
+    crops = [
+        crop.model_copy(update={"crop_path": crop.crop_path and str(crops_path.parent / crop.crop_path)})
+        for crop in map(FigureCrop.model_validate, json.loads(crops_path.read_text()))
+    ]
     verdicts = load_verdicts(verdicts_path)
     refused = [
         crop.number

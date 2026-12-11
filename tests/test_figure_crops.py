@@ -55,7 +55,7 @@ def test_a_verified_figure_is_cut_from_its_region_with_padding_and_provenance(tm
 
     [crop] = cut_figure_crops(make_pdf(tmp_path / "s.pdf"), [entry], {1: confirmed(entry)}, tmp_path / "out")
 
-    assert crop.model_dump(exclude={"crop_path", "verdict_fingerprint"}) == {
+    assert crop.model_dump(exclude={"crop_path", "verdict_fingerprint", "docling_iou"}) == {
         "number": 1,
         "caption": "Figure 1 — Box",
         "page": 1,
@@ -67,7 +67,7 @@ def test_a_verified_figure_is_cut_from_its_region_with_padding_and_provenance(tm
         "verified": True,
     }
     assert crop.crop_path is not None
-    image = pymupdf.Pixmap(str(tmp_path / "out" / crop.crop_path))
+    image = pymupdf.Pixmap(crop.crop_path)
     # (300 + 2 * 4) pt by (200 + 2 * 4) pt at 220 dpi
     assert (image.width, image.height) == pytest.approx((941, 636), abs=1)
 
@@ -166,3 +166,37 @@ def test_figures_in_the_clause_records_link_their_verified_crop_and_nothing_else
     assert (two.crop_path, two.bbox, two.verified) == (None, None, False)
     assert loose == records[0].figures[2]
     assert unplaced == [3]
+
+
+def test_the_vision_step_finds_crops_from_any_working_directory(tmp_path, monkeypatch):
+    entry = figure(1)
+    verdicts_path = tmp_path / "figure-review.json"
+    record_verdict(verdicts_path, confirmed(entry))
+    monkeypatch.chdir(tmp_path)
+    crops = cut_figure_crops(make_pdf(Path("s.pdf")), [entry], load_verdicts(verdicts_path), Path("out/crops"))
+    write_figure_crops(crops, Path("out/figure-crops.json"))
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    monkeypatch.chdir(elsewhere)
+
+    [crop] = load_vision_crops(tmp_path / "out/figure-crops.json", verdicts_path)
+
+    assert Path(crop.crop_path or "").is_file()
+
+
+def test_cutting_again_leaves_no_crop_of_a_figure_no_longer_verified(tmp_path):
+    entry = figure(1)
+    pdf = make_pdf(tmp_path / "s.pdf")
+    cut_figure_crops(pdf, [entry], {1: confirmed(entry)}, tmp_path / "out")
+
+    cut_figure_crops(pdf, [entry], {}, tmp_path / "out")
+
+    assert list((tmp_path / "out").glob("*.png")) == []
+
+
+def test_each_crop_records_how_far_docling_agreed(tmp_path):
+    entry = figure(1).model_copy(update={"docling_iou": 0.93})
+
+    [crop] = cut_figure_crops(make_pdf(tmp_path / "s.pdf"), [entry], {1: confirmed(entry)}, tmp_path / "out")
+
+    assert crop.docling_iou == 0.93

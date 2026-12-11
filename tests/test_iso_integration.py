@@ -140,14 +140,21 @@ def test_every_verified_figure_is_cropped_from_its_verified_region(tmp_path):
     crops = cut_figure_crops(PDF, registry, verdicts, tmp_path)
 
     aligned = 0
-    for crop, figure in zip(crops, registry, strict=True):
-        region = verified_region(figure, verdicts)
-        assert region is not None and crop.crop_path is not None
-        image = pymupdf.Pixmap(crop.crop_path)
-        x0, y0, x1, y1 = region
-        pad, scale = crop.padding, crop.dpi / 72
-        expected = ((x1 - x0 + 2 * pad) * scale, (y1 - y0 + 2 * pad) * scale)
-        # Never smaller than the padded region; PyMuPDF rounds each edge out to a pixel.
-        grown = (image.width - expected[0], image.height - expected[1])
-        aligned += crop.region == region and all(0 <= g < 2 for g in grown)
+    pages: dict[int, pymupdf.Pixmap] = {}
+    with pymupdf.open(PDF) as document:
+        for crop, figure in zip(crops, registry, strict=True):
+            region = verified_region(figure, verdicts)
+            assert region is not None and crop.crop_path is not None
+            image = pymupdf.Pixmap(crop.crop_path)
+            # The same spot cut from the whole page, rendered on its own at the same dpi.
+            if figure.page not in pages:
+                pages[figure.page] = document[figure.page - 1].get_pixmap(dpi=crop.dpi)
+            scale, pad = crop.dpi / 72, crop.padding
+            x0, y0, x1, y1 = region
+            spot = (pymupdf.Rect(x0 - pad, y0 - pad, x1 + pad, y1 + pad) * scale).irect
+            expected = pymupdf.Pixmap(pymupdf.csRGB, spot, False)
+            expected.copy(pages[figure.page], spot)
+            aligned += (image.width, image.height) == (spot.width, spot.height) and (
+                image.samples == expected.samples
+            )
     assert aligned == 43
