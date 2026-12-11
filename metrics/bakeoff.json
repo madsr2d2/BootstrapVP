@@ -1,0 +1,139 @@
+{
+  "specification": {
+    "source": "ISO_11898_1_CAN_bus_link.pdf",
+    "contents_clauses": 97,
+    "figure_captions": 43,
+    "informative_blocks": 60,
+    "figure_label_words_in_text_layer": 0
+  },
+  "candidates": {
+    "docling": {
+      "settings": "do_ocr=False, TableFormer ACCURATE, picture images",
+      "wall_seconds": 186.5482,
+      "clauses": {
+        "id_recall": 1.0,
+        "title_recall": 1.0,
+        "page_anchor_accuracy": 1.0,
+        "unlisted_clauses": 0
+      },
+      "word_ratio": 0.9546,
+      "informative_recall": 0.9333,
+      "figures": {
+        "recall": 0.5814,
+        "anchoring": 0.9767
+      },
+      "figure_text_leakage": null,
+      "tables": {
+        "cell_accuracy": {
+          "Table 4, p. 22": null,
+          "Table 4 (continued), p. 23": null,
+          "Table 8, p. 42": null,
+          "Table 11, p. 61": null,
+          "Table 13, p. 62": null
+        },
+        "mean_cell_accuracy": null
+      },
+      "figure_crops": {
+        "checked": 0,
+        "complete": 0,
+        "of": 3
+      }
+    },
+    "docling-formula": {
+      "settings": "as docling, plus formula enrichment",
+      "wall_seconds": 511.3364,
+      "clauses": {
+        "id_recall": 1.0,
+        "title_recall": 1.0,
+        "page_anchor_accuracy": 1.0,
+        "unlisted_clauses": 0
+      },
+      "word_ratio": 0.969,
+      "informative_recall": 0.9333,
+      "figures": {
+        "recall": 0.5814,
+        "anchoring": 0.9767
+      },
+      "figure_text_leakage": null,
+      "tables": {
+        "cell_accuracy": {
+          "Table 4, p. 22": null,
+          "Table 4 (continued), p. 23": null,
+          "Table 8, p. 42": null,
+          "Table 11, p. 61": null,
+          "Table 13, p. 62": null
+        },
+        "mean_cell_accuracy": null
+      },
+      "figure_crops": {
+        "checked": 0,
+        "complete": 0,
+        "of": 3
+      }
+    },
+    "pymupdf4llm": {
+      "settings": "legacy rule-based path (no layout model, no OCR)",
+      "wall_seconds": 18.151,
+      "clauses": {
+        "id_recall": 1.0,
+        "title_recall": 0.9175,
+        "page_anchor_accuracy": 0.9485,
+        "unlisted_clauses": 0
+      },
+      "word_ratio": 1.3374,
+      "informative_recall": 0.9667,
+      "figures": {
+        "recall": 0.5814,
+        "anchoring": 0.9767
+      },
+      "figure_text_leakage": null,
+      "tables": {
+        "cell_accuracy": {
+          "Table 4, p. 22": null,
+          "Table 4 (continued), p. 23": null,
+          "Table 8, p. 42": null,
+          "Table 11, p. 61": null,
+          "Table 13, p. 62": null
+        },
+        "mean_cell_accuracy": null
+      },
+      "figure_crops": {
+        "checked": 0,
+        "complete": 0,
+        "of": 3
+      }
+    },
+    "marker": {
+      "settings": "marker-pdf 2.2.1, --mode no_ocr, CPU",
+      "wall_seconds": 9.5072,
+      "clauses": {
+        "id_recall": 0.567,
+        "title_recall": 0.5052,
+        "page_anchor_accuracy": 0.567,
+        "unlisted_clauses": 0
+      },
+      "word_ratio": 0.9475,
+      "informative_recall": 0.1833,
+      "figures": {
+        "recall": 0.0233,
+        "anchoring": 0.7674
+      },
+      "figure_text_leakage": null,
+      "tables": {
+        "cell_accuracy": {
+          "Table 4, p. 22": null,
+          "Table 4 (continued), p. 23": null,
+          "Table 8, p. 42": null,
+          "Table 11, p. 61": null,
+          "Table 13, p. 62": null
+        },
+        "mean_cell_accuracy": null
+      },
+      "figure_crops": {
+        "checked": 0,
+        "complete": 0,
+        "of": 3
+      }
+    }
+  }
+}

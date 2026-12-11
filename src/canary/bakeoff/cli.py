@@ -1,0 +1,193 @@
+"""``canary-bakeoff``: convert the Specification with each candidate, score, write metrics.
+
+Raw parser output is cached under ``--out``; delete a candidate's directory there to
+reconvert it. Only the metrics file is meant to be committed (ADR 0001).
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from collections.abc import Callable
+from dataclasses import dataclass
+from pathlib import Path
+
+from canary.bakeoff import runners
+from canary.bakeoff.gold import Gold, load_or_create_gold, write_checklist
+from canary.bakeoff.reference import FigureRegion, Reference, load_figure_regions, load_reference
+from canary.bakeoff.scoring import (
+    FigureLabels,
+    best_table_accuracy,
+    clause_structure,
+    figure_scores,
+    figure_text_leakage,
+    informative_recall,
+    word_ratio,
+)
+from canary.conversion.adapters import docling, marker, pymupdf4llm
+from canary.conversion.clauses import build_clause_records
+from canary.conversion.export import write_records
+from canary.conversion.records import ClauseRecord, Element
+
+DEFAULT_PDF = Path("specs/local/ISO_11898_1_CAN_bus_link.pdf")
+DEFAULT_OUT = Path("out/bakeoff")
+DEFAULT_GOLD = Path("specs/local/gold/bakeoff-gold.json")
+DEFAULT_METRICS = Path("metrics/bakeoff.json")
+
+
+@dataclass(frozen=True)
+class Candidate:
+    name: str
+    settings: str
+    run: Callable[[Path, Path], object]
+    load: Callable[[Path], list[Element]]
+
+
+CANDIDATES = [
+    Candidate(
+        "docling",
+        "do_ocr=False, TableFormer ACCURATE, picture images",
+        lambda pdf, work: runners.run_docling(pdf, work, formula_enrichment=False),
+        docling.load_elements,
+    ),
+    Candidate(
+        "docling-formula",
+        "as docling, plus formula enrichment",
+        lambda pdf, work: runners.run_docling(pdf, work, formula_enrichment=True),
+        docling.load_elements,
+    ),
+    Candidate(
+        "pymupdf4llm",
+        "legacy rule-based path (no layout model, no OCR)",
+        runners.run_pymupdf4llm,
+        pymupdf4llm.load_elements,
+    ),
+    Candidate(
+        "marker",
+        "marker-pdf 2.2.1, --mode no_ocr, CPU",
+        runners.run_marker,
+        marker.load_elements,
+    ),
+]
+
+
+def score_candidate(
+    records: list[ClauseRecord],
+    reference: Reference,
+    regions: dict[int, FigureRegion],
+    gold: Gold,
+    name: str,
+) -> dict:
+    labels = {
+        n: FigureLabels(page=r.page, words=r.label_words)
+        for n, r in regions.items()
+        if r.label_words
+    }
+    tables = {
+        f"{t.name}, p. {t.page}": (
+            round(best_table_accuracy(records, t.cells, page=t.page), 4) if t.cells else None
+        )
+        for t in gold.tables
+    }
+    labelled = [v for v in tables.values() if v is not None]
+    verdicts = [c.verdicts.get(name) for c in gold.crops]
+    return {
+        "clauses": clause_structure(records, reference.toc).model_dump(),
+        "word_ratio": round(word_ratio(records, pdf_words=reference.body_words), 4),
+        "informative_recall": round(informative_recall(records, reference.informative_per_page), 4),
+        "figures": figure_scores(
+            records, reference.figures, contents_ids={e.clause_id for e in reference.toc}
+        ).model_dump(),
+        # Not measurable when no Figure has label text in the PDF's text layer.
+        "figure_text_leakage": figure_text_leakage(records, labels) if labels else None,
+        "tables": {
+            "cell_accuracy": tables,
+            "mean_cell_accuracy": round(sum(labelled) / len(labelled), 4) if labelled else None,
+        },
+        "figure_crops": {
+            "checked": sum(v is not None for v in verdicts),
+            "complete": sum(v is True for v in verdicts),
+            "of": len(verdicts),
+        },
+    }
+
+
+def _crop_for_checklist(records: list[ClauseRecord], number: int, page: int) -> str | None:
+    """The crop paired with this Figure's caption, else any uncaptioned crops on its page."""
+    figures = [f for r in records for f in r.figures if f.crop_path]
+    for f in figures:
+        if f.number == number:
+            return f.crop_path
+    loose = [f.crop_path for f in figures if f.number is None and f.page == page]
+    return f"uncaptioned crops on this page: {', '.join(map(str, loose))}" if loose else None
+
+
+def _round(value):
+    if isinstance(value, float):
+        return round(value, 4)
+    if isinstance(value, dict):
+        return {k: _round(v) for k, v in value.items()}
+    return value
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--pdf", type=Path, default=DEFAULT_PDF)
+    parser.add_argument("--out", type=Path, default=DEFAULT_OUT)
+    parser.add_argument("--gold", type=Path, default=DEFAULT_GOLD)
+    parser.add_argument("--metrics", type=Path, default=DEFAULT_METRICS)
+    parser.add_argument(
+        "--only", nargs="+", choices=[c.name for c in CANDIDATES], help="run only these"
+    )
+    args = parser.parse_args(argv)
+
+    if not args.pdf.exists():
+        print(f"Specification PDF not found: {args.pdf} (see ADR 0001)", file=sys.stderr)
+        return 2
+
+    candidates = [c for c in CANDIDATES if not args.only or c.name in args.only]
+    reference = load_reference(args.pdf)
+    regions = load_figure_regions(args.pdf)
+    gold = load_or_create_gold(args.gold, [c.name for c in CANDIDATES])
+
+    previous = json.loads(args.metrics.read_text()) if args.metrics.exists() else {}
+    results: dict = dict(previous.get("candidates", {}))
+    crop_paths: dict[str, dict[int, str | None]] = {}
+    for candidate in CANDIDATES:
+        workdir = args.out / candidate.name
+        if candidate in candidates:
+            print(f"[{candidate.name}] converting (cached if already done)...", flush=True)
+            candidate.run(args.pdf, workdir)
+        elif runners.recorded_wall_seconds(workdir) is None:
+            continue  # not selected and never finished converting
+        records = build_clause_records(candidate.load(workdir))
+        write_records(records, workdir / "records")
+        crop_paths[candidate.name] = {
+            crop.figure: _crop_for_checklist(records, crop.figure, crop.page) for crop in gold.crops
+        }
+        results[candidate.name] = {
+            "settings": candidate.settings,
+            "wall_seconds": _round(runners.recorded_wall_seconds(workdir)),
+            **score_candidate(records, reference, regions, gold, candidate.name),
+        }
+
+    write_checklist(args.gold.with_name("CHECKLIST.md"), gold, args.gold, regions, crop_paths)
+    metrics = {
+        "specification": {
+            "source": args.pdf.name,
+            "contents_clauses": len(reference.toc),
+            "figure_captions": len(reference.figures),
+            "informative_blocks": reference.informative_total,
+            "figure_label_words_in_text_layer": sum(len(r.label_words) for r in regions.values()),
+        },
+        "candidates": _round(results),
+    }
+    args.metrics.parent.mkdir(parents=True, exist_ok=True)
+    args.metrics.write_text(json.dumps(metrics, indent=2) + "\n")
+    print(f"Wrote {args.metrics}; gold checklist at {args.gold.with_name('CHECKLIST.md')}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

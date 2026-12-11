@@ -4,3 +4,8 @@ specs/local/
 
 # Outputs derived from licensed specs (ADR 0001): never commit
 out/
+
+# Python tooling
+__pycache__/
+.pytest_cache/
+.venv/

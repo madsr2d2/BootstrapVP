@@ -1,0 +1,53 @@
+[project]
+name = "canary"
+version = "0.1.0"
+description = "Turns protocol Specifications into traceable, provably-checked Requirements for cocotb / PyUVM testbenches"
+authors = [{ name = "madsr2d2" }]
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "pydantic>=2.7",
+    "pymupdf>=1.24",
+]
+
+[project.scripts]
+canary-bakeoff = "canary.bakeoff.cli:main"
+
+[dependency-groups]
+# Candidate parsers for the Conversion bake-off (issue #1). marker runs separately
+# through `uvx`, because its pins clash with docling's.
+bakeoff = [
+    "pymupdf4llm>=2.2",
+    "docling>=2.158",
+    "torch>=2.4",
+    "torchvision>=0.19",
+]
+dev = [
+    "pytest>=8",
+    "pyright>=1.1.380",
+]
+
+[tool.uv]
+default-groups = ["dev", "bakeoff"]
+
+# The machine has no GPU: take PyTorch from the CPU-only index.
+[tool.uv.sources]
+torch = [{ index = "pytorch-cpu" }]
+torchvision = [{ index = "pytorch-cpu" }]
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"
+
+[tool.pyright]
+include = ["src", "tests"]
+pythonVersion = "3.12"
+typeCheckingMode = "standard"
+
+[build-system]
+requires = ["uv_build>=0.13.14,<0.14.0"]
+build-backend = "uv_build"
