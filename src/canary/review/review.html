@@ -41,7 +41,6 @@
   .crop { display: block; background: #fff; border: 1px solid var(--line); padding: 4px; }
   .crop img, .crop canvas { display: block; width: 100%; height: auto; }
   .none { padding: 16px; color: var(--bad); background: #fff; border: 1px dashed var(--bad); }
-  textarea { width: 100%; font: inherit; min-height: 64px; padding: 8px; border: 1px solid var(--line); border-radius: 6px; }
   .hint { font-size: 13px; color: var(--muted); }
   .hint.edit { color: var(--edit); }
   footer { position: fixed; bottom: 0; left: 0; right: 0; z-index: 3; background: #fff; border-top: 1px solid var(--line);
@@ -199,6 +198,8 @@ function render() {
     : "";
   const noRegion = box ? "" : '<div class="none">No region found for this Figure: tap “Adjust box” to draw it.</div>';
   const note = (verdicts[card.number] && verdicts[card.number].note) || card.note || "";
+  const noteShown = note && s !== "verified"
+    ? `<h3>Why it was marked wrong</h3><p>${escapeHtml(note)}</p>` : "";
   main.innerHTML = `
     <div class="head"><h2>Figure ${card.number}</h2><span class="pill">p. ${card.page}</span>
       <span class="pill ${s}">${s}</span>${docling}${drawn ? '<span class="pill human">box drawn by hand</span>' : ""}</div>
@@ -218,8 +219,8 @@ function render() {
     <h3>Crop the vision model will get</h3>${noRegion}${crop}
     <div class="crop" style="padding:4px"><canvas id="preview" style="display:none"></canvas></div>
     <p class="hint">A box you adjust is previewed from the page image; the full-resolution crop is re-cut when the page is regenerated.</p>
-    <h3>Note</h3>
-    <textarea id="note" placeholder="What is wrong? e.g. bottom labels cut off, includes Figure 12">${escapeHtml(note)}</textarea>`;
+    <p class="hint">Use ✗ Wrong only for what a box cannot fix: a wrong caption, a Figure split over two pages, drawings no single box can separate.</p>
+    ${noteShown}`;
 
   $("adjust").onclick = () => {
     if (!box) box = [0.2, 0.2, 0.8, 0.5];  // a starting box to drag into place
@@ -274,6 +275,12 @@ async function decide(correct) {
     flash("Draw the box first: tap “Adjust box”.");
     return;
   }
+  let note = "";
+  if (!correct) {
+    // A box fixes most problems; what is left needs saying.
+    note = (window.prompt("What's wrong that a box cannot fix? (e.g. wrong caption, Figure split over two pages)") || "").trim();
+    if (!note) return;
+  }
   // A box that differs from the heuristic's is recorded as drawn by hand.
   const drawn = correct && !same(box, card.heuristic_region);
   const [w, h] = card.page_size;
@@ -282,7 +289,7 @@ async function decide(correct) {
     fingerprint: drawn ? card.pairing_fingerprint : card.fingerprint,
     correct,
     region: drawn ? box.map((v, i) => Math.round(v * (i % 2 ? h : w) * 10) / 10) : null,
-    note: $("note").value.trim(),
+    note,
     reviewed_at: new Date().toISOString(),
   };
   if (served) {
