@@ -7,13 +7,15 @@ from canary.bakeoff.scoring import (
     FigureLabels,
     best_table_accuracy,
     clause_structure,
+    figure_crop_alignment,
+    figure_gaps,
     figure_scores,
     figure_text_leakage,
     informative_recall,
     table_cell_accuracy,
     word_ratio,
 )
-from canary.conversion.records import FRONT_MATTER, Block, ClauseRecord, FigureEntry
+from canary.conversion.records import FRONT_MATTER, BBox, Block, ClauseRecord, FigureEntry
 
 
 def record(clause_id: str, title: str, page: int, **fields) -> ClauseRecord:
@@ -203,3 +205,51 @@ def test_an_extra_parsed_row_costs_only_its_own_cells_not_every_row_after_it():
     extra_row = "| Field | Bits |\n|---|---|\n| Field | Bits |\n| ID | 11 |\n| Spare | 4 |\n| End | 1 |"
 
     assert table_cell_accuracy(plain_gold, extra_row) == pytest.approx(8 / 10)
+
+
+def boxed(number: int, page: int, bbox) -> FigureEntry:
+    return figure(number, page).model_copy(update={"bbox": bbox})
+
+
+def test_a_crop_is_aligned_when_it_overlaps_its_own_figures_region():
+    # Figure number -> (page, box) of its caption-anchored region.
+    regions: dict[int, tuple[int, BBox]] = {
+        10: (37, (179, 286, 416, 337)),
+        11: (37, (179, 383, 416, 434)),
+        12: (37, (60, 480, 535, 530)),
+        13: (37, (60, 577, 535, 627)),
+    }
+    records = [
+        record(
+            "6.6",
+            "Layouts",
+            37,
+            figures=[
+                boxed(10, 37, (178, 382, 417, 434)),  # cropped the next Figure down
+                boxed(11, 37, (179, 380, 416, 440)),
+                boxed(12, 37, (60, 470, 300, 530)),  # cut in half: IoU below 0.5
+                figure(13, 37, crop=None),
+            ],
+        )
+    ]
+
+    assert figure_crop_alignment(records, regions) == pytest.approx(1 / 4)
+
+
+def test_crop_alignment_is_not_measurable_without_crop_boxes():
+    records = [record("6.6", "Layouts", 37, figures=[figure(10, 37)])]
+
+    assert figure_crop_alignment(records, {10: (37, (0.0, 0.0, 10.0, 10.0))}) is None
+
+
+def test_figure_gaps_count_uncaptioned_crops_and_name_captions_never_found():
+    records = [
+        record(FRONT_MATTER, "Front matter", 6, figures=[figure(1, 6), figure(None, 6)]),
+        record("5.2", "Frames", 16, figures=[figure(2, 16, crop=None), figure(None, 16)]),
+        record("6.1", "Basics", 20, figures=[figure(None, 20, crop=None)]),  # no crop: not a picture
+    ]
+
+    gaps = figure_gaps(records, REFERENCE_FIGURES)
+
+    assert gaps.uncaptioned_crops == 2
+    assert gaps.missing_captions == [3, 4]

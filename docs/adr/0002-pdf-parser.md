@@ -17,7 +17,7 @@ docling is the only candidate with perfect Clause structure, and its text is nei
 ## What the bake-off also showed
 
 - **Figure labels are not text in this PDF.** Every Figure is drawn with outlined vector paths: the Figure regions hold no text-layer characters at all (`figure_label_words_in_text_layer: 0`). So no parser can leak labels into the body without OCR, and the leakage metric is recorded as not measurable. Figure content can only come from an image, which supports the planned vision-model transcription.
-- **Figure recall is weak for every parser.** docling and pymupdf4llm each capture 25 of 43, for different reasons. docling reads 17 frame-layout Figures as tables, with the Figure caption as the table caption and no image. pymupdf4llm crops most Figures but often writes images apart from their captions (31 of its crops are uncaptioned), and the harness pairs a caption only with an image right next to it. Captions locate every Figure from the raw PDF, so Figure crops should be rendered by caption-anchored regions with PyMuPDF, independent of the parser.
+- **Figure recall is weak for every parser.** docling and pymupdf4llm each capture 25 of 43, for different reasons. docling reads 17 frame-layout Figures as tables, with the Figure caption as the table caption and no image. pymupdf4llm crops most Figures but often writes images apart from their captions (31 of its crops are uncaptioned), and the harness pairs a caption only with an image right next to it. Captions locate every Figure from the raw PDF, so Figure crops should be rendered by caption-anchored regions with PyMuPDF, independent of the parser. *(Superseded by ADR 0003: docling's own table images give 40 of 43 crops, so PyMuPDF crops are not needed.)*
 
 ## Still open
 

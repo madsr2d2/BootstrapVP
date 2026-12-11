@@ -16,8 +16,11 @@ from pathlib import Path
 from canary.conversion.adapters.docling import DOCLING_JSON, DOCLING_MARKDOWN
 from canary.conversion.adapters.marker import MARKER_DIR
 from canary.conversion.adapters.pymupdf4llm import PYMUPDF4LLM_JSON
+from canary.conversion.profiles import ConversionProfile
 
 TIMING_JSON = "timing.json"
+PROFILE_JSON = "profile.json"
+PROFILING_JSON = "profiling.json"
 
 # marker runs in its own uvx environment: its pins clash with docling's.
 MARKER_COMMAND = ["uvx", "--python", "3.12", "--from", "marker-pdf==2.2.1", "marker_single"]
@@ -33,6 +36,10 @@ def _timed(workdir: Path, run) -> float:
     return seconds
 
 
+class StaleConversion(Exception):
+    """A cached conversion was made under a different Conversion profile."""
+
+
 def recorded_wall_seconds(workdir: Path) -> float | None:
     path = workdir / TIMING_JSON
     if not path.exists():
@@ -40,43 +47,65 @@ def recorded_wall_seconds(workdir: Path) -> float | None:
     return json.loads(path.read_text())["wall_seconds"]
 
 
-def run_docling(pdf: Path, workdir: Path, *, formula_enrichment: bool) -> Path:
-    """Convert with docling: no OCR, accurate TableFormer, picture images kept.
+def recorded_profiling(workdir: Path) -> dict[str, dict] | None:
+    """docling's per-stage timings for a run: count and total seconds, largest first."""
+    path = workdir / PROFILING_JSON
+    if not path.exists():
+        return None
+    stages = {
+        stage: {"count": item["count"], "total_seconds": sum(item["times"])}
+        for stage, item in json.loads(path.read_text()).items()
+    }
+    return dict(sorted(stages.items(), key=lambda kv: kv[1]["total_seconds"], reverse=True))
+
+
+def run_docling(pdf: Path, workdir: Path, profile: ConversionProfile) -> Path:
+    """Convert with docling under a Conversion profile, with profiling on.
 
     Keeps the full DoclingDocument JSON (structure, page numbers, bounding boxes) and
-    docling's own Markdown export beside it. The JSON is the cache: it is reused, never
-    deleted, and the Markdown is regenerated from it if missing.
+    docling's own Markdown export beside it, with the profile and docling's per-stage
+    timings. The JSON is the cache: it is reused, never deleted, and the Markdown is
+    regenerated from it if missing.
     """
     out = workdir / DOCLING_JSON
     if out.exists():
+        recorded = workdir / PROFILE_JSON
+        if recorded.exists():
+            levers = profile.levers_changed_from(
+                ConversionProfile.model_validate_json(recorded.read_text())
+            )
+            if levers:
+                raise StaleConversion(
+                    f"{workdir} was converted under another profile (differs in "
+                    f"{', '.join(sorted(levers))}); delete it to reconvert"
+                )
         _docling_markdown(workdir)
         return out
 
     def convert() -> None:
         from docling.datamodel.base_models import InputFormat
-        from docling.datamodel.pipeline_options import (
-            PdfPipelineOptions,
-            TableFormerMode,
-            TableStructureOptions,
-        )
+        from docling.datamodel.settings import settings
         from docling.document_converter import DocumentConverter, PdfFormatOption
+        from docling.utils.profiling import ProfilingItem
         from docling_core.types.doc.base import ImageRefMode
+        from pydantic import TypeAdapter
 
-        options = PdfPipelineOptions()
-        options.do_ocr = False
-        options.do_table_structure = True
-        options.table_structure_options = TableStructureOptions(mode=TableFormerMode.ACCURATE)
-        options.generate_picture_images = True
-        options.images_scale = 2.0
-        options.do_formula_enrichment = formula_enrichment
+        settings.debug.profile_pipeline_timings = True
         converter = DocumentConverter(
-            format_options={InputFormat.PDF: PdfFormatOption(pipeline_options=options)}
+            format_options={
+                InputFormat.PDF: PdfFormatOption(pipeline_options=profile.pipeline_options())
+            }
         )
-        document = converter.convert(pdf).document
-        document.save_as_json(
+        result = converter.convert(pdf)
+        result.document.save_as_json(
             out, artifacts_dir=(workdir / "pictures").resolve(), image_mode=ImageRefMode.REFERENCED
         )
+        (workdir / PROFILING_JSON).write_bytes(
+            TypeAdapter(dict[str, ProfilingItem]).dump_json(result.timings, indent=2)
+        )
 
+    workdir.mkdir(parents=True, exist_ok=True)
+    (workdir / PROFILE_JSON).write_text(profile.model_dump_json(indent=2))
     _timed(workdir, convert)
     _docling_markdown(workdir)
     return out

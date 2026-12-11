@@ -8,20 +8,80 @@
   },
   "candidates": {
     "docling": {
-      "settings": "do_ocr=False, TableFormer ACCURATE, picture images",
-      "wall_seconds": 186.5482,
+      "settings": {
+        "base": "docling-formula",
+        "lever": {
+          "formula_enrichment": false
+        },
+        "profile": {
+          "formula_enrichment": false,
+          "table_images": false,
+          "layout_engine": "layout_object_detection",
+          "reading_order_separators": true,
+          "heading_hierarchy": false,
+          "table_engine": "docling_tableformer",
+          "cell_matching": true,
+          "num_threads": 4
+        }
+      },
+      "wall_seconds": 85.0086,
+      "profiling": {
+        "pipeline_total": {
+          "count": 1,
+          "total_seconds": 81.4267
+        },
+        "layout": {
+          "count": 26,
+          "total_seconds": 76.6253
+        },
+        "table_structure": {
+          "count": 90,
+          "total_seconds": 23.9161
+        },
+        "page_parse": {
+          "count": 90,
+          "total_seconds": 3.49
+        },
+        "doc_assemble": {
+          "count": 1,
+          "total_seconds": 1.1672
+        },
+        "reading_order": {
+          "count": 1,
+          "total_seconds": 0.8503
+        },
+        "layout_postprocess": {
+          "count": 90,
+          "total_seconds": 0.7272
+        },
+        "page_assemble": {
+          "count": 90,
+          "total_seconds": 0.0194
+        },
+        "doc_enrich": {
+          "count": 1,
+          "total_seconds": 0.0114
+        }
+      },
       "clauses": {
         "id_recall": 1.0,
         "title_recall": 1.0,
         "page_anchor_accuracy": 1.0,
         "unlisted_clauses": 0
       },
-      "word_ratio": 0.9546,
+      "word_ratio": 0.9508,
       "informative_recall": 0.9333,
       "figures": {
         "recall": 0.5814,
         "anchoring": 0.9767
       },
+      "figure_gaps": {
+        "uncaptioned_crops": 7,
+        "missing_captions": [
+          28
+        ]
+      },
+      "figure_crop_alignment": 0.5122,
       "figure_text_leakage": null,
       "tables": {
         "cell_accuracy": {
@@ -40,20 +100,78 @@
       }
     },
     "docling-formula": {
-      "settings": "as docling, plus formula enrichment",
-      "wall_seconds": 511.3364,
+      "settings": {
+        "base": null,
+        "lever": {},
+        "profile": {
+          "formula_enrichment": true,
+          "table_images": false,
+          "layout_engine": "layout_object_detection",
+          "reading_order_separators": true,
+          "heading_hierarchy": false,
+          "table_engine": "docling_tableformer",
+          "cell_matching": true,
+          "num_threads": 4
+        }
+      },
+      "wall_seconds": 421.14,
+      "profiling": {
+        "pipeline_total": {
+          "count": 1,
+          "total_seconds": 415.9627
+        },
+        "doc_enrich": {
+          "count": 1,
+          "total_seconds": 352.4595
+        },
+        "layout": {
+          "count": 31,
+          "total_seconds": 47.7944
+        },
+        "table_structure": {
+          "count": 90,
+          "total_seconds": 40.8517
+        },
+        "page_parse": {
+          "count": 90,
+          "total_seconds": 4.2429
+        },
+        "doc_assemble": {
+          "count": 1,
+          "total_seconds": 0.6054
+        },
+        "layout_postprocess": {
+          "count": 90,
+          "total_seconds": 0.5503
+        },
+        "reading_order": {
+          "count": 1,
+          "total_seconds": 0.4165
+        },
+        "page_assemble": {
+          "count": 90,
+          "total_seconds": 0.0185
+        }
+      },
       "clauses": {
         "id_recall": 1.0,
         "title_recall": 1.0,
         "page_anchor_accuracy": 1.0,
         "unlisted_clauses": 0
       },
-      "word_ratio": 0.969,
+      "word_ratio": 0.9651,
       "informative_recall": 0.9333,
       "figures": {
         "recall": 0.5814,
         "anchoring": 0.9767
       },
+      "figure_gaps": {
+        "uncaptioned_crops": 7,
+        "missing_captions": [
+          28
+        ]
+      },
+      "figure_crop_alignment": 0.5122,
       "figure_text_leakage": null,
       "tables": {
         "cell_accuracy": {
@@ -74,6 +192,7 @@
     "pymupdf4llm": {
       "settings": "legacy rule-based path (no layout model, no OCR)",
       "wall_seconds": 18.151,
+      "profiling": null,
       "clauses": {
         "id_recall": 1.0,
         "title_recall": 0.9175,
@@ -86,6 +205,11 @@
         "recall": 0.5814,
         "anchoring": 0.9767
       },
+      "figure_gaps": {
+        "uncaptioned_crops": 31,
+        "missing_captions": []
+      },
+      "figure_crop_alignment": null,
       "figure_text_leakage": null,
       "tables": {
         "cell_accuracy": {
@@ -106,6 +230,7 @@
     "marker": {
       "settings": "marker-pdf 2.2.1, --mode no_ocr, CPU",
       "wall_seconds": 9.5072,
+      "profiling": null,
       "clauses": {
         "id_recall": 0.567,
         "title_recall": 0.5052,
@@ -118,6 +243,695 @@
         "recall": 0.0233,
         "anchoring": 0.7674
       },
+      "figure_gaps": {
+        "uncaptioned_crops": 0,
+        "missing_captions": [
+          33
+        ]
+      },
+      "figure_crop_alignment": null,
+      "figure_text_leakage": null,
+      "tables": {
+        "cell_accuracy": {
+          "Table 4, p. 22": null,
+          "Table 4 (continued), p. 23": null,
+          "Table 8, p. 42": null,
+          "Table 11, p. 61": null,
+          "Table 13, p. 62": null
+        },
+        "mean_cell_accuracy": null
+      },
+      "figure_crops": {
+        "checked": 0,
+        "complete": 0,
+        "of": 3
+      }
+    },
+    "docling-threads16": {
+      "settings": {
+        "base": "docling-formula",
+        "lever": {
+          "num_threads": 16
+        },
+        "profile": {
+          "formula_enrichment": true,
+          "table_images": false,
+          "layout_engine": "layout_object_detection",
+          "reading_order_separators": true,
+          "heading_hierarchy": false,
+          "table_engine": "docling_tableformer",
+          "cell_matching": true,
+          "num_threads": 16
+        }
+      },
+      "wall_seconds": 192.4847,
+      "profiling": {
+        "pipeline_total": {
+          "count": 1,
+          "total_seconds": 188.4074
+        },
+        "doc_enrich": {
+          "count": 1,
+          "total_seconds": 140.1222
+        },
+        "layout": {
+          "count": 32,
+          "total_seconds": 38.6806
+        },
+        "table_structure": {
+          "count": 90,
+          "total_seconds": 26.5282
+        },
+        "page_parse": {
+          "count": 90,
+          "total_seconds": 3.1494
+        },
+        "doc_assemble": {
+          "count": 1,
+          "total_seconds": 0.76
+        },
+        "reading_order": {
+          "count": 1,
+          "total_seconds": 0.5397
+        },
+        "layout_postprocess": {
+          "count": 90,
+          "total_seconds": 0.4311
+        },
+        "page_assemble": {
+          "count": 90,
+          "total_seconds": 0.0214
+        }
+      },
+      "clauses": {
+        "id_recall": 1.0,
+        "title_recall": 1.0,
+        "page_anchor_accuracy": 1.0,
+        "unlisted_clauses": 0
+      },
+      "word_ratio": 0.9651,
+      "informative_recall": 0.9333,
+      "figures": {
+        "recall": 0.5814,
+        "anchoring": 0.9767
+      },
+      "figure_gaps": {
+        "uncaptioned_crops": 7,
+        "missing_captions": [
+          28
+        ]
+      },
+      "figure_crop_alignment": 0.5122,
+      "figure_text_leakage": null,
+      "tables": {
+        "cell_accuracy": {
+          "Table 4, p. 22": null,
+          "Table 4 (continued), p. 23": null,
+          "Table 8, p. 42": null,
+          "Table 11, p. 61": null,
+          "Table 13, p. 62": null
+        },
+        "mean_cell_accuracy": null
+      },
+      "figure_crops": {
+        "checked": 0,
+        "complete": 0,
+        "of": 3
+      }
+    },
+    "docling-table-images": {
+      "settings": {
+        "base": "docling-threads16",
+        "lever": {
+          "table_images": true
+        },
+        "profile": {
+          "formula_enrichment": true,
+          "table_images": true,
+          "layout_engine": "layout_object_detection",
+          "reading_order_separators": true,
+          "heading_hierarchy": false,
+          "table_engine": "docling_tableformer",
+          "cell_matching": true,
+          "num_threads": 16
+        }
+      },
+      "wall_seconds": 189.663,
+      "profiling": {
+        "pipeline_total": {
+          "count": 1,
+          "total_seconds": 185.767
+        },
+        "doc_enrich": {
+          "count": 1,
+          "total_seconds": 141.042
+        },
+        "layout": {
+          "count": 29,
+          "total_seconds": 35.9974
+        },
+        "table_structure": {
+          "count": 90,
+          "total_seconds": 27.3669
+        },
+        "page_parse": {
+          "count": 90,
+          "total_seconds": 3.1127
+        },
+        "doc_assemble": {
+          "count": 1,
+          "total_seconds": 0.8629
+        },
+        "layout_postprocess": {
+          "count": 90,
+          "total_seconds": 0.752
+        },
+        "reading_order": {
+          "count": 1,
+          "total_seconds": 0.4213
+        },
+        "page_assemble": {
+          "count": 90,
+          "total_seconds": 0.0192
+        }
+      },
+      "clauses": {
+        "id_recall": 1.0,
+        "title_recall": 1.0,
+        "page_anchor_accuracy": 1.0,
+        "unlisted_clauses": 0
+      },
+      "word_ratio": 0.9651,
+      "informative_recall": 0.9333,
+      "figures": {
+        "recall": 0.9302,
+        "anchoring": 0.9767
+      },
+      "figure_gaps": {
+        "uncaptioned_crops": 7,
+        "missing_captions": [
+          28
+        ]
+      },
+      "figure_crop_alignment": 0.8537,
+      "figure_text_leakage": null,
+      "tables": {
+        "cell_accuracy": {
+          "Table 4, p. 22": null,
+          "Table 4 (continued), p. 23": null,
+          "Table 8, p. 42": null,
+          "Table 11, p. 61": null,
+          "Table 13, p. 62": null
+        },
+        "mean_cell_accuracy": null
+      },
+      "figure_crops": {
+        "checked": 0,
+        "complete": 0,
+        "of": 3
+      }
+    },
+    "docling-no-cell-matching": {
+      "settings": {
+        "base": "docling-table-images",
+        "lever": {
+          "cell_matching": false
+        },
+        "profile": {
+          "formula_enrichment": true,
+          "table_images": true,
+          "layout_engine": "layout_object_detection",
+          "reading_order_separators": true,
+          "heading_hierarchy": false,
+          "table_engine": "docling_tableformer",
+          "cell_matching": false,
+          "num_threads": 16
+        }
+      },
+      "wall_seconds": 194.1691,
+      "profiling": {
+        "pipeline_total": {
+          "count": 1,
+          "total_seconds": 188.8932
+        },
+        "doc_enrich": {
+          "count": 1,
+          "total_seconds": 139.8698
+        },
+        "layout": {
+          "count": 36,
+          "total_seconds": 36.3523
+        },
+        "table_structure": {
+          "count": 90,
+          "total_seconds": 36.1836
+        },
+        "page_parse": {
+          "count": 90,
+          "total_seconds": 2.8903
+        },
+        "doc_assemble": {
+          "count": 1,
+          "total_seconds": 0.8602
+        },
+        "reading_order": {
+          "count": 1,
+          "total_seconds": 0.4295
+        },
+        "layout_postprocess": {
+          "count": 90,
+          "total_seconds": 0.2905
+        },
+        "page_assemble": {
+          "count": 90,
+          "total_seconds": 0.0163
+        }
+      },
+      "clauses": {
+        "id_recall": 1.0,
+        "title_recall": 1.0,
+        "page_anchor_accuracy": 1.0,
+        "unlisted_clauses": 0
+      },
+      "word_ratio": 0.9602,
+      "informative_recall": 0.9333,
+      "figures": {
+        "recall": 0.5814,
+        "anchoring": 0.9767
+      },
+      "figure_gaps": {
+        "uncaptioned_crops": 7,
+        "missing_captions": [
+          28
+        ]
+      },
+      "figure_crop_alignment": 0.5122,
+      "figure_text_leakage": null,
+      "tables": {
+        "cell_accuracy": {
+          "Table 4, p. 22": null,
+          "Table 4 (continued), p. 23": null,
+          "Table 8, p. 42": null,
+          "Table 11, p. 61": null,
+          "Table 13, p. 62": null
+        },
+        "mean_cell_accuracy": null
+      },
+      "figure_crops": {
+        "checked": 0,
+        "complete": 0,
+        "of": 3
+      }
+    },
+    "docling-table-crops-layout": {
+      "settings": {
+        "base": "docling-table-images",
+        "lever": {
+          "layout_engine": "docling_experimental_table_crops_layout"
+        },
+        "profile": {
+          "formula_enrichment": true,
+          "table_images": true,
+          "layout_engine": "docling_experimental_table_crops_layout",
+          "reading_order_separators": true,
+          "heading_hierarchy": false,
+          "table_engine": "docling_tableformer",
+          "cell_matching": true,
+          "num_threads": 16
+        }
+      },
+      "wall_seconds": 502.8492,
+      "profiling": {
+        "pipeline_total": {
+          "count": 1,
+          "total_seconds": 498.1018
+        },
+        "table_structure": {
+          "count": 90,
+          "total_seconds": 493.6741
+        },
+        "page_parse": {
+          "count": 90,
+          "total_seconds": 4.5204
+        },
+        "doc_assemble": {
+          "count": 1,
+          "total_seconds": 4.3481
+        },
+        "reading_order": {
+          "count": 1,
+          "total_seconds": 0.5704
+        },
+        "layout_postprocess": {
+          "count": 90,
+          "total_seconds": 0.004
+        },
+        "page_assemble": {
+          "count": 90,
+          "total_seconds": 0.0033
+        },
+        "doc_enrich": {
+          "count": 1,
+          "total_seconds": 0.0004
+        }
+      },
+      "clauses": {
+        "id_recall": 0.0,
+        "title_recall": 0.0,
+        "page_anchor_accuracy": 0.0,
+        "unlisted_clauses": 0
+      },
+      "word_ratio": 1.8139,
+      "informative_recall": 0.0,
+      "figures": {
+        "recall": 0.0,
+        "anchoring": 0.0
+      },
+      "figure_gaps": {
+        "uncaptioned_crops": 0,
+        "missing_captions": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19,
+          20,
+          21,
+          22,
+          23,
+          24,
+          25,
+          26,
+          27,
+          28,
+          29,
+          30,
+          31,
+          32,
+          33,
+          34,
+          35,
+          36,
+          37,
+          38,
+          39,
+          40,
+          41,
+          42,
+          43
+        ]
+      },
+      "figure_crop_alignment": null,
+      "figure_text_leakage": null,
+      "tables": {
+        "cell_accuracy": {
+          "Table 4, p. 22": null,
+          "Table 4 (continued), p. 23": null,
+          "Table 8, p. 42": null,
+          "Table 11, p. 61": null,
+          "Table 13, p. 62": null
+        },
+        "mean_cell_accuracy": null
+      },
+      "figure_crops": {
+        "checked": 0,
+        "complete": 0,
+        "of": 3
+      }
+    },
+    "docling-no-separators": {
+      "settings": {
+        "base": "docling-table-images",
+        "lever": {
+          "reading_order_separators": false
+        },
+        "profile": {
+          "formula_enrichment": true,
+          "table_images": true,
+          "layout_engine": "layout_object_detection",
+          "reading_order_separators": false,
+          "heading_hierarchy": false,
+          "table_engine": "docling_tableformer",
+          "cell_matching": true,
+          "num_threads": 16
+        }
+      },
+      "wall_seconds": 198.0261,
+      "profiling": {
+        "pipeline_total": {
+          "count": 1,
+          "total_seconds": 193.9603
+        },
+        "doc_enrich": {
+          "count": 1,
+          "total_seconds": 147.0132
+        },
+        "layout": {
+          "count": 28,
+          "total_seconds": 39.2961
+        },
+        "table_structure": {
+          "count": 90,
+          "total_seconds": 27.4794
+        },
+        "page_parse": {
+          "count": 90,
+          "total_seconds": 3.0331
+        },
+        "doc_assemble": {
+          "count": 1,
+          "total_seconds": 0.7498
+        },
+        "layout_postprocess": {
+          "count": 90,
+          "total_seconds": 0.414
+        },
+        "reading_order": {
+          "count": 1,
+          "total_seconds": 0.3178
+        },
+        "page_assemble": {
+          "count": 90,
+          "total_seconds": 0.0216
+        }
+      },
+      "clauses": {
+        "id_recall": 1.0,
+        "title_recall": 1.0,
+        "page_anchor_accuracy": 1.0,
+        "unlisted_clauses": 0
+      },
+      "word_ratio": 0.9651,
+      "informative_recall": 0.9333,
+      "figures": {
+        "recall": 0.9302,
+        "anchoring": 0.9767
+      },
+      "figure_gaps": {
+        "uncaptioned_crops": 7,
+        "missing_captions": [
+          28
+        ]
+      },
+      "figure_crop_alignment": 0.8537,
+      "figure_text_leakage": null,
+      "tables": {
+        "cell_accuracy": {
+          "Table 4, p. 22": null,
+          "Table 4 (continued), p. 23": null,
+          "Table 8, p. 42": null,
+          "Table 11, p. 61": null,
+          "Table 13, p. 62": null
+        },
+        "mean_cell_accuracy": null
+      },
+      "figure_crops": {
+        "checked": 0,
+        "complete": 0,
+        "of": 3
+      }
+    },
+    "docling-heading-hierarchy": {
+      "settings": {
+        "base": "docling-table-images",
+        "lever": {
+          "heading_hierarchy": true
+        },
+        "profile": {
+          "formula_enrichment": true,
+          "table_images": true,
+          "layout_engine": "layout_object_detection",
+          "reading_order_separators": true,
+          "heading_hierarchy": true,
+          "table_engine": "docling_tableformer",
+          "cell_matching": true,
+          "num_threads": 16
+        }
+      },
+      "wall_seconds": 195.3231,
+      "profiling": {
+        "pipeline_total": {
+          "count": 1,
+          "total_seconds": 190.3344
+        },
+        "doc_enrich": {
+          "count": 1,
+          "total_seconds": 140.4595
+        },
+        "layout": {
+          "count": 28,
+          "total_seconds": 41.5417
+        },
+        "table_structure": {
+          "count": 90,
+          "total_seconds": 27.4196
+        },
+        "page_parse": {
+          "count": 90,
+          "total_seconds": 3.1749
+        },
+        "doc_assemble": {
+          "count": 1,
+          "total_seconds": 0.9269
+        },
+        "layout_postprocess": {
+          "count": 90,
+          "total_seconds": 0.5191
+        },
+        "reading_order": {
+          "count": 1,
+          "total_seconds": 0.4195
+        },
+        "page_assemble": {
+          "count": 90,
+          "total_seconds": 0.0143
+        }
+      },
+      "clauses": {
+        "id_recall": 1.0,
+        "title_recall": 1.0,
+        "page_anchor_accuracy": 1.0,
+        "unlisted_clauses": 0
+      },
+      "word_ratio": 0.9651,
+      "informative_recall": 0.9333,
+      "figures": {
+        "recall": 0.9302,
+        "anchoring": 0.9767
+      },
+      "figure_gaps": {
+        "uncaptioned_crops": 7,
+        "missing_captions": [
+          28
+        ]
+      },
+      "figure_crop_alignment": 0.8537,
+      "figure_text_leakage": null,
+      "tables": {
+        "cell_accuracy": {
+          "Table 4, p. 22": null,
+          "Table 4 (continued), p. 23": null,
+          "Table 8, p. 42": null,
+          "Table 11, p. 61": null,
+          "Table 13, p. 62": null
+        },
+        "mean_cell_accuracy": null
+      },
+      "figure_crops": {
+        "checked": 0,
+        "complete": 0,
+        "of": 3
+      }
+    },
+    "docling-tableformer-v2": {
+      "settings": {
+        "base": "docling-table-images",
+        "lever": {
+          "table_engine": "docling_tableformer_v2"
+        },
+        "profile": {
+          "formula_enrichment": true,
+          "table_images": true,
+          "layout_engine": "layout_object_detection",
+          "reading_order_separators": true,
+          "heading_hierarchy": false,
+          "table_engine": "docling_tableformer_v2",
+          "cell_matching": true,
+          "num_threads": 16
+        }
+      },
+      "wall_seconds": 247.6871,
+      "profiling": {
+        "pipeline_total": {
+          "count": 1,
+          "total_seconds": 181.4271
+        },
+        "doc_enrich": {
+          "count": 1,
+          "total_seconds": 140.6391
+        },
+        "layout": {
+          "count": 30,
+          "total_seconds": 36.5044
+        },
+        "table_structure": {
+          "count": 90,
+          "total_seconds": 21.5365
+        },
+        "page_parse": {
+          "count": 90,
+          "total_seconds": 3.1861
+        },
+        "doc_assemble": {
+          "count": 1,
+          "total_seconds": 1.0584
+        },
+        "reading_order": {
+          "count": 1,
+          "total_seconds": 0.6222
+        },
+        "layout_postprocess": {
+          "count": 90,
+          "total_seconds": 0.2571
+        },
+        "page_assemble": {
+          "count": 90,
+          "total_seconds": 0.0225
+        }
+      },
+      "clauses": {
+        "id_recall": 1.0,
+        "title_recall": 1.0,
+        "page_anchor_accuracy": 1.0,
+        "unlisted_clauses": 0
+      },
+      "word_ratio": 0.9722,
+      "informative_recall": 0.9333,
+      "figures": {
+        "recall": 0.5814,
+        "anchoring": 0.9767
+      },
+      "figure_gaps": {
+        "uncaptioned_crops": 7,
+        "missing_captions": [
+          28
+        ]
+      },
+      "figure_crop_alignment": 0.5122,
       "figure_text_leakage": null,
       "tables": {
         "cell_accuracy": {

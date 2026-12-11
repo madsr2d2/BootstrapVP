@@ -20,6 +20,8 @@ from canary.bakeoff.scoring import (
     FigureLabels,
     best_table_accuracy,
     clause_structure,
+    figure_crop_alignment,
+    figure_gaps,
     figure_scores,
     figure_text_leakage,
     informative_recall,
@@ -28,6 +30,7 @@ from canary.bakeoff.scoring import (
 from canary.conversion.adapters import docling, marker, pymupdf4llm
 from canary.conversion.clauses import build_clause_records
 from canary.conversion.export import write_records
+from canary.conversion.profiles import PROFILES, NamedProfile, lever
 from canary.conversion.records import ClauseRecord, Element
 
 DEFAULT_PDF = Path("specs/local/ISO_11898_1_CAN_bus_link.pdf")
@@ -39,24 +42,22 @@ DEFAULT_METRICS = Path("metrics/bakeoff.json")
 @dataclass(frozen=True)
 class Candidate:
     name: str
-    settings: str
+    settings: str | dict
     run: Callable[[Path, Path], object]
     load: Callable[[Path], list[Element]]
 
 
+def _docling_candidate(named: NamedProfile) -> Candidate:
+    return Candidate(
+        named.name,
+        {"base": named.base, "lever": lever(named), "profile": named.profile.model_dump()},
+        lambda pdf, work: runners.run_docling(pdf, work, named.profile),
+        docling.load_elements,
+    )
+
+
 CANDIDATES = [
-    Candidate(
-        "docling",
-        "do_ocr=False, TableFormer ACCURATE, picture images",
-        lambda pdf, work: runners.run_docling(pdf, work, formula_enrichment=False),
-        docling.load_elements,
-    ),
-    Candidate(
-        "docling-formula",
-        "as docling, plus formula enrichment",
-        lambda pdf, work: runners.run_docling(pdf, work, formula_enrichment=True),
-        docling.load_elements,
-    ),
+    *(_docling_candidate(named) for named in PROFILES),
     Candidate(
         "pymupdf4llm",
         "legacy rule-based path (no layout model, no OCR)",
@@ -99,6 +100,11 @@ def score_candidate(
         "figures": figure_scores(
             records, reference.figures, contents_ids={e.clause_id for e in reference.toc}
         ).model_dump(),
+        "figure_gaps": figure_gaps(records, reference.figures).model_dump(),
+        # Against the Figures located from their captions (``load_figure_regions``).
+        "figure_crop_alignment": figure_crop_alignment(
+            records, {n: (r.page, r.bbox) for n, r in regions.items() if r.bbox}
+        ),
         # Not measurable when no Figure has label text in the PDF's text layer.
         "figure_text_leakage": figure_text_leakage(records, labels) if labels else None,
         "tables": {
@@ -169,6 +175,7 @@ def main(argv: list[str] | None = None) -> int:
         results[candidate.name] = {
             "settings": candidate.settings,
             "wall_seconds": _round(runners.recorded_wall_seconds(workdir)),
+            "profiling": _round(runners.recorded_profiling(workdir)),
             **score_candidate(records, reference, regions, gold, candidate.name),
         }
 

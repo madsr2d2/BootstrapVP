@@ -8,7 +8,7 @@ import re
 from pydantic import BaseModel
 
 from canary.bakeoff.reference import ReferenceFigure, TocEntry
-from canary.conversion.records import FRONT_MATTER, ClauseRecord
+from canary.conversion.records import FRONT_MATTER, BBox, ClauseRecord
 
 
 def _title_key(title: str) -> str:
@@ -105,6 +105,61 @@ def figure_scores(
         for f in reference
     )
     return FigureScores(recall=recalled / total, anchoring=anchored / total)
+
+
+class FigureGaps(BaseModel):
+    uncaptioned_crops: int
+    """Crops paired with no ``Figure N —`` caption: logos, or Figures whose caption was lost."""
+    missing_captions: list[int]
+    """Figure numbers whose caption appears nowhere in the records."""
+
+
+def figure_gaps(records: list[ClauseRecord], reference: list[ReferenceFigure]) -> FigureGaps:
+    figures = [f for r in records for f in r.figures]
+    found = {f.number for f in figures}
+    return FigureGaps(
+        uncaptioned_crops=sum(f.number is None and f.crop_path is not None for f in figures),
+        missing_captions=[f.number for f in reference if f.number not in found],
+    )
+
+
+_ALIGNED_IOU = 0.5
+
+
+def _iou(a: BBox, b: BBox) -> float:
+    width = max(0.0, min(a[2], b[2]) - max(a[0], b[0]))
+    height = max(0.0, min(a[3], b[3]) - max(a[1], b[1]))
+    inter = width * height
+    union = (a[2] - a[0]) * (a[3] - a[1]) + (b[2] - b[0]) * (b[3] - b[1]) - inter
+    return inter / union if union > 0 else 0.0
+
+
+def figure_crop_alignment(
+    records: list[ClauseRecord], regions: dict[int, tuple[int, BBox]]
+) -> float | None:
+    """Share of Figures whose paired crop covers that Figure's own region of the page.
+
+    ``regions`` maps each Figure number to the (page, box) located from its caption in
+    the PDF. A crop is aligned when its box overlaps the region with IoU of at least
+    0.5: a crop of a neighbouring Figure, or one cut badly, is not. None when no paired
+    crop carries a box, so alignment cannot be measured.
+    """
+    crops = [
+        (f.number, f.page, f.bbox)
+        for r in records
+        for f in r.figures
+        if f.number is not None and f.crop_path and f.bbox
+    ]
+    if not crops:
+        return None
+    aligned = {
+        number
+        for number, page, box in crops
+        if number in regions
+        and regions[number][0] == page
+        and _iou(box, regions[number][1]) >= _ALIGNED_IOU
+    }
+    return len(aligned) / (len(regions) or 1)
 
 
 class FigureLabels(BaseModel):

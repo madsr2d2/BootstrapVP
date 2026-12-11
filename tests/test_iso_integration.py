@@ -62,7 +62,18 @@ def test_pymupdf4llm_converts_into_clause_records_end_to_end(tmp_path):
     assert clause_structure(records, load_reference(PDF).toc).id_recall > 0.9
 
 
-@pytest.mark.parametrize("candidate", CANDIDATES, ids=lambda c: c.name)
+# Its layout model emits every page as one table, so no Clause headings survive (ADR 0003).
+_NO_CLAUSES = pytest.mark.xfail(reason="experimental layout emits pages as tables", strict=True)
+
+
+@pytest.mark.parametrize(
+    "candidate",
+    [
+        pytest.param(c, marks=_NO_CLAUSES) if c.name == "docling-table-crops-layout" else c
+        for c in CANDIDATES
+    ],
+    ids=lambda c: c.name,
+)
 def test_each_cached_conversion_adapts_into_clause_records(candidate):
     workdir = REPO / DEFAULT_OUT / candidate.name
     if recorded_wall_seconds(workdir) is None:
