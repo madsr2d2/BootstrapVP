@@ -6,6 +6,13 @@
     "informative_blocks": 60,
     "figure_label_words_in_text_layer": 0
   },
+  "figure_review": {
+    "verified": 43,
+    "drawn_by_hand": 0,
+    "wrong": 0,
+    "stale": 0,
+    "of": 43
+  },
   "candidates": {
     "docling": {
       "settings": {
@@ -81,7 +88,7 @@
           28
         ]
       },
-      "figure_crop_alignment": 0.5122,
+      "figure_crop_alignment": 0.4884,
       "figure_text_leakage": null,
       "tables": {
         "cell_accuracy": {
@@ -171,7 +178,7 @@
           28
         ]
       },
-      "figure_crop_alignment": 0.5122,
+      "figure_crop_alignment": 0.4884,
       "figure_text_leakage": null,
       "tables": {
         "cell_accuracy": {
@@ -341,7 +348,7 @@
           28
         ]
       },
-      "figure_crop_alignment": 0.5122,
+      "figure_crop_alignment": 0.4884,
       "figure_text_leakage": null,
       "tables": {
         "cell_accuracy": {
@@ -433,7 +440,7 @@
           28
         ]
       },
-      "figure_crop_alignment": 0.8537,
+      "figure_crop_alignment": 0.814,
       "figure_text_leakage": null,
       "tables": {
         "cell_accuracy": {
@@ -525,7 +532,7 @@
           28
         ]
       },
-      "figure_crop_alignment": 0.5122,
+      "figure_crop_alignment": 0.4884,
       "figure_text_leakage": null,
       "tables": {
         "cell_accuracy": {
@@ -747,7 +754,7 @@
           28
         ]
       },
-      "figure_crop_alignment": 0.8537,
+      "figure_crop_alignment": 0.814,
       "figure_text_leakage": null,
       "tables": {
         "cell_accuracy": {
@@ -839,7 +846,7 @@
           28
         ]
       },
-      "figure_crop_alignment": 0.8537,
+      "figure_crop_alignment": 0.814,
       "figure_text_leakage": null,
       "tables": {
         "cell_accuracy": {
@@ -931,7 +938,7 @@
           28
         ]
       },
-      "figure_crop_alignment": 0.5122,
+      "figure_crop_alignment": 0.4884,
       "figure_text_leakage": null,
       "tables": {
         "cell_accuracy": {

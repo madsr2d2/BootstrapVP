@@ -20,6 +20,8 @@ The default Conversion profile is `docling-table-images` (`DEFAULT_PROFILE` in `
 
 The 15 frame-layout Figures on pp. 36–47 that docling reads as empty tables now get their crops. #2 counted 17, but in the converted document exactly 15 Figure captions sit on cell-less tables. Of these crops, 14 overlap the caption-anchored region with IoU 0.93 to 0.97. The 15th belongs to a mispairing on p. 37 (see known gaps), so the crops themselves are not badly cut.
 
+**Update (2026-12-11, #4):** the Figure registry now locates all 43 Figures (Figures 1 and 43 have a Key between drawing and caption, which the region search now includes), and a human has verified all 43 regions in Figure review, none needing a redrawn box. Against these verified regions, docling's crops align for 35 of 43 Figures (0.814): Figure 1's crop is unpaired, and Figure 43's leaves out its Key. Crops for the vision step are therefore cut from Verified Figures (#5), not taken from docling.
+
 ## Where the time goes
 
 One profiling run per profile (`settings.debug.profile_pipeline_timings`, saved per run as `profiling.json`). In the 4-thread baseline, formula enrichment (`doc_enrich`) takes 352 of 416 s, layout 48 s, table structure 41 s and page parsing 4 s. With 16 threads, enrichment drops to 141 s and the whole Conversion to 186 s, with identical output. Page stages run concurrently, so their totals can add up to more than the pipeline's total. Speed was not a goal beyond this; batch sizes and ONNX stay out of scope.
