@@ -16,7 +16,7 @@ _Avoid_: Section, chapter, chunk
 A Clause with no sub-clauses; the smallest unit a Specification is divided into.
 
 **Figure**:
-A captioned diagram in a Specification (`Figure N —`), such as a timing diagram, frame layout or state machine, often carrying Normative content not repeated in prose.
+A captioned diagram in a Specification, such as a timing diagram, frame layout or state machine, often carrying Normative content not repeated in prose. Its `Figure N —` caption is what makes it a Figure, even where it is laid out like a table.
 _Avoid_: Image, picture, graph
 
 **Normative text**:
@@ -32,6 +32,14 @@ _Avoid_: Note text, non-normative text
 **Conversion**:
 Turning a Specification PDF into agent-ready Markdown that keeps its Clauses, tables, Figures, page anchors and Informative blocks intact.
 _Avoid_: Extraction, digestion, parsing (parsing is one step inside Conversion)
+
+**Conversion profile**:
+A named set of Conversion settings, recorded with each converted Specification so the output can be reproduced.
+_Avoid_: Config, preset, settings
+
+**Figure crop**:
+An image of a Figure cut from its page of the Specification.
+_Avoid_: Picture, image, screenshot
 
 **Mining**:
 Deriving Requirements from converted Normative text.
