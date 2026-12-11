@@ -38,7 +38,7 @@ A named set of Conversion settings, recorded with each converted Specification s
 _Avoid_: Config, preset, settings
 
 **Figure crop**:
-An image of a Figure cut from its page of the Specification.
+An image of a Verified Figure cut from its region on its page of the Specification, recorded with its provenance (page, region, source, verdict). Only Verified Figures have one.
 _Avoid_: Picture, image, screenshot
 
 **Figure registry**:

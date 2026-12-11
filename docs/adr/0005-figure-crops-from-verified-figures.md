@@ -1,0 +1,21 @@
+# Figure crops are cut from Verified Figures with PyMuPDF, not taken from docling
+
+Every Figure crop the vision step sees is rendered with PyMuPDF from its Verified Figure's region: the region found from its caption and confirmed in Figure review (#4), or the box the reviewer drew. Crops are padded by 4 pt and rendered at 220 dpi, which puts the smallest Figure labels (10 pt) at about 30 px. A Figure that is not verified gets no crop. The vision step loads crops through one function, which refuses the lot if any Figure is unverified, was re-reviewed after its crop was cut, or has lost its crop file. Each crop's provenance is written beside the Conversion output (`figure-crops.json`): Figure number, caption, page, region, who set the region, crop source, padding, resolution, and the verdict it was cut under.
+
+This reverses ADR 0003's "PyMuPDF caption-anchored crops are not needed as a fallback". Two things changed:
+
+- **The requirement.** Figures carry Normative content that the prose does not repeat, so every crop must be right, not most of them. Downstream work depends on it.
+- **The measurement** (#5). Against the 43 verified regions, docling's crop agrees (IoU ≥ 0.9) for 34 Figures. Even among those 34, 4 crops leave part of the verified region out, by up to 13 pt (Figure 35). Agreement is a triage signal, not a guarantee. The other 9 are unpaired, mispaired or misaligned (ADR 0003). PyMuPDF renders the verified region itself, so it is right whenever the review is.
+
+The issue asked us to pick per Figure, using docling's crop where it matches. Measured: 43 crops from PyMuPDF, 0 from docling. One source also keeps the provenance simple.
+
+## Considered options
+
+- **docling's crop where IoU ≥ 0.9, PyMuPDF elsewhere**: rejected. IoU ≥ 0.9 still let 4 crops clip their Figure.
+- **docling's crop where it fully contains the verified region**: rejected. It would save nothing (rendering all 43 takes about a second) and adds a second crop source to trust and trace.
+
+## Consequences
+
+- docling still supplies the clause records. `canary-convert` replaces each Figure entry's crop and region with the verified ones, and drops the parser's crop for any Figure not verified.
+- A Figure docling misses entirely still gets its crop, but has no Clause to sit in. In ISO 11898-1 that is Figure 28, whose caption docling drops. `canary-convert` reports it. Placing it belongs with keeping all Conversion text (#6).
+- PyMuPDF rounds each crop edge out to a whole pixel, so crops are up to 2 px larger than the padded region, never smaller.

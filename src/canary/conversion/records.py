@@ -48,6 +48,8 @@ class FigureEntry(BaseModel):
     page: int
     crop_path: str | None = None
     bbox: BBox | None = None
+    verified: bool = False
+    """True once the crop and region are a Verified Figure's, not the parser's."""
 
 
 class ClauseRecord(BaseModel):

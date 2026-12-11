@@ -14,7 +14,9 @@ from canary.bakeoff.runners import recorded_wall_seconds, run_pymupdf4llm
 from canary.bakeoff.scoring import clause_structure
 from canary.conversion.adapters import docling, pymupdf4llm
 from canary.conversion.clauses import build_clause_records
+from canary.conversion.figure_crops import cut_figure_crops
 from canary.conversion.figure_registry import build_registry
+from canary.conversion.figure_review import load_verdicts, verified_region
 from canary.conversion.profiles import DEFAULT_PROFILE
 
 REPO = Path(__file__).resolve().parents[1]
@@ -123,3 +125,29 @@ def test_the_figure_registry_holds_every_figure_and_flags_doclings_mispairing():
     assert all(f.region is not None for f in registry)
     disagreeing = {f.number for f in registry if not f.docling_agrees}
     assert {10, 11, 12} <= disagreeing  # the mispairing on p. 37 (ADR 0003)
+
+
+VERDICTS = REPO / "specs/local/gold/figure-review.json"
+
+
+@pytest.mark.skipif(not VERDICTS.exists(), reason="Figure review not done on this machine")
+def test_every_verified_figure_is_cropped_from_its_verified_region(tmp_path):
+    import pymupdf
+
+    verdicts = load_verdicts(VERDICTS)
+    registry = build_registry(load_figure_regions(PDF), [])
+
+    crops = cut_figure_crops(PDF, registry, verdicts, tmp_path)
+
+    aligned = 0
+    for crop, figure in zip(crops, registry, strict=True):
+        region = verified_region(figure, verdicts)
+        assert region is not None and crop.crop_path is not None
+        image = pymupdf.Pixmap(crop.crop_path)
+        x0, y0, x1, y1 = region
+        pad, scale = crop.padding, crop.dpi / 72
+        expected = ((x1 - x0 + 2 * pad) * scale, (y1 - y0 + 2 * pad) * scale)
+        # Never smaller than the padded region; PyMuPDF rounds each edge out to a pixel.
+        grown = (image.width - expected[0], image.height - expected[1])
+        aligned += crop.region == region and all(0 <= g < 2 for g in grown)
+    assert aligned == 43

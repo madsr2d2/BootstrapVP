@@ -1,0 +1,141 @@
+"""Figure crops cut from Verified Figures, each with its provenance.
+
+Every crop is rendered with PyMuPDF from its Verified Figure's region, never taken from
+the parser: docling's crops miss part of the verified region even where they agree with
+it (ADR 0005). A Figure that is not verified gets no crop at all, so nothing unchecked
+can reach the vision step.
+"""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import Literal
+
+from pydantic import BaseModel
+
+from canary.conversion.figure_registry import RegisteredFigure
+from canary.conversion.figure_review import Verdict, load_verdicts, verified_region
+from canary.conversion.records import BBox, ClauseRecord
+
+CROP_DPI = 220
+"""Renders 10 pt labels, the smallest in ISO 11898-1's Figures, about 30 px tall."""
+CROP_PADDING = 4.0
+"""Points added around a region when cropping, so glyphs on its edge are not shaved."""
+
+
+class FigureCrop(BaseModel):
+    """A Figure's crop and where it came from."""
+
+    number: int
+    caption: str
+    page: int
+    region: BBox | None
+    """The verified region cut, in PDF points; None for a Figure not verified."""
+    region_source: Literal["heuristic", "human"] | None
+    """Found from the caption and confirmed, or drawn by the reviewer."""
+    source: Literal["pymupdf"] = "pymupdf"
+    padding: float = CROP_PADDING
+    dpi: int = CROP_DPI
+    verified: bool
+    verdict_fingerprint: str | None
+    """The fingerprint of the verdict the crop was cut under, to tell if it changed since."""
+    crop_path: str | None
+
+
+class UnverifiedFigures(Exception):
+    """Figures the vision step must not see: not verified, re-reviewed since cut, or lost."""
+
+
+def render_crop(page, region: BBox, path: Path) -> None:
+    """Render ``region`` of a PyMuPDF ``page``, padded and clipped to the page, to ``path``."""
+    import pymupdf
+
+    clip = pymupdf.Rect(region) + (-CROP_PADDING, -CROP_PADDING, CROP_PADDING, CROP_PADDING)
+    page.get_pixmap(dpi=CROP_DPI, clip=clip & page.rect).save(path)
+
+
+def cut_figure_crops(
+    pdf: Path, registry: list[RegisteredFigure], verdicts: dict[int, Verdict], out_dir: Path
+) -> list[FigureCrop]:
+    """Cut a crop into ``out_dir`` for each Verified Figure; record every Figure."""
+    import pymupdf
+
+    out_dir.mkdir(parents=True, exist_ok=True)
+    crops = []
+    with pymupdf.open(pdf) as document:
+        for figure in registry:
+            region = verified_region(figure, verdicts)
+            crop_path = None
+            if region is not None:
+                path = out_dir / f"figure-{figure.number}.png"
+                render_crop(document[figure.page - 1], region, path)
+                crop_path = str(path)
+            crops.append(
+                FigureCrop(
+                    number=figure.number,
+                    caption=figure.caption,
+                    page=figure.page,
+                    region=region,
+                    region_source=verdicts[figure.number].region_source if region else None,
+                    verified=region is not None,
+                    verdict_fingerprint=verdicts[figure.number].fingerprint if region else None,
+                    crop_path=crop_path,
+                )
+            )
+    return crops
+
+
+def write_figure_crops(crops: list[FigureCrop], path: Path) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps([crop.model_dump() for crop in crops], indent=1))
+
+
+def load_vision_crops(crops_path: Path, verdicts_path: Path) -> list[FigureCrop]:
+    """Every Figure crop, for the vision step; refuses unless every one is still verified.
+
+    A crop is refused when its Figure was not verified, when its verdict is no longer
+    the one it was cut under, or when its file is gone.
+    """
+    crops = [FigureCrop.model_validate(c) for c in json.loads(crops_path.read_text())]
+    verdicts = load_verdicts(verdicts_path)
+    refused = [
+        crop.number
+        for crop in crops
+        if not crop.verified
+        or crop.crop_path is None
+        or not Path(crop.crop_path).is_file()
+        or crop.number not in verdicts
+        or not verdicts[crop.number].correct
+        or verdicts[crop.number].fingerprint != crop.verdict_fingerprint
+        or verdicts[crop.number].region not in (None, crop.region)
+    ]
+    if refused:
+        raise UnverifiedFigures(f"Figures not verified, or re-reviewed since cut: {refused}")
+    return crops
+
+
+def pin_figure_crops(
+    records: list[ClauseRecord], crops: list[FigureCrop]
+) -> tuple[list[ClauseRecord], list[int]]:
+    """The records with each Figure's crop and region replaced by its verified ones.
+
+    A Figure that is not verified keeps no crop: the parser's is not trusted. Pictures
+    with no Figure caption are left as they are. Also returns the Figures with no entry
+    in the records, whose crops therefore could not be placed in a Clause.
+    """
+    by_number = {crop.number: crop for crop in crops}
+    placed: set[int] = set()
+    pinned = []
+    for record in records:
+        figures = []
+        for entry in record.figures:
+            crop = by_number.get(entry.number) if entry.number is not None else None
+            if crop is not None:
+                placed.add(crop.number)
+                entry = entry.model_copy(
+                    update={"crop_path": crop.crop_path, "bbox": crop.region, "verified": crop.verified}
+                )
+            figures.append(entry)
+        pinned.append(record.model_copy(update={"figures": figures}))
+    return pinned, sorted(set(by_number) - placed)

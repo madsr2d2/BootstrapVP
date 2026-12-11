@@ -13,6 +13,7 @@ import json
 from importlib.resources import files
 from pathlib import Path
 
+from canary.conversion.figure_crops import render_crop
 from canary.conversion.figure_registry import RegisteredFigure
 from canary.conversion.figure_review import (
     Verdict,
@@ -23,9 +24,6 @@ from canary.conversion.figure_review import (
 from canary.conversion.records import BBox
 
 PAGE_DPI = 110
-CROP_DPI = 220
-CROP_PADDING = 4.0
-"""Points added around a region when cropping, so glyphs on its edge are not shaved."""
 
 _DATA_MARK = "/*FIGURES*/[]"
 
@@ -73,10 +71,8 @@ def write_review_page(
             shown = drawn or figure.region
             crop_image = None
             if shown is not None:
-                clip = pymupdf.Rect(shown) + (-CROP_PADDING, -CROP_PADDING,
-                                              CROP_PADDING, CROP_PADDING)  # fmt: skip
                 crop_image = f"crops/figure-{figure.number}.png"
-                page.get_pixmap(dpi=CROP_DPI, clip=clip & page.rect).save(out_dir / crop_image)
+                render_crop(page, shown, out_dir / crop_image)
             cards.append(
                 {
                     "number": figure.number,

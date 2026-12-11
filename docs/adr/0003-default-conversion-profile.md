@@ -52,7 +52,7 @@ No setting in the sweep changed any of these. The Figure ones are scored per pro
 - **7 uncaptioned pictures** (pp. 1, 2, 6, 37, 38 and two on p. 90). The p. 6 one is Figure 1's drawing and the p. 37 one is Figure 10's. The pp. 1, 2 and 90 ones are front- and back-matter images, not Figures.
 - **4 of 60 NOTE/EXAMPLE blocks are not found** (informative recall 0.933).
 
-The PyMuPDF caption-anchored crops (41 of 43 located) are not needed as a fallback. Recall is 40 against their 41, and docling's crops are well cut. The 6 misaligned Figures come from caption pairing, not cropping. If the p. 37 mispairing matters downstream, pair crops to captions by region instead. That is a narrower fix than rendering every crop with PyMuPDF.
+The PyMuPDF caption-anchored crops (41 of 43 located) are not needed as a fallback. Recall is 40 against their 41, and docling's crops are well cut. The 6 misaligned Figures come from caption pairing, not cropping. If the p. 37 mispairing matters downstream, pair crops to captions by region instead. That is a narrower fix than rendering every crop with PyMuPDF. *(Superseded by ADR 0005: crops for the vision step are rendered with PyMuPDF from Verified Figures, because even agreeing docling crops can clip a Figure.)*
 
 ## Why we do not tune per PDF yet
 

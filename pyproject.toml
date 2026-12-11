@@ -12,6 +12,7 @@ dependencies = [
 [project.scripts]
 canary-bakeoff = "canary.bakeoff.cli:main"
 canary-review = "canary.review.cli:main"
+canary-convert = "canary.conversion.cli:main"
 
 [dependency-groups]
 # Candidate parsers for the Conversion bake-off (issue #1). marker runs separately
