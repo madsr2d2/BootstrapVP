@@ -1,0 +1,98 @@
+"""Figure review: a human's verdict on each Figure's region and caption pairing.
+
+A Figure whose current registry entry carries a "correct" verdict is a Verified
+Figure, and only Verified Figures go downstream. The reviewer either confirms the
+heuristic region or draws the right box, which then is the Figure's region. A verdict
+holds a fingerprint of what the reviewer judged: page, region and caption for a
+confirmed region, page and caption for a drawn box (the box itself is the authority).
+If a rerun changes any of them, the verdict lapses and the Figure goes back for
+review. Verdicts derive from the licensed Specification, so their file lives under the
+gitignored ``specs/local/`` (ADR 0001).
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+from pathlib import Path
+from typing import Literal
+
+from pydantic import BaseModel, field_validator
+
+from canary.conversion.figure_registry import RegisteredFigure
+from canary.conversion.records import BBox
+
+ReviewStatus = Literal["unreviewed", "verified", "wrong", "stale"]
+
+
+class Verdict(BaseModel):
+    number: int
+    fingerprint: str
+    correct: bool
+    """True: the region holds the whole drawing and nothing else, under this caption."""
+    region: BBox | None = None
+    """The box the reviewer drew, in PDF points; None when they confirmed the heuristic's."""
+    note: str = ""
+    reviewed_at: str
+    """ISO 8601 time of the verdict."""
+
+    @field_validator("region")
+    @classmethod
+    def _proper_rectangle(cls, region: BBox | None) -> BBox | None:
+        if region is not None and not (region[0] < region[2] and region[1] < region[3]):
+            raise ValueError("a drawn box needs x0 < x1 and y0 < y1")
+        return region
+
+    @property
+    def region_source(self) -> Literal["human", "heuristic"]:
+        return "human" if self.region is not None else "heuristic"
+
+
+def _digest(*seen: object) -> str:
+    return hashlib.sha256(json.dumps(seen, ensure_ascii=False).encode()).hexdigest()[:16]
+
+
+def fingerprint(figure: RegisteredFigure) -> str:
+    """For a confirmed region: page, region (to 0.1 pt, ignoring rerun noise), caption."""
+    region = [round(v, 1) for v in figure.region] if figure.region else None
+    return _digest(figure.page, region, figure.caption)
+
+
+def pairing_fingerprint(figure: RegisteredFigure) -> str:
+    """For a drawn box: page and caption only."""
+    return _digest(figure.page, figure.caption)
+
+
+def load_verdicts(path: Path) -> dict[int, Verdict]:
+    if not path.exists():
+        return {}
+    return {
+        v.number: v for v in (Verdict.model_validate(d) for d in json.loads(path.read_text()))
+    }
+
+
+def record_verdict(path: Path, verdict: Verdict) -> None:
+    """Store a verdict, replacing any earlier one for the same Figure."""
+    verdicts = load_verdicts(path)
+    verdicts[verdict.number] = verdict
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(
+        json.dumps([v.model_dump() for _, v in sorted(verdicts.items())], indent=1) + "\n"
+    )
+
+
+def review_status(figure: RegisteredFigure, verdicts: dict[int, Verdict]) -> ReviewStatus:
+    verdict = verdicts.get(figure.number)
+    if verdict is None:
+        return "unreviewed"
+    expected = pairing_fingerprint(figure) if verdict.region else fingerprint(figure)
+    if verdict.fingerprint != expected:
+        return "stale"
+    return "verified" if verdict.correct else "wrong"
+
+
+def verified_region(figure: RegisteredFigure, verdicts: dict[int, Verdict]) -> BBox | None:
+    """The region to crop a Verified Figure from; None unless the Figure is verified."""
+    if review_status(figure, verdicts) != "verified":
+        return None
+    return verdicts[figure.number].region or figure.region

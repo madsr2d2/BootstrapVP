@@ -13,6 +13,8 @@ from pathlib import Path
 from pydantic import BaseModel
 
 from canary.conversion.clauses import INFORMATIVE
+# Re-exported: the bake-off scores against the same Figure regions Conversion uses.
+from canary.conversion.figure_regions import FigureRegion, load_figure_regions  # noqa: F401
 from canary.conversion.records import FRONT_MATTER
 
 _LEADER = re.compile(r"\.{4,}\s*(?P<page>[ivxlcdm]+|\d+)\s*$")
@@ -156,72 +158,3 @@ def load_reference(pdf: Path) -> Reference:
         texts = [str(page.get_text()) for page in document]
         labels = [page.get_label() for page in document]
     return build_reference(texts, labels)
-
-
-_FIGURE_GAP = 20.0  # points: vector clusters closer than this belong to one Figure
-
-
-class FigureRegion(BaseModel):
-    """Where a Figure is drawn on its page, and the text-layer words inside it."""
-
-    number: int
-    page: int
-    bbox: tuple[float, float, float, float] | None
-    """Union of the vector-drawing clusters above the caption; None if none was found."""
-    label_words: set[str]
-    """Words whose characters sit inside ``bbox``. Empty when labels are outlined paths."""
-
-
-def load_figure_regions(pdf: Path) -> dict[int, FigureRegion]:
-    """Locate each Figure from its caption.
-
-    The region grows upwards from the caption over adjacent clusters of vector
-    drawings, so prose and the previous Figure's caption are left out. Label words
-    are found by character origin: word boxes in some PDFs are much taller than
-    their glyphs and would pull in the prose above.
-    """
-    import pymupdf
-
-    regions: dict[int, FigureRegion] = {}
-    with pymupdf.open(pdf) as document:
-        for page in document:
-            captions = []
-            chars: list[tuple[pymupdf.Point, int, str]] = []  # (origin, line id, char)
-            words_by_line: dict[int, list[str]] = {}
-            raw: dict = page.get_text("rawdict")  # type: ignore[assignment]
-            for block in raw["blocks"]:
-                for line in block.get("lines", []):
-                    line_chars = [c for span in line["spans"] for c in span["chars"]]
-                    text = "".join(c["c"] for c in line_chars).replace("\xa0", " ")
-                    match = _CAPTION.match(text.strip())
-                    if match:
-                        captions.append((int(match["number"]), pymupdf.Rect(line["bbox"])))
-                    line_id = len(words_by_line)
-                    words_by_line[line_id] = [str(w) for w in text.split()]
-                    chars.extend((pymupdf.Point(c["origin"]), line_id, c["c"]) for c in line_chars)
-            if not captions:
-                continue
-            clusters = page.cluster_drawings()
-            floor = 0.0
-            for number, caption in sorted(captions, key=lambda c: c[1].y0):
-                above = [r for r in clusters if r.y1 <= caption.y0 + 2 and r.y0 >= floor]
-                region = None
-                for rect in sorted(above, key=lambda r: -r.y1):
-                    if region is None:
-                        if caption.y0 - rect.y1 > 3 * _FIGURE_GAP:
-                            break
-                        region = pymupdf.Rect(rect)
-                    elif region.y0 - rect.y1 <= _FIGURE_GAP:
-                        region |= rect
-                floor = caption.y1
-                label_words: set[str] = set()
-                if region is not None:
-                    inside = {line for origin, line, c in chars if c.strip() and origin in region}
-                    label_words = {w for line in inside for w in words_by_line[line]}
-                regions[number] = FigureRegion(
-                    number=number,
-                    page=(page.number or 0) + 1,
-                    bbox=tuple(region) if region is not None else None,  # type: ignore[arg-type]
-                    label_words=label_words,
-                )
-    return regions

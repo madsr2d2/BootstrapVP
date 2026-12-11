@@ -30,6 +30,8 @@ from canary.bakeoff.scoring import (
 from canary.conversion.adapters import docling, marker, pymupdf4llm
 from canary.conversion.clauses import build_clause_records
 from canary.conversion.export import write_records
+from canary.conversion.figure_registry import build_registry
+from canary.conversion.figure_review import load_verdicts, review_status
 from canary.conversion.profiles import PROFILES, NamedProfile, lever
 from canary.conversion.records import ClauseRecord, Element
 
@@ -37,6 +39,7 @@ DEFAULT_PDF = Path("specs/local/ISO_11898_1_CAN_bus_link.pdf")
 DEFAULT_OUT = Path("out/bakeoff")
 DEFAULT_GOLD = Path("specs/local/gold/bakeoff-gold.json")
 DEFAULT_METRICS = Path("metrics/bakeoff.json")
+DEFAULT_VERDICTS = Path("specs/local/gold/figure-review.json")
 
 
 @dataclass(frozen=True)
@@ -129,6 +132,23 @@ def _crop_for_checklist(records: list[ClauseRecord], number: int, page: int) -> 
     return f"uncaptioned crops on this page: {', '.join(map(str, loose))}" if loose else None
 
 
+def _figure_review(regions: dict[int, FigureRegion], verdicts_path: Path) -> dict:
+    """How many Figures a human has verified (``canary-review``), out of all of them."""
+    verdicts = load_verdicts(verdicts_path)
+    statuses = {f.number: review_status(f, verdicts) for f in build_registry(regions, [])}
+    counts = list(statuses.values())
+    return {
+        "verified": counts.count("verified"),
+        "drawn_by_hand": sum(
+            status == "verified" and verdicts[n].region is not None
+            for n, status in statuses.items()
+        ),
+        "wrong": counts.count("wrong"),
+        "stale": counts.count("stale"),
+        "of": len(counts),
+    }
+
+
 def _round(value):
     if isinstance(value, float):
         return round(value, 4)
@@ -143,6 +163,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--out", type=Path, default=DEFAULT_OUT)
     parser.add_argument("--gold", type=Path, default=DEFAULT_GOLD)
     parser.add_argument("--metrics", type=Path, default=DEFAULT_METRICS)
+    parser.add_argument("--verdicts", type=Path, default=DEFAULT_VERDICTS)
     parser.add_argument(
         "--only", nargs="+", choices=[c.name for c in CANDIDATES], help="run only these"
     )
@@ -188,6 +209,7 @@ def main(argv: list[str] | None = None) -> int:
             "informative_blocks": reference.informative_total,
             "figure_label_words_in_text_layer": sum(len(r.label_words) for r in regions.values()),
         },
+        "figure_review": _figure_review(regions, args.verdicts),
         "candidates": _round(results),
     }
     args.metrics.parent.mkdir(parents=True, exist_ok=True)

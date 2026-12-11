@@ -12,8 +12,10 @@ from canary.bakeoff.cli import CANDIDATES, DEFAULT_OUT, DEFAULT_PDF
 from canary.bakeoff.reference import load_figure_regions, load_reference
 from canary.bakeoff.runners import recorded_wall_seconds, run_pymupdf4llm
 from canary.bakeoff.scoring import clause_structure
-from canary.conversion.adapters import pymupdf4llm
+from canary.conversion.adapters import docling, pymupdf4llm
 from canary.conversion.clauses import build_clause_records
+from canary.conversion.figure_registry import build_registry
+from canary.conversion.profiles import DEFAULT_PROFILE
 
 REPO = Path(__file__).resolve().parents[1]
 PDF = REPO / DEFAULT_PDF
@@ -54,6 +56,23 @@ def test_every_figure_is_located_and_none_has_labels_in_the_text_layer():
     assert sum(len(r.label_words) for r in regions.values()) == 0
 
 
+def test_every_figure_has_a_region():
+    regions = load_figure_regions(PDF)
+
+    assert [n for n, r in sorted(regions.items()) if r.bbox is None] == []
+
+
+@pytest.mark.parametrize("number", [1, 43])
+def test_a_figure_with_a_key_spans_its_drawing_and_its_key(number):
+    region = load_figure_regions(PDF)[number]
+    assert region.bbox is not None
+    x0, y0, x1, y1 = region.bbox
+
+    # The drawing starts well above the caption and the key ends just above it.
+    assert region.caption_top - y1 < 20
+    assert region.caption_top - y0 > 250
+
+
 def test_pymupdf4llm_converts_into_clause_records_end_to_end(tmp_path):
     run_pymupdf4llm(PDF, tmp_path)
 
@@ -84,3 +103,17 @@ def test_each_cached_conversion_adapts_into_clause_records(candidate):
     # Checks the adapter works end to end; judging parser quality is the bake-off's job.
     assert clause_structure(records, load_reference(PDF).toc).id_recall > 0.5
     assert max(r.page_end for r in records) >= 85
+
+
+def test_the_figure_registry_holds_every_figure_and_flags_doclings_mispairing():
+    workdir = REPO / DEFAULT_OUT / DEFAULT_PROFILE
+    if recorded_wall_seconds(workdir) is None:
+        pytest.skip(f"{DEFAULT_PROFILE} not converted yet; run `uv run canary-bakeoff`")
+    records = build_clause_records(docling.load_elements(workdir))
+
+    registry = build_registry(load_figure_regions(PDF), records)
+
+    assert [f.number for f in registry] == list(range(1, 44))
+    assert all(f.region is not None for f in registry)
+    disagreeing = {f.number for f in registry if not f.docling_agrees}
+    assert {10, 11, 12} <= disagreeing  # the mispairing on p. 37 (ADR 0003)

@@ -8,6 +8,7 @@ import re
 from pydantic import BaseModel
 
 from canary.bakeoff.reference import ReferenceFigure, TocEntry
+from canary.conversion.figure_regions import iou
 from canary.conversion.records import FRONT_MATTER, BBox, ClauseRecord
 
 
@@ -126,14 +127,6 @@ def figure_gaps(records: list[ClauseRecord], reference: list[ReferenceFigure]) -
 _ALIGNED_IOU = 0.5
 
 
-def _iou(a: BBox, b: BBox) -> float:
-    width = max(0.0, min(a[2], b[2]) - max(a[0], b[0]))
-    height = max(0.0, min(a[3], b[3]) - max(a[1], b[1]))
-    inter = width * height
-    union = (a[2] - a[0]) * (a[3] - a[1]) + (b[2] - b[0]) * (b[3] - b[1]) - inter
-    return inter / union if union > 0 else 0.0
-
-
 def figure_crop_alignment(
     records: list[ClauseRecord], regions: dict[int, tuple[int, BBox]]
 ) -> float | None:
@@ -157,7 +150,7 @@ def figure_crop_alignment(
         for number, page, box in crops
         if number in regions
         and regions[number][0] == page
-        and _iou(box, regions[number][1]) >= _ALIGNED_IOU
+        and iou(box, regions[number][1]) >= _ALIGNED_IOU
     }
     return len(aligned) / (len(regions) or 1)
 

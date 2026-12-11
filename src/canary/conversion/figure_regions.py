@@ -1,0 +1,132 @@
+"""Where each Figure is drawn on its page, located from its caption in the raw PDF.
+
+Captions are text with exact positions, so they anchor each Figure; the drawing is
+found as the vector clusters right above it. No parser is involved: this is the
+deterministic basis of the Figure registry.
+"""
+
+from __future__ import annotations
+
+import re
+from pathlib import Path
+
+from pydantic import BaseModel
+
+from canary.conversion.records import BBox
+
+_CAPTION = re.compile(r"^Figure (?P<number>\d+) — ")
+
+
+def iou(a: BBox, b: BBox) -> float:
+    """Intersection over union of two boxes: 1 for the same box, 0 for disjoint ones."""
+    width = max(0.0, min(a[2], b[2]) - max(a[0], b[0]))
+    height = max(0.0, min(a[3], b[3]) - max(a[1], b[1]))
+    inter = width * height
+    union = (a[2] - a[0]) * (a[3] - a[1]) + (b[2] - b[0]) * (b[3] - b[1]) - inter
+    return inter / union if union > 0 else 0.0
+
+_FIGURE_GAP = 20.0  # points: vector clusters closer than this belong to one Figure
+
+
+class FigureRegion(BaseModel):
+    """Where a Figure is drawn on its page, and the text-layer words inside it."""
+
+    number: int
+    page: int
+    caption: str
+    """The caption's first line as printed, e.g. ``Figure 9 — ...``."""
+    caption_top: float
+    bbox: tuple[float, float, float, float] | None
+    """Union of the vector-drawing clusters above the caption, and of the Figure's Key
+    if it has one; None if no drawing was found."""
+    label_words: set[str]
+    """Words whose characters sit inside the drawing (not its Key). Empty when labels
+    are outlined paths."""
+
+
+def _key_above(lines, caption, floor: float):
+    """The Figure's Key block right above its caption, as one rectangle, or None.
+
+    A Key opens with a line reading ``Key``; every text line from there down to the
+    caption belongs to it.
+    """
+    import pymupdf
+
+    heads = [
+        rect for text, rect in lines if text == "Key" and floor <= rect.y0 < caption.y0
+    ]
+    if not heads:
+        return None
+    head = max(heads, key=lambda r: r.y0)
+    block = pymupdf.Rect(head)
+    for text, rect in lines:
+        if text and head.y0 <= rect.y0 and rect.y1 <= caption.y0 + 1:
+            block |= rect
+    return block
+
+
+def load_figure_regions(pdf: Path) -> dict[int, FigureRegion]:
+    """Locate each Figure from its caption.
+
+    The region grows upwards from the caption over adjacent clusters of vector
+    drawings, so prose and the previous Figure's caption are left out. A Key printed
+    between drawing and caption (a ``Key`` line, then one line per abbreviation) is
+    part of the Figure: the drawing is searched for above it. Label words
+    are found by character origin: word boxes in some PDFs are much taller than
+    their glyphs and would pull in the prose above.
+    """
+    import pymupdf
+
+    regions: dict[int, FigureRegion] = {}
+    with pymupdf.open(pdf) as document:
+        for page in document:
+            captions = []
+            lines: list[tuple[str, pymupdf.Rect]] = []
+            chars: list[tuple[pymupdf.Point, int, str]] = []  # (origin, line id, char)
+            words_by_line: dict[int, list[str]] = {}
+            raw: dict = page.get_text("rawdict")  # type: ignore[assignment]
+            for block in raw["blocks"]:
+                for line in block.get("lines", []):
+                    line_chars = [c for span in line["spans"] for c in span["chars"]]
+                    text = "".join(c["c"] for c in line_chars).replace("\xa0", " ")
+                    lines.append((text.strip(), pymupdf.Rect(line["bbox"])))
+                    match = _CAPTION.match(text.strip())
+                    if match:
+                        captions.append(
+                            (int(match["number"]), pymupdf.Rect(line["bbox"]), text.strip())
+                        )
+                    line_id = len(words_by_line)
+                    words_by_line[line_id] = [str(w) for w in text.split()]
+                    chars.extend((pymupdf.Point(c["origin"]), line_id, c["c"]) for c in line_chars)
+            if not captions:
+                continue
+            clusters = page.cluster_drawings()
+            floor = 0.0
+            for number, caption, caption_text in sorted(captions, key=lambda c: c[1].y0):
+                key = _key_above(lines, caption, floor)
+                top = key.y0 if key is not None else caption.y0
+                above = [r for r in clusters if r.y1 <= top + 2 and r.y0 >= floor]
+                region = None
+                for rect in sorted(above, key=lambda r: -r.y1):
+                    if region is None:
+                        if top - rect.y1 > 3 * _FIGURE_GAP:
+                            break
+                        region = pymupdf.Rect(rect)
+                    elif region.y0 - rect.y1 <= _FIGURE_GAP:
+                        region |= rect
+                floor = caption.y1
+                label_words: set[str] = set()
+                if region is not None:
+                    inside = {line for origin, line, c in chars if c.strip() and origin in region}
+                    label_words = {w for line in inside for w in words_by_line[line]}
+                if region is not None and key is not None:
+                    region = region | key
+                regions[number] = FigureRegion(
+                    number=number,
+                    page=(page.number or 0) + 1,
+                    caption=caption_text,
+                    caption_top=caption.y0,
+                    bbox=tuple(region) if region is not None else None,  # type: ignore[arg-type]
+                    label_words=label_words,
+                )
+    return regions

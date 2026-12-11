@@ -41,6 +41,16 @@ _Avoid_: Config, preset, settings
 An image of a Figure cut from its page of the Specification.
 _Avoid_: Picture, image, screenshot
 
+**Figure registry**:
+Every Figure of a Specification with its number, caption, page and region, located from its caption in the PDF.
+
+**Figure review**:
+The human check of each Figure in the registry: either confirming its region and caption pairing, or drawing the right box.
+
+**Verified Figure**:
+A Figure whose current region and caption pairing a human has confirmed in Figure review. Only Verified Figures go downstream.
+_Avoid_: Checked figure, approved figure
+
 **Mining**:
 Deriving Requirements from converted Normative text.
 _Avoid_: Extraction, digestion
