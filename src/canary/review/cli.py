@@ -17,9 +17,8 @@ from canary.conversion.clauses import build_clause_records
 from canary.conversion.figure_registry import RegisteredFigure, build_registry
 from canary.conversion.figure_regions import load_figure_regions
 from canary.conversion.figure_review import (
-    Verdict,
+    import_verdicts,
     load_verdicts,
-    record_verdict,
     review_status,
 )
 from canary.conversion.profiles import DEFAULT_PROFILE
@@ -57,11 +56,14 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Specification PDF not found: {args.pdf} (see ADR 0001)", file=sys.stderr)
         return 2
 
-    if args.imported:
-        for entry in json.loads(args.imported.read_text()):
-            record_verdict(args.verdicts, Verdict.model_validate(entry))
-
     registry = registry_for(args.pdf, args.docling)
+    if args.imported:
+        imported, skipped = import_verdicts(
+            args.verdicts, json.loads(args.imported.read_text()), registry
+        )
+        print(f"Imported {len(imported)} verdicts.")
+        if skipped:
+            print(f"Skipped verdicts on changed Figures, review them again: {skipped}")
     (args.out).mkdir(parents=True, exist_ok=True)
     (args.out / "registry.json").write_text(
         json.dumps([f.model_dump() for f in registry], indent=1) + "\n"

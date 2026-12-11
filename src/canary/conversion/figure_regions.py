@@ -14,7 +14,7 @@ from pydantic import BaseModel
 
 from canary.conversion.records import BBox
 
-_CAPTION = re.compile(r"^Figure (?P<number>\d+) — ")
+CAPTION = re.compile(r"^Figure (?P<number>\d+) — ")
 
 
 def iou(a: BBox, b: BBox) -> float:
@@ -25,6 +25,7 @@ def iou(a: BBox, b: BBox) -> float:
     union = (a[2] - a[0]) * (a[3] - a[1]) + (b[2] - b[0]) * (b[3] - b[1]) - inter
     return inter / union if union > 0 else 0.0
 
+
 _FIGURE_GAP = 20.0  # points: vector clusters closer than this belong to one Figure
 
 
@@ -34,7 +35,8 @@ class FigureRegion(BaseModel):
     number: int
     page: int
     caption: str
-    """The caption's first line as printed, e.g. ``Figure 9 — ...``."""
+    """The caption's first line as printed, e.g. ``Figure 9 — ...``. Every caption of
+    ISO 11898-1 fits one line; a wrapped caption would be cut at its first line."""
     caption_top: float
     bbox: tuple[float, float, float, float] | None
     """Union of the vector-drawing clusters above the caption, and of the Figure's Key
@@ -90,7 +92,7 @@ def load_figure_regions(pdf: Path) -> dict[int, FigureRegion]:
                     line_chars = [c for span in line["spans"] for c in span["chars"]]
                     text = "".join(c["c"] for c in line_chars).replace("\xa0", " ")
                     lines.append((text.strip(), pymupdf.Rect(line["bbox"])))
-                    match = _CAPTION.match(text.strip())
+                    match = CAPTION.match(text.strip())
                     if match:
                         captions.append(
                             (int(match["number"]), pymupdf.Rect(line["bbox"]), text.strip())

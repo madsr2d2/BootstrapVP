@@ -6,6 +6,7 @@ from canary.conversion.figure_registry import RegisteredFigure
 from canary.conversion.figure_review import (
     Verdict,
     fingerprint,
+    import_verdicts,
     load_verdicts,
     pairing_fingerprint,
     record_verdict,
@@ -118,3 +119,17 @@ def test_a_confirmed_heuristic_region_is_the_verified_region(tmp_path):
 def test_a_drawn_box_must_be_a_proper_rectangle():
     with pytest.raises(ValueError):
         drawn(figure(), (540.0, 540.0, 55.0, 660.0))
+
+
+def test_imported_verdicts_on_outdated_figures_are_skipped_and_reported(tmp_path):
+    path = tmp_path / "figure-review.json"
+    current = figure()
+    entries = [
+        verdict(current).model_dump(),
+        {**verdict(current).model_dump(), "number": 10, "fingerprint": "old"},
+    ]
+
+    imported, skipped = import_verdicts(path, entries, [current, figure(number=10, caption="Figure 10 — Other")])
+
+    assert (imported, skipped) == ([9], [10])
+    assert list(load_verdicts(path)) == [9]

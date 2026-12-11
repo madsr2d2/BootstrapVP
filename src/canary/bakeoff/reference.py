@@ -14,12 +14,15 @@ from pydantic import BaseModel
 
 from canary.conversion.clauses import INFORMATIVE
 # Re-exported: the bake-off scores against the same Figure regions Conversion uses.
-from canary.conversion.figure_regions import FigureRegion, load_figure_regions  # noqa: F401
+from canary.conversion.figure_regions import (  # noqa: F401
+    CAPTION,
+    FigureRegion,
+    load_figure_regions,
+)
 from canary.conversion.records import FRONT_MATTER
 
 _LEADER = re.compile(r"\.{4,}\s*(?P<page>[ivxlcdm]+|\d+)\s*$")
 _CONTENTS_ID = re.compile(r"^(?P<id>\d+(?:\.\d+)*|Annex [A-Z])(?:\s+(?P<rest>.*))?$")
-_CAPTION = re.compile(r"^Figure (?P<number>\d+) — ")
 
 
 class TocEntry(BaseModel):
@@ -130,7 +133,7 @@ def build_reference(page_texts: list[str], page_labels: list[str]) -> Reference:
     figures: list[ReferenceFigure] = []
     informative: dict[int, int] = {}
     for page, index, line in body:
-        caption = _CAPTION.match(line)
+        caption = CAPTION.match(line)
         if caption:
             before = [clause for position, clause in starts if position <= (page, index)]
             figures.append(

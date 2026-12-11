@@ -9,7 +9,7 @@ import pytest
 
 from canary.conversion.figure_registry import RegisteredFigure
 from canary.conversion.figure_review import fingerprint, load_verdicts, pairing_fingerprint
-from canary.review.server import make_server
+from canary.review.server import is_private_host, make_server
 
 FIGURE = RegisteredFigure(
     number=9,
@@ -96,3 +96,14 @@ def test_a_drawn_box_with_the_wrong_fingerprint_or_shape_is_refused(server):
     upside_down = {**verdict(pairing_fingerprint(FIGURE)), "region": [540.0, 540.0, 55.0, 660.0]}
     assert post(f"{url}/api/verdicts", upside_down) == 400
     assert load_verdicts(path) == {}
+
+
+@pytest.mark.parametrize("host", ["0.0.0.0", "8.8.8.8", "::"])
+def test_the_server_refuses_to_listen_on_an_open_or_public_address(tmp_path, host):
+    with pytest.raises(ValueError, match="private"):
+        make_server(tmp_path, tmp_path / "v.json", figures={}, host=host, port=0)
+
+
+@pytest.mark.parametrize("host", ["127.0.0.1", "192.168.8.100", "100.95.207.52"])
+def test_loopback_lan_and_tailscale_addresses_count_as_private(host):
+    assert is_private_host(host)

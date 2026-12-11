@@ -60,6 +60,7 @@
   <h1>Figure review</h1>
   <select id="filter" aria-label="Which Figures to show">
     <option value="todo">Needs review</option>
+    <option value="flagged">Flagged by docling</option>
     <option value="all">All Figures</option>
   </select>
   <button id="save" type="button">Save verdicts</button>
@@ -113,7 +114,10 @@ function same(a, b) {
 }
 
 function shown() {
-  return $("filter").value === "all" ? cards : cards.filter((c) => status(c) !== "verified");
+  const filter = $("filter").value;
+  if (filter === "all") return cards;
+  if (filter === "flagged") return cards.filter((c) => c.flagged);
+  return cards.filter((c) => status(c) !== "verified");
 }
 
 function flash(text) {
@@ -176,7 +180,9 @@ function render() {
 
   const main = $("card");
   if (!list.length) {
-    main.innerHTML = `<div class="done"><h2>Nothing left to review</h2><p>All ${cards.length} Figures are verified.</p></div>`;
+    main.innerHTML = $("filter").value === "todo"
+      ? `<div class="done"><h2>Nothing left to review</h2><p>All ${cards.length} Figures are verified.</p></div>`
+      : '<div class="done"><h2>No Figures match this filter</h2></div>';
     return;
   }
   position = Math.max(0, Math.min(position, list.length - 1));
@@ -310,7 +316,7 @@ async function decide(correct) {
   flash(`Figure ${card.number}: ${correct ? (drawn ? "correct, with your box" : "correct") : "wrong"}`);
   editing = false;
   // Advance; in "Needs review" a verified card drops out, so stay at this index.
-  if ($("filter").value === "all" || !correct) position += 1;
+  if ($("filter").value !== "todo" || !correct) position += 1;
   render();
   window.scrollTo(0, 0);
 }
@@ -342,7 +348,13 @@ window.addEventListener("beforeunload", (e) => { if (unsaved) e.preventDefault()
       for (const v of await response.json()) verdicts[v.number] = v;
     }
   } catch (_) { /* opened from disk */ }
-  if (!served) Object.assign(verdicts, JSON.parse(localStorage.getItem(storeKey) || "{}"));
+  if (!served) {
+    // Verdicts kept in this browser win only where they are newer than the page's own.
+    for (const v of Object.values(JSON.parse(localStorage.getItem(storeKey) || "{}"))) {
+      const known = verdicts[v.number];
+      if (!known || v.reviewed_at > known.reviewed_at) verdicts[v.number] = v;
+    }
+  }
   render();
 })();
 </script>

@@ -81,12 +81,37 @@ def record_verdict(path: Path, verdict: Verdict) -> None:
     )
 
 
+def is_current(verdict: Verdict, figure: RegisteredFigure) -> bool:
+    """Whether the verdict was made on this registry entry as it stands now."""
+    expected = pairing_fingerprint(figure) if verdict.region else fingerprint(figure)
+    return verdict.number == figure.number and verdict.fingerprint == expected
+
+
+def import_verdicts(
+    path: Path, entries: list[dict], registry: list[RegisteredFigure]
+) -> tuple[list[int], list[int]]:
+    """Store verdicts saved by the review page; skip those on outdated or unknown Figures.
+
+    Returns the Figure numbers imported and skipped.
+    """
+    figures = {f.number: f for f in registry}
+    imported, skipped = [], []
+    for entry in entries:
+        verdict = Verdict.model_validate(entry)
+        figure = figures.get(verdict.number)
+        if figure is not None and is_current(verdict, figure):
+            record_verdict(path, verdict)
+            imported.append(verdict.number)
+        else:
+            skipped.append(verdict.number)
+    return imported, skipped
+
+
 def review_status(figure: RegisteredFigure, verdicts: dict[int, Verdict]) -> ReviewStatus:
     verdict = verdicts.get(figure.number)
     if verdict is None:
         return "unreviewed"
-    expected = pairing_fingerprint(figure) if verdict.region else fingerprint(figure)
-    if verdict.fingerprint != expected:
+    if not is_current(verdict, figure):
         return "stale"
     return "verified" if verdict.correct else "wrong"
 
