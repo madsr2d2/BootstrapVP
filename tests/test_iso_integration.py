@@ -56,6 +56,12 @@ def test_every_figure_is_located_and_none_has_labels_in_the_text_layer():
     assert sum(len(r.label_words) for r in regions.values()) == 0
 
 
+@pytest.mark.parametrize(("number", "words"), [(6, 19), (33, 21)])
+def test_a_caption_wrapped_onto_a_second_line_is_read_whole(number, words):
+    # Centred second lines of three words, in a text block of their own.
+    assert len(load_figure_regions(PDF)[number].caption.split()) == words
+
+
 def test_every_figure_has_a_region():
     regions = load_figure_regions(PDF)
 
