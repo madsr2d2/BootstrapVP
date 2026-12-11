@@ -1,0 +1,6 @@
+# Licensed specs (e.g. ISO PDFs): never commit
+specs/local/
+*.pdf
+
+# Outputs derived from licensed specs (ADR 0001): never commit
+out/
