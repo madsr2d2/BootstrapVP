@@ -20,6 +20,12 @@
     "stale": 0,
     "of": 27
   },
+  "text_review": {
+    "explained": 0,
+    "unexplained": 27,
+    "must_fix": 0,
+    "of": 27
+  },
   "candidates": {
     "docling": {
       "settings": {

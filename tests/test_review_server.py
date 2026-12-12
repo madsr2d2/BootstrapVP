@@ -12,7 +12,10 @@ from canary.conversion.figure_review import fingerprint, load_verdicts, pairing_
 from canary.conversion.table_registry import RegisteredTable
 from canary.conversion.table_review import fingerprint as table_fingerprint
 from canary.conversion.table_review import load_table_verdicts
-from canary.review.tabs import figure_tab, table_tab
+from canary.conversion.text_review import load_miss_verdicts
+from canary.conversion.traceability import Miss
+from canary.review.cli import import_saved
+from canary.review.tabs import figure_tab, miss_tab, table_tab
 from canary.review.server import is_private_host, make_server
 
 FIGURE = RegisteredFigure(
@@ -33,6 +36,11 @@ TABLE = RegisteredTable(
     grid=[["SOF", "1"]],
 )
 
+MISS = Miss(
+    page=7, box=(43.0, 364.0, 553.0, 377.0), kind="invented", category="list marker",
+    clause_id="1", text="- an item", fingerprint="1149765044ddbc0f",
+)
+
 
 @pytest.fixture
 def server(tmp_path):
@@ -43,6 +51,7 @@ def server(tmp_path):
     tabs = [
         figure_tab(verdicts, [FIGURE]),
         table_tab(verdicts.with_name("table-review.json"), [TABLE]),
+        miss_tab(verdicts.with_name("text-explanations.json"), [MISS]),
     ]
     httpd = make_server(root, tabs=tabs, host="127.0.0.1", port=0)
     thread = threading.Thread(target=httpd.serve_forever, daemon=True)
@@ -143,3 +152,41 @@ def test_a_tables_right_cells_are_saved_and_listed_apart_from_the_figures(server
     assert load_verdicts(path) == {}
     with urllib.request.urlopen(f"{url}/api/verdicts/tables") as response:
         assert [v["key"] for v in json.load(response)] == ["Table 4"]
+
+
+EXPLAINED = {
+    "page": 7, "box": [43.0, 364.0, 553.0, 377.0], "kind": "invented",
+    "fingerprint": MISS.fingerprint, "must_fix": False, "reason": "artefact", "note": "",
+    "reviewed_at": "2026-12-12T10:00:00Z",
+}
+MUST_FIX = {**EXPLAINED, "must_fix": True, "reason": None}
+
+
+def test_a_miss_is_explained_then_marked_must_fix(server):
+    url, path = server
+    explanations = path.with_name("text-explanations.json")
+
+    assert post(f"{url}/api/verdicts/texts", EXPLAINED) == 200
+    assert load_miss_verdicts(explanations)[MISS.fingerprint].reason == "artefact"
+    assert post(f"{url}/api/verdicts/texts", {**EXPLAINED, "reason": "other"}) == 400
+    assert post(f"{url}/api/verdicts/texts", {**EXPLAINED, "fingerprint": "changed"}) == 409
+    assert post(f"{url}/api/verdicts/texts", MUST_FIX) == 200
+
+    [kept] = load_miss_verdicts(explanations).values()
+    assert kept.must_fix and kept.reason is None
+
+
+def test_saved_files_are_imported_into_the_tab_they_came_from(tmp_path, capsys):
+    tabs = [
+        figure_tab(tmp_path / "figures.json", [FIGURE]),
+        table_tab(tmp_path / "tables.json", [TABLE]),
+        miss_tab(tmp_path / "texts.json", [MISS]),
+    ]
+    saved = tmp_path / "saved.json"
+    saved.write_text(json.dumps([MUST_FIX, {**EXPLAINED, "fingerprint": "changed"}]))
+
+    import_saved(saved, tabs)
+
+    assert list(load_miss_verdicts(tmp_path / "texts.json")) == [MISS.fingerprint]
+    assert "changed" in capsys.readouterr().out
+    assert not (tmp_path / "figures.json").exists() and not (tmp_path / "tables.json").exists()

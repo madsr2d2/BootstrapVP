@@ -1,4 +1,4 @@
-"""The review page: one card per Figure and per Table part, doubtful ones first."""
+"""The review page: one card per Figure, Table part and text miss, doubtful ones first."""
 
 import json
 import re
@@ -11,7 +11,9 @@ from canary.conversion.figure_review import Verdict, fingerprint, pairing_finger
 from canary.conversion.table_registry import RegisteredTable
 from canary.conversion.table_review import TableVerdict
 from canary.conversion.table_review import fingerprint as table_fingerprint
-from canary.review.page import figure_cards, table_cards, write_review_page
+from canary.conversion.text_review import MissVerdict
+from canary.conversion.traceability import Miss
+from canary.review.page import figure_cards, miss_cards, table_cards, write_review_page
 
 
 def make_pdf(path: Path) -> Path:
@@ -170,3 +172,51 @@ def test_a_cell_cannot_break_out_of_the_pages_data(tmp_path):
     index = write_review_page(tmp_path, {"tables": table_cards(pdf, [nasty], {}, tmp_path)})
 
     assert cards(index, "tables")[0]["grid"] == nasty.grid
+
+
+def miss(fingerprint: str, page: int = 1, **changes) -> Miss:
+    fields = dict(
+        page=page, box=(119.0, 84.2, 476.0, 168.4), kind="lost", category="genuinely lost",
+        clause_id="6.4", text="A dropped line", fingerprint=fingerprint,
+    )
+    return Miss.model_validate({**fields, **changes})
+
+
+def test_miss_cards_show_each_miss_on_its_page_with_undecided_ones_first(tmp_path):
+    pdf = make_pdf(tmp_path / "spec.pdf")
+    misses = [miss("a"), miss("b"), miss("c", page=2), miss("d", page=2)]
+    decided = dict(page=1, box=misses[0].box, kind="lost", reviewed_at="2026-12-12T10:00:00Z")
+    verdicts = {
+        "a": MissVerdict.model_validate(
+            {**decided, "fingerprint": "a", "must_fix": False, "reason": "artefact"}
+        ),
+        "b": MissVerdict.model_validate({**decided, "fingerprint": "b", "must_fix": True}),
+    }
+    out = tmp_path / "review"
+
+    index = write_review_page(out, {"texts": miss_cards(pdf, misses, verdicts, out)})
+
+    shown = cards(index, "texts")
+    assert [(c["fingerprint"], c["status"]) for c in shown] == [
+        ("c", "undecided"), ("d", "undecided"), ("b", "must fix"), ("a", "explained"),
+    ]
+    card = shown[0]
+    assert card["region"] == [0.2, 0.1, 0.8, 0.2]
+    assert (card["kind"], card["category"], card["clause_id"], card["text"]) == (
+        "lost", "genuinely lost", "6.4", "A dropped line"
+    )
+    # The close-up is cut around the miss: its box is larger there than on the page.
+    x0, y0, x1, y1 = card["crop_region"]
+    assert 0 < x0 < x1 < 1 and x1 - x0 > 0.6 and 0 < y0 < y1 < 1 and y1 - y0 > 0.1
+    assert card["box"] == [119.0, 84.2, 476.0, 168.4]
+    assert all((out / c["page_image"]).is_file() and (out / c["crop_image"]).is_file() for c in shown)
+    assert shown[-1]["verdict"]["reason"] == "artefact"
+
+
+def test_a_miss_with_no_place_on_a_page_still_has_a_card(tmp_path):
+    pdf = make_pdf(tmp_path / "spec.pdf")
+    nowhere = miss("a", page=0, box=(0, 0, 0, 0), kind="invented", category="no provenance")
+
+    [card] = miss_cards(pdf, [nowhere], {}, tmp_path)
+
+    assert (card["page_image"], card["crop_image"], card["region"]) == (None, None, None)

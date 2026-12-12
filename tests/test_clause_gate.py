@@ -1,11 +1,13 @@
 """The Clause gate for Mining: no Clause with an unexplained miss gets through."""
 
+import json
+
 import pytest
+from pydantic import ValidationError
 
 from canary.conversion.clause_gate import (
     UntracedClauses,
     UnverifiedTables,
-    explain,
     load_mining_clauses,
     write_table_review,
     write_traceability,
@@ -22,6 +24,7 @@ from canary.conversion.table_review import (
     verified_table_regions,
 )
 from canary.conversion.text_layer import load_text_layer
+from canary.conversion.text_review import MissVerdict, Reason, load_miss_verdicts, record_miss_verdict
 from canary.conversion.traceability import (
     Miss,
     TraceabilityReport,
@@ -77,6 +80,17 @@ def load(out, ids=None):
     )
 
 
+def decide(out, miss: Miss, reason: Reason | None, note: str = "") -> None:
+    """Explain a miss, or mark it Must fix with no reason."""
+    record_miss_verdict(
+        out / "text-explanations.json",
+        MissVerdict(
+            page=miss.page, box=miss.box, kind=miss.kind, fingerprint=miss.fingerprint,
+            must_fix=reason is None, reason=reason, note=note, reviewed_at="2026-12-12T10:00:00Z",
+        ),
+    )
+
+
 def test_clauses_with_no_miss_go_to_mining(converted):
     assert [r.clause_id for r in load(converted())] == ["1", "2"]
 
@@ -93,19 +107,64 @@ def test_an_explained_miss_no_longer_blocks_its_clause(converted):
     lost = miss("2")
     out = converted(lost)
 
-    explain(out / "text-explanations.json", lost, "running title on a cover page")
+    decide(out, lost, "header or footer")
 
     assert [r.clause_id for r in load(out)] == ["1", "2"]
 
 
 def test_an_explanation_lapses_when_its_miss_changes(converted):
     out = converted(miss("2"))
-    explain(out / "text-explanations.json", miss("2"), "a stray line")
+    decide(out, miss("2"), "artefact")
 
     converted(miss("2", text="A different line dropped after a rerun."))
 
     with pytest.raises(UntracedClauses):
         load(out)
+
+
+def test_a_miss_marked_must_fix_still_blocks_its_clause(converted):
+    lost = miss("2")
+    out = converted(lost)
+    decide(out, lost, "artefact")
+
+    decide(out, lost, None)
+
+    with pytest.raises(UntracedClauses, match="'2'"):
+        load(out)
+
+
+def test_the_traceability_report_shows_what_was_decided_on_each_miss(converted):
+    explained, broken, undecided = miss("1", "A"), miss("2", "B"), miss("2", "C")
+    out = converted()
+    decide(out, explained, "other", "a stamp on the cover")
+    decide(out, broken, None)
+
+    write_traceability(
+        report(explained, broken, undecided), out / "traceability.json", out / "records",
+        load_miss_verdicts(out / "text-explanations.json"),
+    )
+
+    listed = json.loads((out / "traceability.json").read_text())["misses"]
+    assert [(m["text"], m["explanation"], m["must_fix"]) for m in listed] == [
+        ("A", "other: a stamp on the cover", False), ("B", None, True), ("C", None, False),
+    ]
+
+
+@pytest.mark.parametrize(
+    "decision",
+    [
+        dict(must_fix=False, reason=None),  # neither explained nor to be fixed
+        dict(must_fix=True, reason="artefact"),  # both
+        dict(must_fix=False, reason="other", note=" "),  # "other" says nothing by itself
+        dict(must_fix=False, reason="looks fine"),
+    ],
+)
+def test_a_decision_is_either_must_fix_or_a_listed_reason(decision):
+    lost = miss("2")
+    located = dict(page=3, box=lost.box, kind="lost", fingerprint=lost.fingerprint)
+
+    with pytest.raises(ValidationError):
+        MissVerdict.model_validate({**located, "reviewed_at": "2026-12-12T10:00:00Z", **decision})
 
 
 def test_a_report_written_for_other_records_is_refused(converted):

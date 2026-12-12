@@ -73,8 +73,15 @@ _Avoid_: Checked table, approved table
 A place where converted text departs from the Specification's text layer: text not printed inside its own box (*invented*), or a printed line that no converted block holds (*lost*). Each is located by page and box, classified, and attributed to a Clause.
 _Avoid_: Diff, error, mismatch
 
+**Text review**:
+The human decision on each Traceability miss: either explaining it, or marking it Must fix.
+
 **Text explanation**:
-A human's reason why a Traceability miss is acceptable, tied to the miss by fingerprint; it lapses when the miss changes. Only Clauses whose every miss is explained go to Mining.
+A human's reason why a Traceability miss is acceptable (header or footer, formula layout, artefact, or other with a note), tied to the miss by fingerprint; it lapses when the miss changes. Only Clauses whose every miss is explained go to Mining.
+
+**Must-fix miss**:
+A Traceability miss a human has judged unacceptable: Conversion must be repaired there. It stays unexplained, so its Clause does not go to Mining.
+_Avoid_: Rejected miss, wrong miss
 
 **Clause bundle**:
 What Mining reads for one Clause: its converted text, plus the Clauses, Tables and Figures it refers to, as context.

@@ -1,6 +1,6 @@
-"""``canary-review``: build the Figure and Table registries and write the review page.
+"""``canary-review``: write the review page for Figures, Tables and text misses.
 
-Open ``out/review/index.html`` in a browser to review; press Save there, then load
+The text misses are those ``canary-convert`` found, so run it first. Open ``out/review/index.html`` in a browser to review; press Save there, then load
 the downloaded verdicts with ``--import``. For remote review during development,
 ``--serve`` serves the page on a private address and saves verdicts as they are made.
 """
@@ -14,6 +14,7 @@ from pathlib import Path
 
 from canary.conversion.adapters import docling
 from canary.conversion.runner import CONVERSION_CACHE
+from canary.conversion.clause_gate import converted_misses
 from canary.conversion.clauses import build_clause_records
 from canary.conversion.records import ClauseRecord
 from canary.conversion.figure_registry import build_registry
@@ -23,14 +24,17 @@ from canary.conversion.profiles import DEFAULT_PROFILE
 from canary.conversion.table_registry import RegisteredTable, build_table_registry
 from canary.conversion.table_review import load_table_verdicts, table_status
 from canary.conversion.text_layer import load_text_layer
-from canary.review.page import figure_cards, table_cards, write_review_page
-from canary.review.tabs import ReviewTab, figure_tab, table_tab
+from canary.conversion.text_review import load_miss_verdicts, miss_status
+from canary.review.page import figure_cards, miss_cards, table_cards, write_review_page
+from canary.review.tabs import ReviewTab, figure_tab, miss_tab, table_tab
 
 DEFAULT_PDF = Path("specs/local/ISO_11898_1_CAN_bus_link.pdf")
 DEFAULT_DOCLING = CONVERSION_CACHE / DEFAULT_PROFILE
 DEFAULT_OUT = Path("out/review")
 DEFAULT_VERDICTS = Path("specs/local/gold/figure-review.json")
 DEFAULT_TABLE_VERDICTS = Path("specs/local/gold/table-review.json")
+DEFAULT_EXPLANATIONS = Path("specs/local/gold/text-explanations.json")
+DEFAULT_CONVERSION = Path("out/conversion")
 
 
 def cached_records(docling_workdir: Path) -> list[ClauseRecord]:
@@ -49,7 +53,7 @@ def import_saved(saved: Path, tabs: list[ReviewTab]) -> None:
     """Load verdicts saved by the page into the tab they were made on."""
     entries = json.loads(saved.read_text())
     for tab in tabs:
-        imported, skipped = tab.import_saved([e for e in entries if tab.key_field in e])
+        imported, skipped = tab.import_saved([e for e in entries if tab.own_field in e])
         if imported:
             print(f"Imported {len(imported)} verdicts on {tab.id}.")
         if skipped:
@@ -63,6 +67,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--out", type=Path, default=DEFAULT_OUT)
     parser.add_argument("--verdicts", type=Path, default=DEFAULT_VERDICTS)
     parser.add_argument("--table-verdicts", type=Path, default=DEFAULT_TABLE_VERDICTS)
+    parser.add_argument("--explanations", type=Path, default=DEFAULT_EXPLANATIONS)
+    parser.add_argument(
+        "--conversion", type=Path, default=DEFAULT_CONVERSION, help="what canary-convert wrote"
+    )
     parser.add_argument("--import", dest="imported", type=Path, help="verdicts saved by the page")
     parser.add_argument("--serve", action="store_true", help="serve for remote review (dev only)")
     parser.add_argument("--host", default="127.0.0.1", help="a private address, never public")
@@ -76,7 +84,13 @@ def main(argv: list[str] | None = None) -> int:
     records = cached_records(args.docling)
     registry = build_registry(load_figure_regions(args.pdf), records)
     tables = table_registry_for(args.pdf, records)
-    tabs = [figure_tab(args.verdicts, registry), table_tab(args.table_verdicts, tables)]
+    converted = converted_misses(args.conversion)
+    misses = converted or []
+    tabs = [
+        figure_tab(args.verdicts, registry),
+        table_tab(args.table_verdicts, tables),
+        miss_tab(args.explanations, misses),
+    ]
     if args.imported:
         import_saved(args.imported, tabs)
     (args.out).mkdir(parents=True, exist_ok=True)
@@ -88,11 +102,13 @@ def main(argv: list[str] | None = None) -> int:
     )
     verdicts = load_verdicts(args.verdicts)
     table_verdicts = load_table_verdicts(args.table_verdicts)
+    miss_verdicts = load_miss_verdicts(args.explanations)
     index = write_review_page(
         args.out,
         {
             "figures": figure_cards(args.pdf, registry, verdicts, args.out),
             "tables": table_cards(args.pdf, tables, table_verdicts, args.out),
+            "texts": miss_cards(args.pdf, misses, miss_verdicts, args.out),
         },
     )
     statuses = [review_status(f, verdicts) for f in registry]
@@ -112,6 +128,14 @@ def main(argv: list[str] | None = None) -> int:
         )
     else:
         print("No Tables to review yet: run canary-convert first.")
+    if converted is None:
+        print("No text misses to review yet: run canary-convert (again, if its records changed).")
+    else:
+        decided = [miss_status(m, miss_verdicts) for m in misses]
+        print(
+            f"{len(misses)} text misses: {decided.count('explained')} explained, "
+            f"{decided.count('must fix')} to fix, {decided.count('undecided')} undecided."
+        )
     print(f"Review page: {index.resolve()}")
 
     if args.serve:

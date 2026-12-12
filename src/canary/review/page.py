@@ -1,9 +1,9 @@
 """Generate the review page: a static, mobile-first HTML page and its images.
 
-It has one tab per thing reviewed: the Figures' regions and the Tables' grids. The page
-works opened from disk, with no server: verdicts are kept in the browser and saved as one
-download per tab (``figure-review.json``, ``table-review.json``). When served by ``canary.review.server``
-(development only), it saves each verdict to the server instead. Everything it shows
+It has one tab per thing reviewed: the Figures' regions, the Tables' grids and the
+text misses. The page works opened from disk, with no server: verdicts are kept in the
+browser and saved as one download per tab (``figure-review.json``, ``table-review.json``,
+``text-explanations.json``). When served by ``canary.review.server`` (development only), it saves each verdict to the server instead. Everything it shows
 derives from the licensed Specification, so it lives under the gitignored ``out/``
 (ADR 0001).
 """
@@ -27,8 +27,15 @@ from canary.conversion.records import BBox
 from canary.conversion.table_registry import RegisteredTable
 from canary.conversion.table_review import TableVerdict, table_status
 from canary.conversion.table_review import fingerprint as table_fingerprint
+from canary.conversion.text_review import MissVerdict, miss_status
+from canary.conversion.traceability import Miss
 
 PAGE_DPI = 110
+CLOSE_UP_DPI = 200
+CLOSE_UP_MARGIN = 24
+"""Points of the page shown around a miss in its close-up, for context."""
+CLOSE_UP_WIDTH = 240
+"""Least width of a close-up, in points: narrower would blow the print up too far."""
 
 
 def _fractions(box: BBox | None, width: float, height: float) -> list[float] | None:
@@ -153,6 +160,56 @@ def table_cards(
     return sorted(
         cards, key=lambda c: 1 if c["status"] == "unreviewed" and not c["grid"] else groups[c["status"]]
     )
+
+
+def _close_up_area(box: BBox, width: float, height: float) -> BBox:
+    """The part of a ``width`` by ``height`` page to show around a miss's box."""
+    x0, y0, x1, y1 = box
+    side = max(CLOSE_UP_MARGIN, (CLOSE_UP_WIDTH - (x1 - x0)) / 2)
+    return (max(0, x0 - side), max(0, y0 - CLOSE_UP_MARGIN),
+            min(width, x1 + side), min(height, y1 + CLOSE_UP_MARGIN))  # fmt: skip
+
+
+def miss_cards(
+    pdf: Path, misses: list[Miss], verdicts: dict[str, MissVerdict], out_dir: Path
+) -> list[dict]:
+    """One card per text miss, its page image and a close-up rendered into ``out_dir``.
+
+    Undecided ones come first, then those to fix, explained ones last, each in page order.
+    """
+    import pymupdf
+
+    (out_dir / "crops").mkdir(parents=True, exist_ok=True)
+    cards = []
+    with pymupdf.open(pdf) as document:
+        for miss in misses:
+            verdict = verdicts.get(miss.fingerprint)
+            card = {
+                **miss.model_dump(),
+                "page_image": None,
+                "region": None,
+                "crop_image": None,
+                "crop_region": None,
+                "status": miss_status(miss, verdicts),
+                "verdict": verdict.model_dump() if verdict else None,
+            }
+            if miss.page:  # a block with no provenance has no page to show
+                page = document[miss.page - 1]
+                width, height = page.rect.width, page.rect.height
+                x0, y0, x1, y1 = miss.box
+                area = _close_up_area(miss.box, width, height)
+                left, top, right, bottom = area
+                card["page_image"] = _page_image(page, miss.page, out_dir)
+                card["region"] = _fractions(miss.box, width, height)
+                card["crop_image"] = f"crops/miss-{miss.fingerprint}.png"
+                card["crop_region"] = _fractions(
+                    (x0 - left, y0 - top, x1 - left, y1 - top), right - left, bottom - top
+                )
+                close_up = page.get_pixmap(dpi=CLOSE_UP_DPI, clip=area)
+                close_up.save(out_dir / card["crop_image"])
+            cards.append(card)
+    order = ["undecided", "must fix", "explained"]
+    return sorted(cards, key=lambda c: order.index(c["status"]))
 
 
 def write_review_page(out_dir: Path, cards: dict[str, list[dict]]) -> Path:

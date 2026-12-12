@@ -41,6 +41,7 @@ from canary.conversion.runner import (
     run_docling,
 )
 from canary.evaluation.adapters import marker, pymupdf4llm
+from canary.conversion.clause_gate import converted_misses
 from canary.conversion.clauses import build_clause_records
 from canary.conversion.export import write_records
 from canary.conversion.figure_registry import build_registry
@@ -50,6 +51,7 @@ from canary.conversion.records import ClauseRecord, Element, Span
 from canary.conversion.table_registry import RegisteredTable, build_table_registry
 from canary.conversion.table_review import load_table_verdicts, table_status
 from canary.conversion.text_layer import TextLayer, load_text_layer
+from canary.conversion.text_review import load_miss_verdicts, miss_status
 from canary.conversion.traceability import check_traceability, printed_captions
 
 DEFAULT_PDF = Path("specs/local/ISO_11898_1_CAN_bus_link.pdf")
@@ -58,6 +60,8 @@ DEFAULT_GOLD = Path("specs/local/gold/scoring-gold.json")
 DEFAULT_METRICS = Path("metrics/conversion-scores.json")
 DEFAULT_VERDICTS = Path("specs/local/gold/figure-review.json")
 DEFAULT_TABLE_VERDICTS = Path("specs/local/gold/table-review.json")
+DEFAULT_EXPLANATIONS = Path("specs/local/gold/text-explanations.json")
+DEFAULT_CONVERSION = Path("out/conversion")
 
 
 @dataclass(frozen=True)
@@ -213,6 +217,26 @@ def _table_review(registry: list[RegisteredTable], verdicts_path: Path) -> dict:
     }
 
 
+def text_review_counts(conversion_dir: Path, explanations_path: Path) -> dict | None:
+    """How many misses of the converted Specification a human has explained, out of all.
+
+    ``must_fix`` counts those among the unexplained that were marked for repair. None
+    without a current ``canary-convert`` run: only its misses go to Text review.
+    """
+    misses = converted_misses(conversion_dir)
+    if misses is None:
+        return None
+    verdicts = load_miss_verdicts(explanations_path)
+    statuses = [miss_status(m, verdicts) for m in misses]
+    explained = statuses.count("explained")
+    return {
+        "explained": explained,
+        "unexplained": len(statuses) - explained,
+        "must_fix": statuses.count("must fix"),
+        "of": len(statuses),
+    }
+
+
 def _round(value):
     if isinstance(value, float):
         return round(value, 4)
@@ -229,6 +253,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--metrics", type=Path, default=DEFAULT_METRICS)
     parser.add_argument("--verdicts", type=Path, default=DEFAULT_VERDICTS)
     parser.add_argument("--table-verdicts", type=Path, default=DEFAULT_TABLE_VERDICTS)
+    parser.add_argument("--explanations", type=Path, default=DEFAULT_EXPLANATIONS)
+    parser.add_argument(
+        "--conversion", type=Path, default=DEFAULT_CONVERSION, help="what canary-convert wrote"
+    )
     parser.add_argument(
         "--only", nargs="+", choices=[c.name for c in CANDIDATES], help="run only these"
     )
@@ -289,6 +317,7 @@ def main(argv: list[str] | None = None) -> int:
         },
         "figure_review": _figure_review(regions, args.verdicts),
         "table_review": _table_review(tables, args.table_verdicts),
+        "text_review": text_review_counts(args.conversion, args.explanations),
         "candidates": _round(results),
     }
     args.metrics.parent.mkdir(parents=True, exist_ok=True)

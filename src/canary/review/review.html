@@ -10,7 +10,7 @@
   body { margin: 0; font: 16px/1.4 system-ui, sans-serif; color: #1f2328; background: #f6f8fa; }
   header { position: sticky; top: 0; z-index: 3; background: #fff; border-bottom: 1px solid var(--line);
            padding: 8px 12px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-  nav { display: flex; gap: 6px; flex: 1 0 auto; }
+  nav { display: flex; flex-wrap: wrap; gap: 6px; flex: 1 1 auto; }
   nav button { padding: 6px 12px; border-radius: 6px; border: 1px solid var(--line); background: #fff; }
   nav button.on { background: #1f2328; color: #fff; border-color: #1f2328; }
   #progress { font-size: 14px; color: var(--muted); width: 100%; }
@@ -35,6 +35,7 @@
   .pagewrap { position: relative; background: #fff; border: 1px solid var(--line); user-select: none; -webkit-user-select: none; }
   .pagewrap img { display: block; width: 100%; height: auto; pointer-events: none; }
   .box { position: absolute; border: 2px solid var(--bad); background: rgba(207, 34, 46, .06); pointer-events: none; }
+  .box.around { box-sizing: content-box; padding: 2px; margin: -4px; }  /* clear of the text */
   .editing .box { border-color: var(--edit); background: rgba(9, 105, 218, .08); pointer-events: auto; cursor: move; touch-action: none; }
   .handle { position: absolute; width: 30px; height: 30px; margin: -15px 0 0 -15px; display: none; touch-action: none; }
   .handle::after { content: ""; position: absolute; left: 8px; top: 8px; width: 14px; height: 14px;
@@ -64,6 +65,12 @@
   #save { display: none; }
   #msg { position: fixed; left: 12px; right: 12px; bottom: 84px; z-index: 4; padding: 10px; border-radius: 6px;
          background: #1f2328; color: #fff; display: none; }
+  .text { white-space: pre-wrap; overflow-wrap: anywhere; background: #fff; border: 1px solid var(--line); padding: 8px; margin: 0; font: inherit; }
+  .reasons { border: 0; padding: 0; margin: 0; display: grid; gap: 8px; }
+  .reasons label { display: flex; gap: 10px; align-items: center; padding: 12px; background: #fff; border: 1px solid var(--line); border-radius: 8px; }
+  .reasons label:has(:checked) { border-color: var(--ok); outline: 1px solid var(--ok); }
+  .reasons input { width: 20px; height: 20px; margin: 0; }
+  #note { min-height: 80px; margin-top: 8px; padding: 8px; font: inherit; white-space: pre-wrap; }
   .done { text-align: center; padding: 48px 12px; }
 </style>
 </head>
@@ -86,6 +93,7 @@
 </footer>
 <script type="application/json" id="figures">/*FIGURES*/[]</script>
 <script type="application/json" id="tables">/*TABLES*/[]</script>
+<script type="application/json" id="texts">/*TEXTS*/[]</script>
 <script>
 "use strict";
 const MIN_SIZE = 0.01;  // smallest box side, as a fraction of the page
@@ -105,14 +113,16 @@ function escapeHtml(text) {
 
 // ---------------------------------------------------------------------------
 // A tab holds its cards and verdicts. What it reviews is in `kind`:
-//   id, title, noun, file    the data island and API name, the labels, the saved file
+//   id, title, nouns, file   the data island and API name, the labels, the saved file
 //   filters                  [value, label, (card, status) => shown]
 //   key(card)                names the card's item; also the key of its verdict
 //   verdictKey(verdict)
 //   status(card, verdict)    "verified", "wrong" or "stale" ("unreviewed" without a verdict)
 //   enter(card, verdict, status)            the card comes on screen: reset what is being edited
 //   html(card, verdict, status, place), bind(card)                draw it
-//   wrongLabel()             what the ✗ button does now
+//   words                    how it says each status, where not by its own name
+//   settled                  the statuses that need no more from the reviewer
+//   wrongLabel(), correctLabel()            what the ✗ and ✓ buttons do now
 //   decide(card, correct)    the verdict to store, or null if there is none yet
 //   said(verdict)            how to confirm it
 class Tab {
@@ -139,6 +149,8 @@ class Tab {
   }
   card() { return this.shown()[this.position]; }
   count(status) { return this.cards.filter((c) => this.status(c) === status).length; }
+  settled() { return this.cards.filter((c) => this.kind.settled.includes(this.status(c))).length; }
+  word(status) { return this.kind.words[status] || status; }
   go(position) { this.position = position; this.entered = null; }
 
   async start() {
@@ -265,7 +277,8 @@ function bindDragging() {
 }
 
 const FIGURES = {
-  id: "figures", title: "Figures", noun: "Figure", file: "figure-review.json",
+  id: "figures", title: "Figures", nouns: "Figures", file: "figure-review.json",
+  words: {}, settled: ["verified"],
   filters: [
     ["todo", "Needs review", (card, status) => status !== "verified"],
     ["flagged", "Flagged by docling", (card) => card.flagged],
@@ -336,6 +349,7 @@ const FIGURES = {
     if (editing) bindDragging();
   },
   wrongLabel: () => "✗ Wrong",
+  correctLabel: () => "✓ Correct",
   decide(card, correct) {
     if (correct && !box) {
       flash("Draw the box first: tap “Adjust box”.");
@@ -409,7 +423,8 @@ function gridHtml(grid) {
 }
 
 const TABLES = {
-  id: "tables", title: "Tables", noun: "Table", file: "table-review.json", wide: true,
+  id: "tables", title: "Tables", nouns: "Tables", file: "table-review.json", wide: true,
+  words: {}, settled: ["verified"],
   filters: [
     ["todo", "Needs review", (card, status) => status !== "verified"],
     ["all", "All Tables", () => true],
@@ -476,6 +491,7 @@ const TABLES = {
     $("later").onclick = () => commit({ key: card.key, fingerprint: card.fingerprint, correct: false, cells: null });
   },
   wrongLabel: () => (cellsText === null ? "✗ Wrong" : "✗ Save cells"),
+  correctLabel: () => "✓ Correct",
   decide(card, correct) {
     if (correct) {
       if (!card.grid.length) flash("There is no grid to confirm: write its cells with ✗ Wrong.");
@@ -504,8 +520,87 @@ const TABLES = {
 };
 
 // ---------------------------------------------------------------------------
+// Text misses: is it acceptable that the converted text departs from the page here? Explaining
+// one lets its Clause go to Mining; Must fix leaves it unexplained, for the repairs (#9).
+const REASONS = [  // as canary.conversion.text_review.Reason
+  ["header or footer", "Header or footer"],
+  ["formula layout", "Formula layout"],
+  ["artefact", "Artefact"],
+  ["other", "Other, with a note"],
+];
+const pickedReason = () => (document.querySelector('input[name="reason"]:checked') || {}).value;
+
+function highlighted(image, region, alt) {
+  const [x0, y0, x1, y1] = region.map((v) => v * 100);
+  return `<div class="pagewrap"><img src="${image}" alt="${alt}">
+    <div class="box around" style="left:${x0}%;top:${y0}%;width:${x1 - x0}%;height:${y1 - y0}%"></div></div>`;
+}
+
+const TEXTS = {
+  id: "texts", title: "Text misses", nouns: "text misses", file: "text-explanations.json",
+  words: { verified: "explained", wrong: "must fix", unreviewed: "undecided" },
+  settled: ["verified", "wrong"],
+  filters: [
+    ["todo", "Undecided", (card, status) => status === "unreviewed"],
+    ["mustfix", "Must fix", (card, status) => status === "wrong"],
+    ["all", "All text misses", () => true],
+  ],
+  key: (card) => card.fingerprint,
+  verdictKey: (verdict) => verdict.fingerprint,
+  status: (card, v) => (v.must_fix ? "wrong" : "verified"),
+  enter() {},
+  html(card, v, s, place) {
+    const invented = card.kind === "invented";
+    const closeUp = card.crop_image
+      ? `<h3>Close-up</h3>${highlighted(card.crop_image, card.crop_region, "The miss, close up")}`
+      : '<div class="none">The parser gives no place on a page for this text.</div>';
+    const onPage = !card.page_image ? "" : `
+      <h3>On its page</h3>
+      <div class="tools"><a href="${card.page_image}" target="_blank">Open page full size</a></div>
+      ${highlighted(card.page_image, card.region, `Page ${card.page}`)}`;
+    const reasons = REASONS.map(([value, label]) =>
+      `<label><input type="radio" name="reason" value="${value}"${v && v.reason === value ? " checked" : ""}>${label}</label>`).join("");
+    return `
+      <div class="head"><h2>${invented ? "Invented" : "Lost"}</h2>
+        ${card.page ? `<span class="pill">p. ${card.page}</span>` : ""}
+        <span class="pill">Clause ${escapeHtml(card.clause_id)}</span>
+        <span class="pill">${escapeHtml(card.category)}</span>
+        <span class="pill ${s}">${tab.word(s)}</span></div>
+      <div class="hint">${place}</div>
+      <h3>${invented ? "Converted text, not printed like this in the box" : "Printed text, missing from the conversion"}</h3>
+      <pre class="text">${escapeHtml(card.text)}</pre>
+      ${closeUp}
+      <h3>Why this is acceptable</h3>
+      <fieldset class="reasons" aria-label="Why this is acceptable">${reasons}</fieldset>
+      <textarea id="note" aria-label="Note" placeholder="Why is this acceptable?"></textarea>
+      <p class="hint">Explain means: nothing a Requirement could rest on is wrong or missing here, so the Clause may go to Mining.
+        Must fix leaves the miss unexplained and its Clause out of Mining until Conversion is repaired.</p>
+      ${onPage}`;
+  },
+  bind(card) {
+    const v = tab.verdict(card);
+    const showNote = () => ($("note").style.display = pickedReason() === "other" ? "block" : "none");
+    $("note").value = (v && v.note) || "";
+    for (const input of document.querySelectorAll('input[name="reason"]')) input.onchange = showNote;
+    showNote();
+  },
+  wrongLabel: () => "✗ Must fix",
+  correctLabel: () => "✓ Explain",
+  decide(card, correct) {
+    const reason = correct ? pickedReason() : null;
+    const note = reason === "other" ? $("note").value.trim() : "";
+    if (correct && !reason) flash("Pick a reason first.");
+    else if (reason === "other" && !note) flash("Write a note saying why.");
+    else return { page: card.page, box: card.box, kind: card.kind, fingerprint: card.fingerprint,
+                  must_fix: !correct, reason, note };
+    return null;
+  },
+  said: (v) => (v.must_fix ? "Marked Must fix" : `Explained: ${v.reason}`),
+};
+
+// ---------------------------------------------------------------------------
 // The page around the tabs.
-const tabs = [FIGURES, TABLES].map((kind) => new Tab(kind));
+const tabs = [FIGURES, TABLES, TEXTS].map((kind) => new Tab(kind));
 let tab = tabs.find((t) => `#${t.kind.id}` === location.hash) || tabs[0];
 
 function show(next) {
@@ -520,11 +615,11 @@ function show(next) {
 
 function render() {
   const { kind, cards, served } = tab;
-  $("tabs").innerHTML = tabs.map((t) => `<button type="button" class="${t === tab ? "on" : ""}">${t.kind.title} ${t.count("verified")}/${t.cards.length}</button>`).join("");
+  $("tabs").innerHTML = tabs.map((t) => `<button type="button" class="${t === tab ? "on" : ""}">${t.kind.title} ${t.settled()}/${t.cards.length}</button>`).join("");
   [...$("tabs").children].forEach((button, i) => (button.onclick = () => show(tabs[i])));
-  const verified = tab.count("verified");
-  $("progress").textContent = `${verified} of ${cards.length} verified · ${tab.count("wrong")} wrong · ${tab.count("stale")} to recheck`;
-  $("bar").firstElementChild.style.width = `${cards.length ? (100 * verified) / cards.length : 0}%`;
+  const stale = tab.count("stale");
+  $("progress").textContent = `${tab.count("verified")} of ${cards.length} ${tab.word("verified")} · ${tab.count("wrong")} ${tab.word("wrong")}${stale ? ` · ${stale} to recheck` : ""}`;
+  $("bar").firstElementChild.style.width = `${cards.length ? (100 * tab.settled()) / cards.length : 0}%`;
   $("mode").textContent = served
     ? "Saving each verdict to the review server."
     : `Opened from disk: verdicts stay in this browser until you save them.${tab.unsaved ? " Unsaved changes." : ""}`;
@@ -534,9 +629,10 @@ function render() {
   const main = $("card");
   main.className = kind.wide ? "wide" : "";
   if (!list.length) {
-    main.innerHTML = !cards.length ? `<div class="done"><h2>No ${kind.noun}s to review yet</h2><p>Run canary-convert, then canary-review.</p></div>`
-      : tab.filter === "todo" ? `<div class="done"><h2>Nothing left to review</h2><p>All ${cards.length} ${kind.noun}s are verified.</p></div>`
-      : `<div class="done"><h2>No ${kind.noun}s match this filter</h2></div>`;
+    main.innerHTML = !cards.length ? `<div class="done"><h2>No ${kind.nouns} to review yet</h2><p>Run canary-convert, then canary-review.</p></div>`
+      : tab.filter === "todo" ? `<div class="done"><h2>Nothing left to review</h2><p>All ${cards.length} ${kind.nouns} are ${kind.settled.map((s) => tab.word(s)).join(" or ")}.</p></div>`
+      : `<div class="done"><h2>No ${kind.nouns} match this filter</h2></div>`;
+    labelButtons();
     return;
   }
   tab.position = Math.max(0, Math.min(tab.position, list.length - 1));
@@ -547,7 +643,12 @@ function render() {
   }
   main.innerHTML = kind.html(card, tab.verdict(card), tab.status(card), `${tab.position + 1} of ${list.length} shown`);
   kind.bind(card);
-  $("wrong").textContent = kind.wrongLabel();
+  labelButtons();
+}
+
+function labelButtons() {
+  $("wrong").textContent = tab.kind.wrongLabel();
+  $("correct").textContent = tab.kind.correctLabel();
 }
 
 // Store a verdict on the card on screen, then move on.

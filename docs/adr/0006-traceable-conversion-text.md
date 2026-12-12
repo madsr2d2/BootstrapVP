@@ -32,7 +32,15 @@ The bake-off scores every candidate on misses found, misses after exclusions and
 
 - docling's table Markdown already carries the caption. The adapter used to emit that caption a second time as a text block. It now attaches the caption to its table instead, and the word ratio of every docling candidate falls by about 0.003 (0.965 to 0.962 on the default profile). A table captioned as a Figure still names that Figure.
 - An enumerated list item keeps the enumerator the PDF prints (`a)`, `[1]`), taken from docling's `marker`, instead of a bullet.
-- The checks only report. Repairing misses from the text layer, a review page for explaining misses, and the human review of formula LaTeX are follow-up work.
+- The checks only report. Repairing misses from the text layer and the human review of formula LaTeX are follow-up work.
+
+## Text review (#10)
+
+A tab of the review page (`canary-review`) shows each miss `canary-convert` found, on its page. The reviewer explains it with one of four reasons (header or footer, formula layout, artefact, or other with a note) or marks it **Must fix**.
+
+- Both decisions are kept in `text-explanations.json`, under the miss's fingerprint. A Must-fix miss stays unexplained: the gate still refuses its Clause, and `traceability.json` marks it `must_fix` for the repairs (#9).
+- The page reads the misses from `out/conversion/traceability.json` instead of checking again, so the reviewer decides on exactly the misses the gate reads. It shows none if that report was written for other clause records.
+- `canary-score` counts explained, unexplained and Must-fix misses (`text_review` in the metrics). It takes the misses from `canary-convert` too, since only those are reviewed, and writes `null` when there is no current conversion.
 
 ## Where this departs from #6's wording
 

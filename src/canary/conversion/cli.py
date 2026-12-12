@@ -4,9 +4,9 @@ Writes ``out/conversion/``: the clause records (Markdown plus ``clauses.json``),
 Figure pinned to its Verified Figure's crop and each Verified Table's grid in place,
 ``figure-crops.json`` with every crop's provenance, ``tables.json`` with every Table part
 and its review, and ``traceability.json`` listing every Traceability miss (converted text
-invented or lost against the PDF's text layer), with its Clause. Figures and Tables must
-first be verified with ``canary-review``. Everything written derives from the licensed
-Specification and stays under ``out/`` (ADR 0001).
+invented or lost against the PDF's text layer), with its Clause and what was decided on it.
+Figures and Tables are verified, and misses explained, with ``canary-review``. Everything
+written derives from the licensed Specification and stays under ``out/`` (ADR 0001).
 """
 
 from __future__ import annotations
@@ -20,8 +20,7 @@ from pathlib import Path
 from canary.conversion.runner import CONVERSION_CACHE, PROFILE_JSON, run_docling
 from canary.conversion.adapters import docling
 from canary.conversion.clause_gate import (
-    load_explanations,
-    unexplained,
+    TRACEABILITY_JSON,
     write_table_review,
     write_traceability,
 )
@@ -40,6 +39,7 @@ from canary.conversion.table_review import (
     verified_table_regions,
 )
 from canary.conversion.text_layer import load_text_layer
+from canary.conversion.text_review import load_miss_verdicts, miss_status
 from canary.conversion.traceability import check_traceability, printed_captions, with_formula_text
 
 DEFAULT_PDF = Path("specs/local/ISO_11898_1_CAN_bus_link.pdf")
@@ -49,7 +49,6 @@ DEFAULT_VERDICTS = Path("specs/local/gold/figure-review.json")
 DEFAULT_TABLE_VERDICTS = Path("specs/local/gold/table-review.json")
 DEFAULT_EXPLANATIONS = Path("specs/local/gold/text-explanations.json")
 FIGURE_CROPS_JSON = "figure-crops.json"
-TRACEABILITY_JSON = "traceability.json"
 TABLES_JSON = "tables.json"
 
 
@@ -87,10 +86,10 @@ def main(argv: list[str] | None = None) -> int:
         figure_regions=verified_regions(registry, verdicts),
         table_regions=verified_table_regions(tables, table_verdicts),
     )
-    explanations = load_explanations(args.explanations)
+    miss_verdicts = load_miss_verdicts(args.explanations)
 
     write_records(pinned, args.out / "records")
-    write_traceability(report, args.out / TRACEABILITY_JSON, args.out / "records", explanations)
+    write_traceability(report, args.out / TRACEABILITY_JSON, args.out / "records", miss_verdicts)
     write_table_review(tables, table_verdicts, args.out / TABLES_JSON, args.out / "records")
     write_figure_crops(crops, args.out / FIGURE_CROPS_JSON)
     shutil.copy(args.docling / PROFILE_JSON, args.out / PROFILE_JSON)
@@ -110,14 +109,15 @@ def main(argv: list[str] | None = None) -> int:
     if missing := [t.key for t in tables if not t.grid]:
         print(f"Tables with no converted grid: {missing}")
     counts = report.counts()
-    open_misses = unexplained(report.misses, explanations)
-    lapsed = len(set(explanations) - {m.fingerprint for m in report.misses})
+    decided = Counter(miss_status(m, miss_verdicts) for m in report.misses)
+    lapsed = len(set(miss_verdicts) - {m.fingerprint for m in report.misses})
     print(
         f"Traceability: {counts['misses']} misses ({counts['misses_found']} before exclusions), "
-        f"{len(open_misses)} unexplained, coverage {counts['coverage']:.4f}; "
+        f"{decided['explained']} explained, {decided['must fix']} to fix, "
+        f"{decided['undecided']} undecided, coverage {counts['coverage']:.4f}; "
         f"by category {counts['by_category']}."
     )
     if lapsed:
-        print(f"{lapsed} text explanations lapsed: their misses changed or are gone.")
+        print(f"{lapsed} decisions on text misses lapsed: the misses changed or are gone.")
     print(f"Wrote {args.out}")
     return 0

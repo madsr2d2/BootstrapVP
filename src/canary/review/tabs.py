@@ -12,9 +12,10 @@ from pathlib import Path
 
 from pydantic import BaseModel
 
-from canary.conversion import figure_review, table_review
+from canary.conversion import figure_review, table_review, text_review
 from canary.conversion.figure_registry import RegisteredFigure
 from canary.conversion.table_registry import RegisteredTable
+from canary.conversion.traceability import Miss
 
 
 @dataclass(frozen=True)
@@ -29,8 +30,8 @@ class ReviewTab[V: BaseModel]:
     record: Callable[[V], None]
     import_saved: Callable[[list[dict]], tuple[list, list]]
     """Stores verdicts saved by the page; returns the items imported and skipped."""
-    key_field: str
-    """The verdict field naming its item: tells which tab a saved file came from."""
+    own_field: str
+    """A field only this tab's verdicts have: tells which tab a saved file came from."""
 
 
 def figure_tab(path: Path, registry: list[RegisteredFigure]) -> ReviewTab[figure_review.Verdict]:
@@ -43,7 +44,7 @@ def figure_tab(path: Path, registry: list[RegisteredFigure]) -> ReviewTab[figure
         load=lambda: [v for _, v in sorted(figure_review.load_verdicts(path).items())],
         record=lambda v: figure_review.record_verdict(path, v),
         import_saved=lambda entries: figure_review.import_verdicts(path, entries, registry),
-        key_field="number",
+        own_field="number",
     )
 
 
@@ -56,5 +57,18 @@ def table_tab(path: Path, registry: list[RegisteredTable]) -> ReviewTab[table_re
         load=lambda: [v for _, v in sorted(table_review.load_table_verdicts(path).items())],
         record=lambda v: table_review.record_table_verdict(path, v),
         import_saved=lambda entries: table_review.import_table_verdicts(path, entries, registry),
-        key_field="key",
+        own_field="key",
+    )
+
+
+def miss_tab(path: Path, misses: list[Miss]) -> ReviewTab[text_review.MissVerdict]:
+    current = {m.fingerprint for m in misses}
+    return ReviewTab(
+        id="texts",
+        parse=text_review.MissVerdict.model_validate_json,
+        is_current=lambda v: v.fingerprint in current,
+        load=lambda: list(text_review.load_miss_verdicts(path).values()),
+        record=lambda v: text_review.record_miss_verdict(path, v),
+        import_saved=lambda entries: text_review.import_miss_verdicts(path, entries, misses),
+        own_field="must_fix",
     )
