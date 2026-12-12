@@ -27,15 +27,15 @@
     "formulas": 14
   },
   "formula_review": {
-    "verified": 0,
+    "verified": 14,
     "corrected": 0,
     "wrong": 0,
     "stale": 0,
     "of": 14
   },
   "text_review": {
-    "explained": 0,
-    "unexplained": 7,
+    "explained": 7,
+    "unexplained": 0,
     "must_fix": 0,
     "of": 7
   },
