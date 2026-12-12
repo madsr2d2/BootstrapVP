@@ -46,7 +46,7 @@ A Specification's house style: how it writes Figure and Table captions, how it m
 _Avoid_: Spec config
 
 **Conversion scoring**:
-Measuring Conversion against what the Specification PDF says about itself (contents, captions, NOTE/EXAMPLE lines, text layer) and against hand-checked gold, for each Conversion profile and candidate parser (`canary-score`). It judges Conversion; it is not a pipeline stage.
+Measuring Conversion against what the Specification PDF says about itself (contents, captions, NOTE/EXAMPLE lines, text layer) and against hand-checked gold, for each Conversion profile (`canary-score`). It judges Conversion; it is not a pipeline stage.
 _Avoid_: Bake-off, benchmark
 
 **Figure crop**:
@@ -88,6 +88,9 @@ The human decision on each Traceability miss: either explaining it, or marking i
 
 **Text explanation**:
 A human's reason why a Traceability miss is acceptable (header or footer, formula layout, artefact, or other with a note), tied to the miss by fingerprint; it lapses when the miss changes. Only Clauses whose every miss is explained go to Mining.
+
+**Repair**:
+A mechanical correction of a Traceability miss, taken from the PDF's text layer under an exact condition and recorded on what it corrected.
 
 **Must-fix miss**:
 A Traceability miss a human has judged unacceptable: Conversion must be repaired there. It stays unexplained, so its Clause does not go to Mining.

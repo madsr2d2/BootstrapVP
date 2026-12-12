@@ -216,3 +216,28 @@ def test_the_table_registry_holds_every_table_part_and_attaches_the_captions_rea
     assert build_table_registry(attached, layer) == registry
     categories = {m.category for m in check_traceability(attached, layer).misses}
     assert "mislabelled caption" not in categories
+
+
+def test_the_repairs_leave_no_note_caption_or_list_marker_miss():
+    from canary.conversion.repairs import repair_counts, repair_misses
+    from canary.conversion.text_layer import load_text_layer
+    from canary.conversion.traceability import check_traceability, printed_captions
+
+    workdir = REPO / DEFAULT_OUT / DEFAULT_PROFILE
+    if recorded_wall_seconds(workdir) is None:
+        pytest.skip("default profile not converted yet: run canary-score")
+    layer, captions = load_text_layer(PDF), printed_captions(load_figure_regions(PDF))
+
+    records = repair_misses(traced_records(docling.load_elements(workdir), layer), layer, captions)
+
+    assert repair_counts(records) == {
+        "list marker removed": 11, "interleaved lines rejoined": 1, "caption restored": 1,
+    }
+    numbers = [f.number for r in records for f in r.figures if f.number]
+    assert sorted(numbers) == list(range(1, 44))
+    misses = check_traceability(records, layer, figure_captions=captions).misses
+    assert {m.category for m in misses}.isdisjoint(
+        {"informative block read as list item", "list marker", "figure caption"}
+    )
+    # NOTE and EXAMPLE blocks printed on p. 83, all marked informative.
+    assert sum(b.informative for r in records for b in r.blocks if b.page == 83) == 7

@@ -22,6 +22,10 @@ ElementKind = Literal["heading", "text", "table", "picture", "formula"]
 BBox = tuple[float, float, float, float]
 
 
+Repair = Literal["list marker removed", "interleaved lines rejoined", "caption restored"]
+"""What ``canary.conversion.repairs`` corrected, always from the PDF's text layer."""
+
+
 class Span(BaseModel):
     """Where on the PDF page a piece of converted text came from, as the parser says."""
 
@@ -80,6 +84,8 @@ class Block(BaseModel):
     """For formulas: the plain text the PDF's text layer holds inside the formula's box."""
     machine_transcribed: bool = False
     """For formulas: the LaTeX was transcribed by a model and no human has checked it."""
+    repairs: list[Repair] = []
+    """How this block was repaired from the text layer; empty when it is as the parser read it."""
 
 
 class FigureEntry(BaseModel):
@@ -94,6 +100,8 @@ class FigureEntry(BaseModel):
     """Every (page, box) the parser read the picture from."""
     verified: bool = False
     """True once the crop and region are a Verified Figure's, not the parser's."""
+    repairs: list[Repair] = []
+    """How this entry was repaired from the text layer."""
 
 
 class ClauseRecord(BaseModel):

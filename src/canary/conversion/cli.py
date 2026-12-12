@@ -5,6 +5,7 @@ Figure pinned to its Verified Figure's crop and each Verified Table's grid in pl
 ``figure-crops.json`` with every crop's provenance, ``tables.json`` with every Table part
 and its review, and ``traceability.json`` listing every Traceability miss (converted text
 invented or lost against the PDF's text layer), with its Clause and what was decided on it.
+Misses that can be repaired mechanically are, and the repair is recorded (``repairs``).
 Figures and Tables are verified, and misses explained, with ``canary-review``. Everything
 written derives from the licensed Specification and stays under ``out/`` (ADR 0001).
 """
@@ -30,6 +31,7 @@ from canary.conversion.figure_registry import build_registry
 from canary.conversion.figure_regions import load_figure_regions
 from canary.conversion.figure_review import load_verdicts, verified_regions
 from canary.conversion.profiles import DEFAULT_PROFILE, profile_named
+from canary.conversion.repairs import repair_counts, repair_misses
 from canary.conversion.scripts import traced_records
 from canary.conversion.table_registry import attach_table_captions, build_table_registry
 from canary.conversion.table_review import (
@@ -75,14 +77,16 @@ def main(argv: list[str] | None = None) -> int:
     registry = build_registry(regions, records)
     verdicts = load_verdicts(args.verdicts)
     crops = cut_figure_crops(args.pdf, registry, verdicts, args.out / "figure-crops")
-    pinned, unplaced = pin_figure_crops(records, crops)
+    captions = printed_captions(regions)
+    repaired = repair_misses(records, layer, captions)
+    pinned, unplaced = pin_figure_crops(repaired, crops)
     tables = build_table_registry(pinned, layer)
     table_verdicts = load_table_verdicts(args.table_verdicts)
     pinned = with_formula_text(apply_table_review(pinned, tables, table_verdicts), layer)
     report = check_traceability(
         pinned,
         layer,
-        figure_captions=printed_captions(regions),
+        figure_captions=captions,
         figure_regions=verified_regions(registry, verdicts),
         table_regions=verified_table_regions(tables, table_verdicts),
     )
@@ -108,6 +112,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Not verified, their Clauses do not go to Mining: {unverified}")
     if missing := [t.key for t in tables if not t.grid]:
         print(f"Tables with no converted grid: {missing}")
+    print(f"Repaired from the text layer: {dict(repair_counts(pinned))}.")
     counts = report.counts()
     decided = Counter(miss_status(m, miss_verdicts) for m in report.misses)
     lapsed = len(set(miss_verdicts) - {m.fingerprint for m in report.misses})

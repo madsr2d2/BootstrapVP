@@ -51,6 +51,22 @@ Table review showed that docling flattens them, which changes values: 39E7 in ba
 - Running docling's formula model over table cells was the alternative. It transcribes from an image, so each result would need a human check, where the PDF already says what is printed.
 - Formula LaTeX is not touched (#8). Every command builds its records through `traced_records`, so a verdict holds for review, conversion and scoring alike.
 
+## Repairs (#9)
+
+`canary-convert` repairs the misses whose fix is mechanical (`canary.conversion.repairs`). Each repair has one exact condition, puts back only what the PDF prints, and is recorded in `repairs` on its block or Figure entry. What does not meet the condition stays a miss.
+
+| Repair | Condition | ISO 11898-1 |
+| :-- | :-- | --: |
+| list marker removed | the block's text is printed in its box, and no list glyph before it, even just outside the box | 11 |
+| interleaved lines rejoined | two overlapping neighbours hold exactly the characters printed in their joint box, and the outer one's own text is not printed there | 1 |
+| caption restored | a printed `Figure N —` caption has no entry; it goes to the Clause whose span holds it | 1 |
+
+Misses go from 21 to 8, and none of the 8 needs a repair. Four of the list markers hid NOTEs on p. 83 from the Informative-block rule, so Mining would have read them as obligations.
+
+- **Repair inside docling's blocks, not a rebuild from the text layer.** Nearly every block already holds exactly what is printed, so rebuilding them all would risk the many to fix a few.
+- **Lost lines are not repaired:** no line of running text is lost on the default profile. One that is stays a miss.
+- **Scoring does not repair.** `canary-score` judges the parser's own output, so informative recall still reads 0.933 and Figure 28 still counts as missing there.
+
 ## Where this departs from #6's wording
 
 - The issue lists list markers among the normalised forms. Here a Markdown `- ` is equivalent only to a list glyph the PDF prints, so a list marker docling invents is a miss. That is what finds the 4 NOTE blocks.
