@@ -19,7 +19,7 @@ from docling_core.types.doc import (
 from docling_core.types.doc.base import ImageRefMode
 from PIL import Image
 
-from canary.conversion.adapters.docling import DOCLING_JSON, load_elements
+from canary.conversion.adapters.docling import DOCLING_JSON, PICTURES, load_elements
 from canary.conversion.clauses import build_clause_records
 
 
@@ -32,7 +32,7 @@ def _prov(page: int) -> ProvenanceItem:
 def _save(document: DoclingDocument, workdir: Path) -> None:
     document.save_as_json(
         workdir / DOCLING_JSON,
-        artifacts_dir=(workdir / "pictures").resolve(),
+        artifacts_dir=(workdir / PICTURES).resolve(),
         image_mode=ImageRefMode.REFERENCED,
     )
 
@@ -171,3 +171,17 @@ def test_a_formula_is_a_formula_block_marked_machine_transcribed(tmp_path):
 
     assert (block.kind, block.markdown, block.machine_transcribed) == ("formula", "$$x^2$$", True)
     assert [s.page for s in block.provenance] == [36]
+
+
+def test_a_moved_conversion_cache_still_finds_its_picture_files(tmp_path):
+    document = _document()
+    label = document.add_text(label=DocItemLabel.CAPTION, text="Figure 9 — A frame layout", prov=_prov(36))
+    picture = document.add_picture(caption=label, prov=_prov(36))
+    picture.image = ImageRef.from_pil(Image.effect_noise((40, 20), 50).convert("RGB"), dpi=72)
+    _save(document, tmp_path / "old")
+    (tmp_path / "old").rename(tmp_path / "new")  # docling saved absolute picture paths
+
+    [figure] = build_clause_records(load_elements(tmp_path / "new"))[0].figures
+
+    assert figure.crop_path is not None
+    assert Path(figure.crop_path).is_file() and "new" in Path(figure.crop_path).parts

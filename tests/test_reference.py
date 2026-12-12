@@ -1,6 +1,6 @@
-"""The bake-off's yardstick, built from the PDF's own raw page text."""
+"""Conversion scoring's yardstick, built from the PDF's own raw page text."""
 
-from canary.bakeoff.reference import ReferenceFigure, TocEntry, build_reference
+from canary.evaluation.reference import ReferenceFigure, TocEntry, build_reference
 
 CONTENTS = "\n".join(
     [

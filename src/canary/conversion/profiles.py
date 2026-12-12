@@ -1,7 +1,7 @@
 """Conversion profiles: named sets of docling settings.
 
 A profile is recorded beside each conversion it produced, so the output can be
-reproduced. ``PROFILES`` is the sweep the bake-off scores (issue #2): every entry but
+reproduced. ``PROFILES`` is the sweep Conversion scoring scores (issue #2): every entry but
 the first changes exactly one lever on top of its ``base``, so each score change has
 one cause.
 """

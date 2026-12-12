@@ -7,21 +7,22 @@ requires-python = ">=3.12,<3.13"
 dependencies = [
     "pydantic>=2.7",
     "pymupdf>=1.24",
+    # docling is the Conversion parser (ADR 0002); its models run on CPU (ADR 0004).
+    "docling>=2.158",
+    "torch>=2.4",
+    "torchvision>=0.19",
 ]
 
 [project.scripts]
-canary-bakeoff = "canary.bakeoff.cli:main"
+canary-score = "canary.evaluation.cli:main"
 canary-review = "canary.review.cli:main"
 canary-convert = "canary.conversion.cli:main"
 
 [dependency-groups]
-# Candidate parsers for the Conversion bake-off (issue #1). marker runs separately
-# through `uvx`, because its pins clash with docling's.
-bakeoff = [
+# Alternative parsers that Conversion scoring compares docling with (issue #1). marker
+# runs separately through `uvx`, because its pins clash with docling's.
+evaluation = [
     "pymupdf4llm>=2.2",
-    "docling>=2.158",
-    "torch>=2.4",
-    "torchvision>=0.19",
 ]
 dev = [
     "pytest>=8",
@@ -29,7 +30,7 @@ dev = [
 ]
 
 [tool.uv]
-default-groups = ["dev", "bakeoff"]
+default-groups = ["dev", "evaluation"]
 
 # The machine has no GPU: take PyTorch from the CPU-only index.
 [tool.uv.sources]

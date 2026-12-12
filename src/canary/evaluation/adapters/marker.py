@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-from canary.conversion.adapters.markdown import elements_from_markdown
+from canary.evaluation.adapters.markdown import elements_from_markdown
 from canary.conversion.records import Element
 
 # Directory of marker's raw output in a work directory.

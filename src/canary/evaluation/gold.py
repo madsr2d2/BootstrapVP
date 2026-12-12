@@ -1,4 +1,4 @@
-"""Hand-labelled gold data for the bake-off, and the checklist that asks for it.
+"""Hand-labelled gold data for Conversion scoring, and the checklist that asks for it.
 
 The gold file is derived from the licensed Specification, so it lives under the
 gitignored ``specs/local/`` (ADR 0001). The harness creates it as a template and
@@ -12,8 +12,8 @@ from pathlib import Path
 
 from pydantic import BaseModel
 
-from canary.bakeoff.reference import FigureRegion
-from canary.bakeoff.scoring import SPAN_LEFT, SPAN_UP
+from canary.evaluation.reference import FigureRegion
+from canary.evaluation.scoring import SPAN_LEFT, SPAN_UP
 
 
 class GoldTable(BaseModel):
@@ -81,9 +81,9 @@ def write_checklist(
     ``crop_paths`` maps candidate -> Figure number -> that candidate's crop file.
     """
     lines = [
-        "# Bake-off gold data checklist",
+        "# Scoring gold data checklist",
         "",
-        f"Fill in `{gold_path}`, then rerun `uv run canary-bakeoff`.",
+        f"Fill in `{gold_path}`, then rerun `uv run canary-score`.",
         "Pages are 1-based PDF page numbers (not the printed page labels).",
         "",
         "## Tables",

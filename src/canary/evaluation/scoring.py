@@ -7,7 +7,7 @@ import re
 
 from pydantic import BaseModel
 
-from canary.bakeoff.reference import ReferenceFigure, TocEntry
+from canary.evaluation.reference import ReferenceFigure, TocEntry
 from canary.conversion.figure_regions import iou
 from canary.conversion.records import FRONT_MATTER, BBox, ClauseRecord
 

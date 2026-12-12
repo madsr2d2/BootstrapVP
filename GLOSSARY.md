@@ -37,6 +37,10 @@ _Avoid_: Extraction, digestion, parsing (parsing is one step inside Conversion)
 A named set of Conversion settings, recorded with each converted Specification so the output can be reproduced.
 _Avoid_: Config, preset, settings
 
+**Conversion scoring**:
+Measuring Conversion against what the Specification PDF says about itself (contents, captions, NOTE/EXAMPLE lines, text layer) and against hand-checked gold, for each Conversion profile and candidate parser (`canary-score`). It judges Conversion; it is not a pipeline stage.
+_Avoid_: Bake-off, benchmark
+
 **Figure crop**:
 An image of a Verified Figure cut from its region on its page of the Specification, recorded with its provenance (page, region, source, verdict). Only Verified Figures have one.
 _Avoid_: Picture, image, screenshot

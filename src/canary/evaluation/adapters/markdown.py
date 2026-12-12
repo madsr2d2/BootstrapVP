@@ -10,11 +10,23 @@ from canary.conversion.records import Element
 _IMAGE = re.compile(r"^!\[[^\]]*\]\((?P<path>[^)]+)\)$")
 
 
+def _image_file(image_root: Path, link: str) -> Path | None:
+    """The linked image: relative to ``image_root``, or by absolute path.
+
+    An absolute link written before the cache moved is found in ``image_root``'s
+    pictures folder by its name.
+    """
+    for candidate in (image_root / link, image_root / "pictures" / Path(link).name):
+        if candidate.is_file():
+            return candidate.resolve()
+    return None
+
+
 def elements_from_markdown(markdown: str, page: int, *, image_root: Path) -> list[Element]:
     """Paragraphs become text, ``#`` lines headings, pipe-table runs tables, images pictures.
 
-    Image links are resolved against ``image_root``; a link to a missing file is kept
-    as a picture with no crop.
+    Image links are resolved against ``image_root`` (see ``_image_file``); a link to a
+    missing file is kept as a picture with no crop.
     """
     elements: list[Element] = []
     paragraph: list[str] = []
@@ -41,13 +53,9 @@ def elements_from_markdown(markdown: str, page: int, *, image_root: Path) -> lis
             flush()
         elif image := _IMAGE.match(line):
             flush()
-            path = (image_root / image["path"]).resolve()
+            path = _image_file(image_root, image["path"])
             elements.append(
-                Element(
-                    kind="picture",
-                    page=page,
-                    crop_path=str(path) if path.is_file() else None,
-                )
+                Element(kind="picture", page=page, crop_path=str(path) if path else None)
             )
         elif line.startswith("#"):
             flush()

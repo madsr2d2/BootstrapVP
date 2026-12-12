@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from canary.conversion.adapters.markdown import elements_from_markdown
+from canary.evaluation.adapters.markdown import elements_from_markdown
 from canary.conversion.records import Element
 
 # File name of pymupdf4llm's raw output (one Markdown string per page).

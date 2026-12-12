@@ -2,8 +2,8 @@
 
 import pytest
 
-from canary.bakeoff.reference import ReferenceFigure, TocEntry
-from canary.bakeoff.scoring import (
+from canary.evaluation.reference import ReferenceFigure, TocEntry
+from canary.evaluation.scoring import (
     FigureLabels,
     best_table_accuracy,
     clause_structure,

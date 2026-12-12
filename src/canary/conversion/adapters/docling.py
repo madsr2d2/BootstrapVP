@@ -12,6 +12,8 @@ from canary.conversion.records import Cell, Element, Span
 # File names of docling's raw output in a work directory.
 DOCLING_JSON = "document.json"
 DOCLING_MARKDOWN = "document.md"
+# Where docling writes picture images when the document is saved.
+PICTURES = "pictures"
 # Where table images embedded in the JSON are written out as Figure crops.
 TABLE_CROPS = "table-crops"
 
@@ -19,11 +21,12 @@ TABLE_CROPS = "table-crops"
 def _image_file(workdir: Path, uri: str) -> Path | None:
     """docling stores the image path as given at save time: absolute, or cwd-relative.
 
-    None for an image embedded in the JSON as a ``data:`` URI.
+    A cache moved since then still holds the file in its own pictures folder. None for
+    an image embedded in the JSON as a ``data:`` URI.
     """
     if uri.startswith("data:"):
         return None
-    for candidate in (Path(uri), workdir / uri):
+    for candidate in (Path(uri), workdir / uri, workdir / PICTURES / Path(uri).name):
         if candidate.is_file():
             return candidate.resolve()
     return None

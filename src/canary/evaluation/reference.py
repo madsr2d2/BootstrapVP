@@ -1,4 +1,4 @@
-"""The bake-off's yardstick, read from the Specification PDF's own raw text.
+"""Conversion scoring's yardstick, read from the Specification PDF's own raw text.
 
 Parsers are scored against what the PDF says about itself: its printed contents
 (Clause IDs, titles, start pages), its ``Figure N —`` captions and its NOTE/EXAMPLE
@@ -13,7 +13,7 @@ from pathlib import Path
 from pydantic import BaseModel
 
 from canary.conversion.clauses import INFORMATIVE
-# Re-exported: the bake-off scores against the same Figure regions Conversion uses.
+# Re-exported: Conversion scoring scores against the same Figure regions Conversion uses.
 from canary.conversion.figure_regions import (  # noqa: F401
     CAPTION,
     FigureRegion,

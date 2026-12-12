@@ -13,6 +13,7 @@ import sys
 from pathlib import Path
 
 from canary.conversion.adapters import docling
+from canary.conversion.runner import CONVERSION_CACHE
 from canary.conversion.clauses import build_clause_records
 from canary.conversion.figure_registry import RegisteredFigure, build_registry
 from canary.conversion.figure_regions import load_figure_regions
@@ -25,7 +26,7 @@ from canary.conversion.profiles import DEFAULT_PROFILE
 from canary.review.page import write_review_page
 
 DEFAULT_PDF = Path("specs/local/ISO_11898_1_CAN_bus_link.pdf")
-DEFAULT_DOCLING = Path("out/bakeoff") / DEFAULT_PROFILE
+DEFAULT_DOCLING = CONVERSION_CACHE / DEFAULT_PROFILE
 DEFAULT_OUT = Path("out/review")
 DEFAULT_VERDICTS = Path("specs/local/gold/figure-review.json")
 

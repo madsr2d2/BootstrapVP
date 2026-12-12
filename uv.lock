@@ -84,43 +84,41 @@ wheels = [
 name = "canary"
 version = "0.1.0"
 source = { editable = "." }
-default-groups = ["bakeoff", "dev"]
+default-groups = ["dev", "evaluation"]
 dependencies = [
+    { name = "docling" },
     { name = "pydantic" },
     { name = "pymupdf" },
-]
-
-[package.dev-dependencies]
-bakeoff = [
-    { name = "docling" },
-    { name = "pymupdf4llm" },
     { name = "torch", version = "2.15.0", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "sys_platform == 'darwin'" },
     { name = "torch", version = "2.15.0+cpu", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "sys_platform != 'darwin'" },
     { name = "torchvision", version = "0.29.2", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "sys_platform == 'darwin'" },
     { name = "torchvision", version = "0.29.2+cpu", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "sys_platform != 'darwin'" },
 ]
+
+[package.dev-dependencies]
 dev = [
     { name = "pyright" },
     { name = "pytest" },
 ]
+evaluation = [
+    { name = "pymupdf4llm" },
+]
 
 [package.metadata]
 requires-dist = [
+    { name = "docling", specifier = ">=2.158" },
     { name = "pydantic", specifier = ">=2.7" },
     { name = "pymupdf", specifier = ">=1.24" },
-]
-
-[package.metadata.requires-dev]
-bakeoff = [
-    { name = "docling", specifier = ">=2.158" },
-    { name = "pymupdf4llm", specifier = ">=2.2" },
     { name = "torch", specifier = ">=2.4", index = "https://download.pytorch.org/whl/cpu" },
     { name = "torchvision", specifier = ">=0.19", index = "https://download.pytorch.org/whl/cpu" },
 ]
+
+[package.metadata.requires-dev]
 dev = [
     { name = "pyright", specifier = ">=1.1.380" },
     { name = "pytest", specifier = ">=8" },
 ]
+evaluation = [{ name = "pymupdf4llm", specifier = ">=2.2" }]
 
 [[package]]
 name = "certifi"

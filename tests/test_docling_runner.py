@@ -4,7 +4,7 @@ import json
 
 import pytest
 
-from canary.bakeoff.runners import (
+from canary.conversion.runner import (
     PROFILE_JSON,
     PROFILING_JSON,
     StaleConversion,

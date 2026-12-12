@@ -15,7 +15,7 @@ from canary.conversion.profiles import (
 )
 
 
-def test_the_adr_0002_profile_builds_the_settings_the_bakeoff_chose():
+def test_the_adr_0002_profile_builds_the_settings_the_parser_comparison_chose():
     options = ADR_0002.pipeline_options()
 
     assert options.do_ocr is False

@@ -1,4 +1,4 @@
-"""``canary-bakeoff``: convert the Specification with each candidate, score, write metrics.
+"""``canary-score``: convert the Specification with each candidate, score it, write metrics.
 
 Raw parser output is cached under ``--out``; delete a candidate's directory there to
 reconvert it. Only the metrics file is meant to be committed (ADR 0001).
@@ -13,10 +13,10 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
-from canary.bakeoff import runners
-from canary.bakeoff.gold import Gold, load_or_create_gold, write_checklist
-from canary.bakeoff.reference import FigureRegion, Reference, load_figure_regions, load_reference
-from canary.bakeoff.scoring import (
+from canary.evaluation import runners
+from canary.evaluation.gold import Gold, load_or_create_gold, write_checklist
+from canary.evaluation.reference import FigureRegion, Reference, load_figure_regions, load_reference
+from canary.evaluation.scoring import (
     FigureLabels,
     best_table_accuracy,
     clause_structure,
@@ -27,7 +27,14 @@ from canary.bakeoff.scoring import (
     informative_recall,
     word_ratio,
 )
-from canary.conversion.adapters import docling, marker, pymupdf4llm
+from canary.conversion.adapters import docling
+from canary.conversion.runner import (
+    CONVERSION_CACHE,
+    recorded_profiling,
+    recorded_wall_seconds,
+    run_docling,
+)
+from canary.evaluation.adapters import marker, pymupdf4llm
 from canary.conversion.clauses import build_clause_records
 from canary.conversion.export import write_records
 from canary.conversion.figure_registry import build_registry
@@ -38,9 +45,9 @@ from canary.conversion.text_layer import TextLayer, load_text_layer
 from canary.conversion.traceability import check_traceability, printed_captions
 
 DEFAULT_PDF = Path("specs/local/ISO_11898_1_CAN_bus_link.pdf")
-DEFAULT_OUT = Path("out/bakeoff")
-DEFAULT_GOLD = Path("specs/local/gold/bakeoff-gold.json")
-DEFAULT_METRICS = Path("metrics/bakeoff.json")
+DEFAULT_OUT = CONVERSION_CACHE
+DEFAULT_GOLD = Path("specs/local/gold/scoring-gold.json")
+DEFAULT_METRICS = Path("metrics/conversion-scores.json")
 DEFAULT_VERDICTS = Path("specs/local/gold/figure-review.json")
 
 
@@ -56,7 +63,7 @@ def _docling_candidate(named: NamedProfile) -> Candidate:
     return Candidate(
         named.name,
         {"base": named.base, "lever": lever(named), "profile": named.profile.model_dump()},
-        lambda pdf, work: runners.run_docling(pdf, work, named.profile),
+        lambda pdf, work: run_docling(pdf, work, named.profile),
         docling.load_elements,
     )
 
@@ -206,7 +213,7 @@ def main(argv: list[str] | None = None) -> int:
         if candidate in candidates:
             print(f"[{candidate.name}] converting (cached if already done)...", flush=True)
             candidate.run(args.pdf, workdir)
-        elif runners.recorded_wall_seconds(workdir) is None:
+        elif recorded_wall_seconds(workdir) is None:
             continue  # not selected and never finished converting
         records = build_clause_records(candidate.load(workdir))
         write_records(records, workdir / "records")
@@ -215,8 +222,8 @@ def main(argv: list[str] | None = None) -> int:
         }
         results[candidate.name] = {
             "settings": candidate.settings,
-            "wall_seconds": _round(runners.recorded_wall_seconds(workdir)),
-            "profiling": _round(runners.recorded_profiling(workdir)),
+            "wall_seconds": _round(recorded_wall_seconds(workdir)),
+            "profiling": _round(recorded_profiling(workdir)),
             **score_candidate(
                 records,
                 reference,

@@ -8,11 +8,13 @@ from pathlib import Path
 
 import pytest
 
-from canary.bakeoff.cli import CANDIDATES, DEFAULT_OUT, DEFAULT_PDF
-from canary.bakeoff.reference import load_figure_regions, load_reference
-from canary.bakeoff.runners import recorded_wall_seconds, run_pymupdf4llm
-from canary.bakeoff.scoring import clause_structure
-from canary.conversion.adapters import docling, pymupdf4llm
+from canary.evaluation.cli import CANDIDATES, DEFAULT_OUT, DEFAULT_PDF
+from canary.evaluation.reference import load_figure_regions, load_reference
+from canary.conversion.runner import recorded_wall_seconds
+from canary.evaluation.runners import run_pymupdf4llm
+from canary.evaluation.scoring import clause_structure
+from canary.conversion.adapters import docling
+from canary.evaluation.adapters import pymupdf4llm
 from canary.conversion.clauses import build_clause_records
 from canary.conversion.figure_crops import cut_figure_crops
 from canary.conversion.figure_registry import build_registry
@@ -104,11 +106,11 @@ _NO_CLAUSES = pytest.mark.xfail(reason="experimental layout emits pages as table
 def test_each_cached_conversion_adapts_into_clause_records(candidate):
     workdir = REPO / DEFAULT_OUT / candidate.name
     if recorded_wall_seconds(workdir) is None:
-        pytest.skip(f"{candidate.name} not converted yet; run `uv run canary-bakeoff`")
+        pytest.skip(f"{candidate.name} not converted yet; run `uv run canary-score`")
 
     records = build_clause_records(candidate.load(workdir))
 
-    # Checks the adapter works end to end; judging parser quality is the bake-off's job.
+    # Checks the adapter works end to end; judging parser quality is Conversion scoring's job.
     assert clause_structure(records, load_reference(PDF).toc).id_recall > 0.5
     assert max(r.page_end for r in records) >= 85
 
@@ -116,7 +118,7 @@ def test_each_cached_conversion_adapts_into_clause_records(candidate):
 def test_the_figure_registry_holds_every_figure_and_flags_doclings_mispairing():
     workdir = REPO / DEFAULT_OUT / DEFAULT_PROFILE
     if recorded_wall_seconds(workdir) is None:
-        pytest.skip(f"{DEFAULT_PROFILE} not converted yet; run `uv run canary-bakeoff`")
+        pytest.skip(f"{DEFAULT_PROFILE} not converted yet; run `uv run canary-score`")
     records = build_clause_records(docling.load_elements(workdir))
 
     registry = build_registry(load_figure_regions(PDF), records)
@@ -161,14 +163,14 @@ def test_every_verified_figure_is_cropped_from_its_verified_region(tmp_path):
 
 
 def test_traceability_on_the_default_profile_finds_the_known_gaps():
-    from canary.bakeoff.cli import DEFAULT_VERDICTS
+    from canary.evaluation.cli import DEFAULT_VERDICTS
     from canary.conversion.figure_review import verified_regions
     from canary.conversion.text_layer import load_text_layer
     from canary.conversion.traceability import check_traceability, printed_captions
 
     workdir = REPO / DEFAULT_OUT / DEFAULT_PROFILE
     if recorded_wall_seconds(workdir) is None:
-        pytest.skip("default profile not converted yet: run canary-bakeoff")
+        pytest.skip("default profile not converted yet: run canary-score")
     regions = load_figure_regions(PDF)
     report = check_traceability(
         build_clause_records(docling.load_elements(workdir)),
