@@ -1,6 +1,8 @@
 """``canary-ground``: mined Requirements in, ``requirements.toml`` out, on synthetic bundles."""
 
 import json
+import subprocess
+import sys
 import tomllib
 from pathlib import Path
 from typing import Literal
@@ -38,6 +40,11 @@ class Mining:
         self.requirements = root / "requirements.toml"
         self.rejected = root / "rejected.jsonl"
         self.metrics = root / "metrics.json"
+        self.held_back = root / "held-back.toml"
+        self.hold_back()
+
+    def hold_back(self, *clause_ids: str) -> None:
+        self.held_back.write_text(f"clauses = {json.dumps(clause_ids)}\n")
 
     def bundle(self, *clauses: BundleClause, context: tuple[BundleClause, ...] = ()) -> None:
         write_bundles(
@@ -48,15 +55,17 @@ class Mining:
     def ground(self, *batch: object, retry: bool = False) -> int:
         path = self.root / "batch.json"
         path.write_text(json.dumps(batch))
-        return main(
-            [
-                str(path), *(["--retry"] if retry else []),
-                "--bundles", str(self.root / "bundles"),
-                "--requirements", str(self.requirements),
-                "--rejected", str(self.rejected),
-                "--metrics", str(self.metrics),
-            ]
-        )  # fmt: skip
+        return main([*self.arguments(path), *(["--retry"] if retry else [])])
+
+    def arguments(self, batch: Path) -> list[str]:
+        return [
+            str(batch),
+            "--bundles", str(self.root / "bundles"),
+            "--requirements", str(self.requirements),
+            "--rejected", str(self.rejected),
+            "--metrics", str(self.metrics),
+            "--held-back", str(self.held_back),
+        ]  # fmt: skip
 
     def kept(self) -> list[dict]:
         return tomllib.loads(self.requirements.read_text()).get("requirement", [])
@@ -307,6 +316,74 @@ def test_a_critic_note_puts_an_accepted_requirement_back_to_review_once(mining):
     assert mining.kept()[0]["status"] == "accepted"
 
 
+def test_the_critic_flags_a_requirement_by_its_id_and_changes_nothing_else(mining):
+    mining.bundle(bundle_clause("6.2", "It shall not stop."))
+    mining.ground(mined("6.2", "It shall not stop."))
+    mining.edit('"needs_review"', '"accepted"')
+    [before] = mining.kept()
+
+    mining.ground({"flag": "6.2/R1", "note": 'Drops the "not".'})
+
+    assert mining.kept() == [
+        before | {"status": "needs_review", "critic_notes": ['Drops the "not".']}
+    ]
+
+
+@pytest.mark.parametrize(
+    ("flag", "named"),
+    [
+        ({"flag": "6.2/R9", "note": "Wrong."}, "no Requirement 6.2/R9"),
+        ({"flag": "6.2/R1", "note": " "}, "note"),
+        ({"flag": "6.2/R1", "note": "Wrong.", "normative_level": "MAY"}, "normative_level"),
+    ],
+)
+def test_a_flag_that_does_not_fit_is_returned(mining, capsys, flag, named):
+    mining.bundle(bundle_clause("6.2", "It shall stop."))
+    mining.ground(mined("6.2", "It shall stop."))
+    before = mining.kept()
+
+    mining.ground(flag)
+
+    printed = capsys.readouterr().out
+    assert "Returned: item 1" in printed and named in printed
+    assert mining.kept() == before
+
+
+# -- Held-back Clauses ------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("clause_id", ["6.2", " 6.2 "])
+def test_a_batch_that_mines_a_held_back_clause_is_refused_whole(mining, capsys, clause_id):
+    mining.bundle(bundle_clause("6.2", "It shall stop."), bundle_clause("6.3", "It shall go."))
+    mining.hold_back("6.2")
+
+    batch = mined("6.3", "It shall go."), mined(clause_id, "It shall stop.")
+    assert mining.ground(*batch, retry=True) == 2
+
+    assert "held back from Mining: 6.2" in capsys.readouterr().err
+    assert not mining.requirements.exists() and mining.log() == []
+
+
+def test_without_the_list_of_held_back_clauses_nothing_is_mined(mining, capsys):
+    mining.bundle(bundle_clause("6.2", "It shall stop."))
+    mining.held_back.unlink()
+    assert mining.ground(mined("6.2", "It shall stop.")) == 2
+    assert "held-back.toml" in capsys.readouterr().err
+    assert not mining.requirements.exists()
+
+
+def test_batches_grounded_at_the_same_time_are_all_kept(mining):
+    ids = [f"6.{n}" for n in range(1, 9)]
+    mining.bundle(*(bundle_clause(i, "It shall stop.") for i in ids))
+    runs = []
+    for clause_id in ids:
+        batch = mining.root / f"{clause_id}.json"
+        batch.write_text(json.dumps([mined(clause_id, "It shall stop.")]))
+        runs.append(subprocess.Popen([sys.executable, "-m", "canary.mining.ground_cli", *mining.arguments(batch)]))
+    assert [run.wait() for run in runs] == [0] * 8
+    assert [r["clause_id"] for r in mining.kept()] == ids
+
+
 def test_kept_requirements_are_grounded_again_after_a_new_conversion(mining, capsys):
     mining.bundle(bundle_clause("6.2", block("It shall stop.", page=3), "It shall wait."))
     mining.ground(mined("6.2", "It shall stop."), mined("6.2", "It shall wait."))
@@ -383,8 +460,20 @@ def test_metrics_hold_counts_only(mining):
         "by_level": {"SHALL": 1, "SHOULD": 0, "MAY": 1},
         "by_form": {"modal": 1, "declarative": 1},
         "by_status": {"needs_review": 2, "accepted": 0, "rejected": 0},
+        "critic": {"flagged": 0, "added": 0},
         "rejected_log": {"not grounded": 1, "invalid": 1},
     }
+
+
+def test_metrics_count_what_the_critic_flagged_and_added(mining):
+    mining.bundle(bundle_clause("6.2", "It shall stop. It shall wait. It shall go."))
+    mining.ground(mined("6.2", "It shall stop."), mined("6.2", "It shall wait."))
+    mining.ground(
+        {"flag": "6.2/R1", "note": "Softened."},
+        {"flag": "6.2/R1", "note": "Misread."},
+        mined("6.2", "It shall go.", source="critic", critic_notes=["Missed."]),
+    )
+    assert json.loads(mining.metrics.read_text())["critic"] == {"flagged": 1, "added": 1}
 
 
 def test_without_bundles_or_a_readable_batch_nothing_is_written(mining, capsys):

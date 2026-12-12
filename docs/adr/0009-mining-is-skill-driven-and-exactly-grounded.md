@@ -41,6 +41,18 @@ Three points depart from the project charter, which planned a cross-family ensem
 - **Nothing is removed on re-mining**, since a batch may be a retry or the Critic pass's additions. `requirements.toml` also keeps the highest number each Clause has given out (`last_number`), so the number of a Requirement deleted by hand is not reused.
 - **`metrics/requirements.json` holds counts only**, so it can be committed (ADR 0001).
 
+## As built: the Mining skill and Critic pass (#16)
+
+`/canary-mine` is the Agent Skill in `skills/canary-mine/` (linked from `.claude/skills/`, where Claude Code looks for it). Only a person starts it, because a run mines a whole Specification. The session that runs it only hands out batches. For each batch a miner subagent reads `MINER.md`, and then a fresh one reads `CRITIC.md`. Both share the rules in `REQUIREMENTS.md`.
+
+- **`canary-queue` decides what is mined, not the agent.** It puts the Clauses with normative prose in batches of about 8 000 characters, so that a miner reads closely and a run stays affordable (one subagent per Clause would be about 500). A started queue is not overwritten without `--restart`.
+- **Held-back Clauses are refused by code, twice.** `specs/held-back.toml` lists the unlabelled Mining gold (#17). `canary-queue` never queues those Clauses, and `canary-ground` refuses a batch that mines one as a whole, without logging it: a rejected log with its Requirements would give the gold away. If the list is missing, neither command runs.
+- **The Critic pass flags a Requirement by its ID**: `{"flag": "6.2/R1", "note": "..."}`. Copying out the quote and text instead would turn a slip in the copy into a new Requirement. The critic gets the kept Requirements with no status, note or source (`canary-queue --critic N`).
+- **Grounding runs wait for each other**, since several subagents ground at once and each run rewrites `requirements.toml` whole.
+- **An ISO Scope is not mined**: the ISO/IEC Directives allow no requirements in it. A "Note 1 to entry" under a term is, because they allow requirements there.
+- **The metrics count the Critic pass**: miner Requirements it flagged, and Requirements it added.
+- **Mining anew is not idempotent.** A reworded Requirement enters as a second one with the same quote (#15), so an interrupted run is carried on, not restarted.
+
 ## As built: Specification profiles (#13)
 
 A Specification profile is a TOML file in `specs/profiles/`. `canary-convert`, `canary-review` and `canary-score` take it as `--specification-profile` (ISO 11898-1's by default). `canary-convert` records it as `specification-profile.json` beside its output, where `canary-bundle` reads it.

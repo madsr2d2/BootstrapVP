@@ -126,6 +126,10 @@ A fresh read of a Clause bundle and the Requirements mined from it, without the 
 **Mining gold**:
 Requirements a human wrote by hand for a few Clauses, against which Mining's recall is measured.
 
+**Held-back Clause**:
+A Clause that must not be mined for now, such as a Mining gold Clause a human has not labelled yet. It may still be context in another Clause's bundle.
+_Avoid_: Excluded Clause, skipped Clause
+
 ## Requirements
 
 **Requirement**:

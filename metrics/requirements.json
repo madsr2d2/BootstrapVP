@@ -1,0 +1,25 @@
+{
+  "requirements": 1153,
+  "by_level": {
+    "SHALL": 1096,
+    "SHOULD": 5,
+    "MAY": 52
+  },
+  "by_form": {
+    "modal": 786,
+    "declarative": 367
+  },
+  "by_status": {
+    "needs_review": 1153,
+    "accepted": 0,
+    "rejected": 0
+  },
+  "critic": {
+    "flagged": 31,
+    "added": 12
+  },
+  "rejected_log": {
+    "not grounded": 0,
+    "invalid": 0
+  }
+}

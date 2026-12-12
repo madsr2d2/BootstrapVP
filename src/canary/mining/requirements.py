@@ -51,6 +51,20 @@ class MinedRequirement(BaseModel):
         return self
 
 
+class CriticFlag(BaseModel):
+    """The Critic pass's finding on a kept Requirement, which it names and cannot edit."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    flag: str
+    """The Requirement's ID."""
+    note: NonBlank
+
+
+class UnknownRequirement(Exception):
+    """A flag names a Requirement that is not kept."""
+
+
 class Requirement(MinedRequirement):
     """A grounded Requirement, as ``requirements.toml`` keeps it."""
 
@@ -116,16 +130,28 @@ class RequirementsFile(BaseModel):
         shared = ", ".join(r.id for r in same_quote)
         return [f"{new.id}: same quote as {shared}"] if shared else []
 
+    def flag(self, flag: CriticFlag) -> None:
+        """Add the note to the Requirement, which a reviewer then has to look at again."""
+        for requirement in self.requirement:
+            if requirement.id == flag.flag:
+                _add_notes(requirement, [flag.note])
+                return
+        raise UnknownRequirement(f"there is no Requirement {flag.flag} to flag")
+
 
 def _same(one: str, other: str) -> bool:
     return normalise(one, markdown=True)[0] == normalise(other, markdown=True)[0]
 
 
-def _merge_into(kept: Requirement, mined: MinedRequirement) -> list[str]:
-    if notes := [note for note in mined.critic_notes if note not in kept.critic_notes]:
-        kept.critic_notes += notes
+def _add_notes(kept: Requirement, notes: list[str]) -> None:
+    if new := [note for note in notes if note not in kept.critic_notes]:
+        kept.critic_notes += new
         if kept.status == "accepted":
             kept.status = "needs_review"
+
+
+def _merge_into(kept: Requirement, mined: MinedRequirement) -> list[str]:
+    _add_notes(kept, mined.critic_notes)
     return [
         f"{kept.id}: mined again with {field} {getattr(mined, field)}, kept as {getattr(kept, field)}"
         for field in ("normative_level", "form", "out_of_scope")
@@ -161,7 +187,9 @@ def write_requirements(path: Path, requirements: RequirementsFile) -> None:
         + _table("[last_number]", {json.dumps(clause_id): n for clause_id, n in numbers})
     )
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text("\n".join(parts), encoding="utf-8")
+    whole = path.with_suffix(".tmp")  # so that no other run reads it half written
+    whole.write_text("\n".join(parts), encoding="utf-8")
+    whole.replace(path)
 
 
 def _table(heading: str, values: dict[str, object]) -> str:

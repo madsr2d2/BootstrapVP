@@ -37,19 +37,20 @@ def ground(quote: str, clause_id: str, bundles: dict[str, ClauseBundle]) -> int:
     bundle = bundles[clause_id]
     if not normalise(quote, markdown=True)[0]:
         raise NotGrounded("the quote is empty")
-    page = _find(quote, bundle.clause, _is_mined)
+    page = _find(quote, bundle.clause, is_mined)
     if page is None:
         raise NotGrounded(_why_not(quote, bundle))
     return page
 
 
-def _is_mined(block: BundleBlock) -> bool:
+def is_mined(block: BundleBlock) -> bool:
+    """Whether Requirements are mined from the block, when it is the Clause's own."""
     return not block.informative and block.kind != "table"
 
 
 def _why_not(quote: str, bundle: ClauseBundle) -> str:
     own = bundle.clause
-    if _find(quote, own, _is_mined, whole_words=False) is not None:
+    if _find(quote, own, is_mined, whole_words=False) is not None:
         return "the quote starts or ends inside a word or number: quote it whole"
     if _find(quote, own, lambda block: block.informative) is not None:
         return "the quote occurs only in an Informative block, which imposes no obligation"

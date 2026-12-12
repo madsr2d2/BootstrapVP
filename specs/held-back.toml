@@ -1,0 +1,15 @@
+# The ISO 11898-1 Clauses that must not be mined yet: the Mining gold Clauses (#17), until a
+# human has labelled them blind. canary-queue never queues them and canary-ground refuses any
+# batch that mines one. Take a Clause out once its gold is labelled.
+clauses = [
+    "6.5.4",
+    "6.6.5.2",
+    "6.6.7.2",
+    "6.6.10.3",
+    "6.6.11.5",
+    "6.6.17.5",
+    "6.6.19",
+    "7.3.5.3",
+    "7.3.6",
+    "8.1.4.4",
+]
