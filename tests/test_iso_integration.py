@@ -190,5 +190,8 @@ def test_traceability_on_the_default_profile_finds_the_known_gaps():
     assert [page for page, _ in by_category["mislabelled caption"]] == [61, 61, 74]
     # Figure 28's caption, which docling drops (ADR 0005).
     assert by_category["figure caption"] == [(53, "6.6.21.3.1")]
+    # An abbreviation row (2 lines) docling reads as loose text, and a one-character cell
+    # of a CRC polynomial it drops (ADR 0008).
+    assert by_category["dropped table cell"] == [(12, "4"), (12, "4"), (32, "6.6.4.4")]
     assert report.checked["table caption lines"] == 19
     assert report.coverage > 0.99

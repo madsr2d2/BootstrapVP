@@ -7,12 +7,14 @@ Two checks trace converted text back to the Specification PDF's own text layer:
   normalisation of ``text_layer.normalise``. A Figure caption must match the caption
   printed in the PDF. Formula LaTeX cannot be compared with the text layer: it is
   counted as unchecked, and marked machine-transcribed on its block.
-- **Nothing lost.** Every printed line must fall inside some block's box. The
-  exclusions are explicit and counted: running headers and footers (in the page margin,
-  repeated on several pages), page numbers, the contents list, text inside a Verified
-  Figure's region (it belongs to the Figure crop) and Figure captions (checked against
-  their Figure entry instead). Every ``Table N —`` caption must be attached to the table
-  printed directly below it.
+- **Nothing lost.** Every printed line must fall inside some block's box. Inside a table
+  it must fall inside some cell's box: a cell the parser dropped, or read as loose text
+  beside the grid, is lost. The exclusions are explicit and counted: running headers and
+  footers (in the page margin, repeated on several pages), page numbers, the contents
+  list, text inside a Verified Figure's region (it belongs to the Figure crop), lines
+  inside a Verified Table (a human confirmed its grid) and Figure captions (checked
+  against their Figure entry instead). Every ``Table N —`` caption must be attached to
+  the table printed directly below it.
 
 Each miss is located (page, box), attributed to a Clause, classified by category and
 fingerprinted, so a human can explain it (``clause_gate``).
@@ -45,6 +47,7 @@ MissCategory = Literal[
     "genuinely invented",
     # lost
     "header or footer the rules missed",
+    "dropped table cell",
     "inside an unverified picture",
     "mislabelled caption",
     "genuinely lost",
@@ -103,7 +106,7 @@ class TraceabilityReport(BaseModel):
     excluded: dict[str, int]
     """Lines taken out of the lost check, per exclusion."""
     covered: int
-    """Lines not excluded that fall inside some block's box."""
+    """Lines not excluded that fall inside some block's box or, in a table, some cell's."""
     checked: dict[str, int]
     """Items compared against the text layer, per kind."""
     unchecked: dict[str, int]
@@ -113,7 +116,7 @@ class TraceabilityReport(BaseModel):
 
     @property
     def coverage(self) -> float:
-        """Share of the lines not excluded that fall inside some block's box."""
+        """Share of the lines not excluded that are covered."""
         considered = self.lines - sum(self.excluded.values())
         return self.covered / considered if considered else 1.0
 
@@ -145,11 +148,13 @@ class _Checker:
         layer: TextLayer,
         figure_captions: list[PrintedCaption],
         figure_regions: list[Span],
+        table_regions: list[Span],
     ) -> None:
         self.records = records
         self.layer = layer
         self.figure_captions = figure_captions
         self.figure_regions = figure_regions
+        self.table_regions = table_regions
         self.misses: list[Miss] = []
         self.found = 0
         self.substitutions: Counter[str] = Counter()
@@ -158,6 +163,9 @@ class _Checker:
         self.excluded: Counter[str] = Counter()
         self.formula_spans = [
             span for r in records for b in r.blocks if b.kind == "formula" for span in b.provenance
+        ]
+        self.table_spans = [
+            span for r in records for b in r.blocks if b.kind == "table" for span in b.provenance
         ]
         self.picture_spans = [span for r in records for f in r.figures for span in f.provenance]
         self.headings = [
@@ -293,11 +301,15 @@ class _Checker:
             return "contents list"
         if _inside(line, self.figure_regions):
             return "figure region"
+        if _inside(line, self.table_regions):
+            return "inside Verified Table"
         if _inside(line, [Span(page=c.page, bbox=c.bbox) for c in self.figure_captions]):
             return "figure caption"
         return None
 
     def lost_category(self, line: TextLine) -> MissCategory:
+        if _inside(line, self.table_spans):
+            return "dropped table cell"
         if self.in_margin(line):
             return "header or footer the rules missed"
         if _PRIVATE_USE.search(line.text):
@@ -332,6 +344,7 @@ class _Checker:
     def check_lines(self) -> tuple[int, int]:
         """(lines, covered) after checking every printed line."""
         covering: list[Span] = []
+        in_tables: list[Span] = []  # what holds a line inside a table: cells and captions
         tables: list[Block] = []
         for record in self.records:
             covering += record.heading_provenance
@@ -339,9 +352,9 @@ class _Checker:
                 covering += block.provenance + block.caption_provenance
                 if block.kind == "table":
                     tables.append(block)
-        by_page: dict[int, list[Span]] = {}
-        for span in covering:
-            by_page.setdefault(span.page, []).append(span)
+                    in_tables += block.caption_provenance
+                    in_tables += [span for cell in block.cells for span in cell.provenance]
+        covering_on, in_tables_on = _by_page(covering), _by_page(in_tables)
 
         running = self.running_lines()
         lines = covered = 0
@@ -353,9 +366,10 @@ class _Checker:
                 excluded = self.exclusion(line, running)
                 if excluded is None and TABLE_CAPTION.match(line.text):
                     # Judged by attachment to its table, not by coverage alone.
-                    covered += self.check_table_caption(line, by_page.get(page, []), tables)
+                    covered += self.check_table_caption(line, covering_on.get(page, []), tables)
                     continue
-                inside = _inside(line, by_page.get(page, []))
+                in_table = _inside(line, self.table_spans)
+                inside = _inside(line, (in_tables_on if in_table else covering_on).get(page, []))
                 if excluded is not None:
                     self.excluded[excluded] += 1
                     self.found += not inside
@@ -387,6 +401,13 @@ class _Checker:
         )
 
 
+def _by_page(spans: list[Span]) -> dict[int, list[Span]]:
+    pages: dict[int, list[Span]] = {}
+    for span in spans:
+        pages.setdefault(span.page, []).append(span)
+    return pages
+
+
 def _masked(text: str) -> str:
     return re.sub(r"\d+", "#", text)
 
@@ -401,14 +422,18 @@ def check_traceability(
     *,
     figure_captions: list[PrintedCaption] | None = None,
     figure_regions: list[Span] | None = None,
+    table_regions: list[Span] | None = None,
 ) -> TraceabilityReport:
     """Check the records against the PDF's text layer: nothing invented, nothing lost.
 
     ``figure_captions`` are the ``Figure N —`` captions printed in the PDF;
     ``figure_regions`` the regions of the Verified Figures, whose text belongs to their
-    Figure crops.
+    Figure crops; ``table_regions`` the boxes of the Verified Tables, whose grids a human
+    has confirmed (none until Table review exists, ADR 0008).
     """
-    return _Checker(records, layer, figure_captions or [], figure_regions or []).run()
+    return _Checker(
+        records, layer, figure_captions or [], figure_regions or [], table_regions or []
+    ).run()
 
 
 def printed_captions(regions: dict[int, FigureRegion]) -> list[PrintedCaption]:

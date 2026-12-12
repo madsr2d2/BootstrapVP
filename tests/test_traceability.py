@@ -279,3 +279,66 @@ def test_a_table_caption_with_other_text_between_it_and_its_table_is_not_attache
 
     assert [(m.kind, m.category) for m in report.misses] == [("lost", "mislabelled caption")]
     assert report.covered == report.lines - 1
+
+
+def table_of(*cells: Cell, top: float, lines: int) -> Block:
+    return Block(
+        kind="table", markdown="", page=1, cells=list(cells),
+        provenance=[Span(page=1, bbox=box(top, lines=lines))],
+    )
+
+
+def test_a_printed_line_in_a_table_but_in_no_cell_is_a_dropped_table_cell(tmp_path):
+    sof = Cell(text="SOF", provenance=[Span(page=1, bbox=box(140))])
+
+    report = check(
+        tmp_path,
+        [{100: "1 Scope", 140: "SOF", 154: "ACK", 200: "Outside any table."}],
+        [record("1", 100, table_of(sof, top=140, lines=2))],
+    )
+
+    assert [(m.kind, m.category, m.clause_id, m.text) for m in report.misses] == [
+        ("lost", "dropped table cell", "1", "ACK"),
+        ("lost", "genuinely lost", "1", "Outside any table."),
+    ]
+    assert report.covered == 2
+
+
+def test_a_cell_without_a_box_covers_nothing(tmp_path):
+    report = check(
+        tmp_path,
+        [{100: "1 Scope", 140: "SOF"}],
+        [record("1", 100, table_of(Cell(text="SOF"), top=140, lines=1))],
+    )
+
+    assert [(m.kind, m.category) for m in report.misses] == [
+        ("invented", "no provenance"),
+        ("lost", "dropped table cell"),
+    ]
+
+
+def test_lines_inside_a_verified_table_are_excluded_and_counted(tmp_path):
+    sof = Cell(text="SOF", provenance=[Span(page=1, bbox=box(140))])
+
+    report = check(
+        tmp_path,
+        [{100: "1 Scope", 140: "SOF", 154: "ACK", 200: "Dropped."}],
+        [record("1", 100, table_of(sof, top=140, lines=2))],
+        table_regions=[Span(page=1, bbox=box(140, lines=2))],
+    )
+
+    assert [m.text for m in report.misses] == ["Dropped."]
+    assert report.excluded == {"inside Verified Table": 2}
+    assert report.misses_found == 2
+
+
+def test_a_table_row_read_as_loose_text_is_still_dropped_from_its_table(tmp_path):
+    sof = Cell(text="SOF", provenance=[Span(page=1, bbox=box(140))])
+
+    report = check(
+        tmp_path,
+        [{100: "1 Scope", 140: "SOF", 154: "ACK"}],
+        [record("1", 100, table_of(sof, top=140, lines=2), text("ACK", 154))],
+    )
+
+    assert [(m.category, m.text) for m in report.misses] == [("dropped table cell", "ACK")]

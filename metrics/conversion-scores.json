@@ -106,15 +106,16 @@
         "of": 3
       },
       "traceability": {
-        "misses_found": 602,
-        "misses": 320,
-        "coverage": 0.9123,
+        "misses_found": 607,
+        "misses": 323,
+        "coverage": 0.9114,
         "by_kind": {
           "invented": 17,
-          "lost": 303
+          "lost": 306
         },
         "by_category": {
           "box misses its text": 2,
+          "dropped table cell": 3,
           "figure caption": 1,
           "formula layout": 10,
           "genuinely invented": 3,
@@ -224,15 +225,16 @@
         "of": 3
       },
       "traceability": {
-        "misses_found": 309,
-        "misses": 27,
-        "coverage": 0.9974,
+        "misses_found": 314,
+        "misses": 30,
+        "coverage": 0.9965,
         "by_kind": {
           "invented": 17,
-          "lost": 10
+          "lost": 13
         },
         "by_category": {
           "box misses its text": 2,
+          "dropped table cell": 3,
           "figure caption": 1,
           "formula layout": 1,
           "genuinely invented": 3,
@@ -458,15 +460,16 @@
         "of": 3
       },
       "traceability": {
-        "misses_found": 309,
-        "misses": 27,
-        "coverage": 0.9974,
+        "misses_found": 314,
+        "misses": 30,
+        "coverage": 0.9965,
         "by_kind": {
           "invented": 17,
-          "lost": 10
+          "lost": 13
         },
         "by_category": {
           "box misses its text": 2,
+          "dropped table cell": 3,
           "figure caption": 1,
           "formula layout": 1,
           "genuinely invented": 3,
@@ -576,15 +579,16 @@
         "of": 3
       },
       "traceability": {
-        "misses_found": 309,
-        "misses": 27,
-        "coverage": 0.9974,
+        "misses_found": 314,
+        "misses": 30,
+        "coverage": 0.9965,
         "by_kind": {
           "invented": 17,
-          "lost": 10
+          "lost": 13
         },
         "by_category": {
           "box misses its text": 2,
+          "dropped table cell": 3,
           "figure caption": 1,
           "formula layout": 1,
           "genuinely invented": 3,
@@ -694,15 +698,16 @@
         "of": 3
       },
       "traceability": {
-        "misses_found": 324,
-        "misses": 42,
-        "coverage": 0.9974,
+        "misses_found": 495,
+        "misses": 80,
+        "coverage": 0.9863,
         "by_kind": {
           "invented": 32,
-          "lost": 10
+          "lost": 48
         },
         "by_category": {
           "box misses its text": 18,
+          "dropped table cell": 38,
           "figure caption": 1,
           "formula layout": 1,
           "genuinely invented": 2,
@@ -850,15 +855,16 @@
         "of": 3
       },
       "traceability": {
-        "misses_found": 392,
-        "misses": 392,
-        "coverage": 0.9945,
+        "misses_found": 1001,
+        "misses": 902,
+        "coverage": 0.8463,
         "by_kind": {
           "invented": 330,
-          "lost": 62
+          "lost": 572
         },
         "by_category": {
           "box misses its text": 238,
+          "dropped table cell": 510,
           "figure caption": 43,
           "formula layout": 4,
           "genuinely invented": 83,
@@ -967,15 +973,16 @@
         "of": 3
       },
       "traceability": {
-        "misses_found": 309,
-        "misses": 27,
-        "coverage": 0.9974,
+        "misses_found": 314,
+        "misses": 30,
+        "coverage": 0.9965,
         "by_kind": {
           "invented": 17,
-          "lost": 10
+          "lost": 13
         },
         "by_category": {
           "box misses its text": 2,
+          "dropped table cell": 3,
           "figure caption": 1,
           "formula layout": 1,
           "genuinely invented": 3,
@@ -1085,15 +1092,16 @@
         "of": 3
       },
       "traceability": {
-        "misses_found": 309,
-        "misses": 27,
-        "coverage": 0.9974,
+        "misses_found": 314,
+        "misses": 30,
+        "coverage": 0.9965,
         "by_kind": {
           "invented": 17,
-          "lost": 10
+          "lost": 13
         },
         "by_category": {
           "box misses its text": 2,
+          "dropped table cell": 3,
           "figure caption": 1,
           "formula layout": 1,
           "genuinely invented": 3,
@@ -1203,15 +1211,16 @@
         "of": 3
       },
       "traceability": {
-        "misses_found": 376,
-        "misses": 94,
-        "coverage": 0.9974,
+        "misses_found": 501,
+        "misses": 129,
+        "coverage": 0.9872,
         "by_kind": {
           "invented": 84,
-          "lost": 10
+          "lost": 45
         },
         "by_category": {
           "box misses its text": 49,
+          "dropped table cell": 35,
           "figure caption": 1,
           "formula layout": 1,
           "genuinely invented": 23,
