@@ -1,5 +1,7 @@
 """``canary-convert``: convert a Specification under the default Conversion profile.
 
+Its house style is read from its Specification profile, ISO 11898-1's unless another is given.
+
 Writes ``out/conversion/``: the clause records (Markdown plus ``clauses.json``), each
 Figure pinned to its Verified Figure's crop and each Verified Table's grid in place,
 ``figure-crops.json`` with every crop's provenance, ``tables.json`` with every Table part
@@ -45,6 +47,11 @@ from canary.conversion.profiles import DEFAULT_PROFILE, profile_named
 from canary.conversion.rebuild import rebuild_counts, rebuilt_records
 from canary.conversion.records import FRONT_MATTER
 from canary.conversion.repairs import repair_counts, repair_misses
+from canary.conversion.specification_profile import (
+    DEFAULT_SPECIFICATION_PROFILE,
+    load_specification_profile,
+    record_specification_profile,
+)
 from canary.conversion.table_registry import attach_table_captions, build_table_registry
 from canary.conversion.table_review import (
     apply_table_review,
@@ -71,6 +78,10 @@ FORMULAS_JSON = "formulas.json"
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--pdf", type=Path, default=DEFAULT_PDF)
+    parser.add_argument(
+        "--specification-profile", type=Path, default=DEFAULT_SPECIFICATION_PROFILE,
+        help="the Specification's house style",
+    )
     parser.add_argument("--docling", type=Path, default=DEFAULT_DOCLING, help="conversion cache")
     parser.add_argument("--verdicts", type=Path, default=DEFAULT_VERDICTS)
     parser.add_argument("--table-verdicts", type=Path, default=DEFAULT_TABLE_VERDICTS)
@@ -83,27 +94,33 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Specification PDF not found: {args.pdf} (see ADR 0001)", file=sys.stderr)
         return 2
 
+    profile = load_specification_profile(args.specification_profile)
     run_docling(args.pdf, args.docling, profile_named(DEFAULT_PROFILE).profile)
     layer = load_text_layer(args.pdf)
     records = attach_table_captions(
-        rebuilt_records(docling.load_elements(args.docling), layer), layer
+        rebuilt_records(docling.load_elements(args.docling, profile), layer, profile),
+        layer,
+        profile,
     )
-    regions = load_figure_regions(args.pdf)
+    regions = load_figure_regions(args.pdf, profile)
     registry = build_registry(regions, records)
     verdicts = load_verdicts(args.verdicts)
     crops = cut_figure_crops(args.pdf, registry, verdicts, args.out / "figure-crops")
     captions = printed_captions(regions)
-    repaired = repair_misses(records, layer, captions)
+    repaired = repair_misses(records, layer, captions, profile)
     pinned, unplaced = pin_figure_crops(repaired, crops)
-    tables = build_table_registry(pinned, layer)
+    tables = build_table_registry(pinned, layer, profile)
     table_verdicts = load_table_verdicts(args.table_verdicts)
-    pinned = with_formula_text(apply_table_review(pinned, tables, table_verdicts), layer)
+    pinned = with_formula_text(
+        apply_table_review(pinned, tables, table_verdicts, profile), layer
+    )
     formulas = build_formula_registry(pinned, layer)
     formula_verdicts = load_formula_verdicts(args.formula_verdicts)
     pinned = apply_formula_review(pinned, formulas, formula_verdicts)
     report = check_traceability(
         pinned,
         layer,
+        profile,
         figure_captions=captions,
         figure_regions=verified_regions(registry, verdicts),
         table_regions=verified_table_regions(tables, table_verdicts),
@@ -120,6 +137,7 @@ def main(argv: list[str] | None = None) -> int:
     write_numbering(faults, args.out / NUMBERING_JSON, args.out / "records")
     write_figure_crops(crops, args.out / FIGURE_CROPS_JSON)
     shutil.copy(args.docling / PROFILE_JSON, args.out / PROFILE_JSON)
+    record_specification_profile(profile, args.out)
 
     numbered = sum(r.clause_id != FRONT_MATTER for r in pinned)
     print(f"{numbered} Clause records; {len(faults)} Numbering faults against the PDF.")

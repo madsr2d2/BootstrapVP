@@ -12,6 +12,7 @@ import re
 import unicodedata
 from collections import Counter
 from dataclasses import dataclass, field
+from functools import lru_cache
 from itertools import groupby
 from pathlib import Path
 from typing import Literal
@@ -51,29 +52,40 @@ _ZERO_WIDTH = re.compile("[​‌‍⁠﻿]")
 _SOFT_HYPHEN = re.compile("­[ \t]*\n?")
 # A hyphen ending a printed line, or docling's "lay- er" for the same line break.
 _LINE_END_HYPHEN = re.compile(r"(?<=\w)-(?:[ \t]*\n\s*| )(?=\w)")
-# A bullet glyph opening a printed line: the list marker Markdown writes as "- ".
-_BULLET = re.compile(r"(?m)^[ \t]*[•▪◦‣]")
+_BULLETS = "•▪◦‣"
+"""Unicode's own list bullets, for comparing converted texts with each other. A comparison
+with print takes the glyphs of the Specification profile."""
 _MARKDOWN_HEADING = re.compile(r"(?m)^#+[ \t]+")
 _MARKDOWN_EMPHASIS = re.compile(r"\*\*|__")
 
 
-def normalise(text: str, *, markdown: bool = False) -> tuple[str, Counter[str]]:
+@lru_cache
+def _opening_glyph(list_glyphs: str) -> re.Pattern[str]:
+    """A list glyph opening a printed line: the list marker Markdown writes as "- "."""
+    return re.compile(rf"(?m)^[ \t]*[{re.escape(list_glyphs)}]")
+
+
+def normalise(
+    text: str, *, markdown: bool = False, list_glyphs: str = _BULLETS
+) -> tuple[str, Counter[str]]:
     """``text`` under the fixed equivalences, and how often each substitution was used.
 
     The equivalences are those of ``normalise_spaced``, and finally all whitespace is
     dropped (not counted).
     """
-    spaced, used = normalise_spaced(text, markdown=markdown)
+    spaced, used = normalise_spaced(text, markdown=markdown, list_glyphs=list_glyphs)
     return re.sub(r"\s+", "", spaced), used
 
 
-def normalise_spaced(text: str, *, markdown: bool = False) -> tuple[str, Counter[str]]:
+def normalise_spaced(
+    text: str, *, markdown: bool = False, list_glyphs: str = _BULLETS
+) -> tuple[str, Counter[str]]:
     """``normalise`` before it drops the whitespace, so that words can still be told apart.
 
     In order: Markdown heading and emphasis marks (converted text only, ``markdown``);
     Unicode compatibility forms such as ligatures; zero-width characters; soft hyphens;
     line-end hyphenation; dash variants (docling writes ``Table N —`` as ``Table N -``);
-    quote variants; and a bullet opening a line, which Markdown writes as ``-``. The minus
+    quote variants; and one of ``list_glyphs`` opening a line, which Markdown writes as ``-``. The minus
     sign is *not* a hyphen.
     """
     used: Counter[str] = Counter()
@@ -101,7 +113,7 @@ def normalise_spaced(text: str, *, markdown: bool = False) -> tuple[str, Counter
     sub(_DASHES, "-", "dash variant")
     sub(_SINGLE_QUOTES, "'", "quote variant")
     sub(_DOUBLE_QUOTES, '"', "quote variant")
-    sub(_BULLET, "-", "list marker")
+    sub(_opening_glyph(list_glyphs), "-", "list marker")
     return text, used
 
 

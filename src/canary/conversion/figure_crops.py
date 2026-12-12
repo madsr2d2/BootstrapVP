@@ -17,6 +17,7 @@ from pydantic import BaseModel
 from canary.conversion.figure_registry import RegisteredFigure
 from canary.conversion.figure_review import Verdict, load_verdicts, verified_region
 from canary.conversion.records import BBox, ClauseRecord
+from canary.conversion.specification_profile import FigureNumber, figure_order
 
 CROP_DPI = 220
 """Renders 10 pt labels, the smallest in ISO 11898-1's Figures, about 30 px tall."""
@@ -27,7 +28,7 @@ CROP_PADDING = 4.0
 class FigureCrop(BaseModel):
     """A Figure's crop and where it came from."""
 
-    number: int
+    number: FigureNumber
     caption: str
     page: int
     region: BBox | None
@@ -59,7 +60,7 @@ def render_crop(page, region: BBox, path: Path) -> None:
 
 
 def cut_figure_crops(
-    pdf: Path, registry: list[RegisteredFigure], verdicts: dict[int, Verdict], out_dir: Path
+    pdf: Path, registry: list[RegisteredFigure], verdicts: dict[FigureNumber, Verdict], out_dir: Path
 ) -> list[FigureCrop]:
     """Cut a crop into ``out_dir`` for each Verified Figure; record every Figure."""
     import pymupdf
@@ -143,7 +144,7 @@ def load_vision_crops(crops_path: Path, verdicts_path: Path) -> list[FigureCrop]
 
 def pin_figure_crops(
     records: list[ClauseRecord], crops: list[FigureCrop]
-) -> tuple[list[ClauseRecord], list[int]]:
+) -> tuple[list[ClauseRecord], list[FigureNumber]]:
     """The records with each Figure's crop and region replaced by its verified ones.
 
     A Figure that is not verified keeps no crop: the parser's is not trusted. Pictures
@@ -151,7 +152,7 @@ def pin_figure_crops(
     in the records, whose crops therefore could not be placed in a Clause.
     """
     by_number = {crop.number: crop for crop in crops}
-    placed: set[int] = set()
+    placed: set[FigureNumber] = set()
     pinned = []
     for record in records:
         figures = []
@@ -164,4 +165,4 @@ def pin_figure_crops(
                 )
             figures.append(entry)
         pinned.append(record.model_copy(update={"figures": figures}))
-    return pinned, sorted(set(by_number) - placed)
+    return pinned, sorted(set(by_number) - placed, key=figure_order)

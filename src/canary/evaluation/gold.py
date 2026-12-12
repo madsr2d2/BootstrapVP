@@ -15,6 +15,7 @@ from pydantic import BaseModel
 
 from canary.evaluation.reference import FigureRegion
 from canary.conversion.grid import Grid
+from canary.conversion.specification_profile import FigureNumber
 from canary.conversion.table_registry import RegisteredTable
 from canary.conversion.table_review import TableVerdict, verified_grid
 
@@ -27,7 +28,7 @@ class GoldTable(BaseModel):
 
 
 class GoldCrop(BaseModel):
-    figure: int
+    figure: FigureNumber
     page: int
     why: str
     verdicts: dict[str, bool | None] = {}
@@ -77,8 +78,8 @@ def write_checklist(
     path: Path,
     gold: Gold,
     gold_path: Path,
-    regions: dict[int, FigureRegion],
-    crop_paths: dict[str, dict[int, str | None]],
+    regions: dict[FigureNumber, FigureRegion],
+    crop_paths: dict[str, dict[FigureNumber, str | None]],
 ) -> None:
     """A Markdown checklist naming each item to label, its page, and where to put it.
 

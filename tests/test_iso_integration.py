@@ -19,6 +19,7 @@ from canary.conversion.figure_registry import build_registry
 from canary.conversion.figure_review import load_verdicts, verified_region
 from canary.conversion.profiles import DEFAULT_PROFILE
 from canary.conversion.scripts import traced_records
+from specification_profiles import ISO
 
 REPO = Path(__file__).resolve().parents[1]
 PDF = REPO / DEFAULT_PDF
@@ -27,7 +28,7 @@ pytestmark = pytest.mark.skipif(not PDF.exists(), reason="licensed ISO PDF not p
 
 
 def test_reference_reads_the_contents_captions_and_informative_blocks():
-    reference = load_reference(PDF)
+    reference = load_reference(PDF, ISO)
 
     assert len(reference.toc) == 97
     assert [f.number for f in reference.figures] == list(range(1, 44))
@@ -45,7 +46,7 @@ def test_reference_contents_agree_with_the_pdf_outline():
             for _, title, page in document.get_toc()
         }
 
-    reference = load_reference(PDF)
+    reference = load_reference(PDF, ISO)
 
     assert {e.clause_id: e.page for e in reference.toc} == {
         e.clause_id: outline[e.clause_id] for e in reference.toc
@@ -53,7 +54,7 @@ def test_reference_contents_agree_with_the_pdf_outline():
 
 
 def test_every_figure_is_located_and_none_has_labels_in_the_text_layer():
-    regions = load_figure_regions(PDF)
+    regions = load_figure_regions(PDF, ISO)
 
     assert sorted(regions) == list(range(1, 44))
     assert sum(len(r.label_words) for r in regions.values()) == 0
@@ -62,18 +63,18 @@ def test_every_figure_is_located_and_none_has_labels_in_the_text_layer():
 @pytest.mark.parametrize(("number", "words"), [(6, 19), (33, 21)])
 def test_a_caption_wrapped_onto_a_second_line_is_read_whole(number, words):
     # Centred second lines of three words, in a text block of their own.
-    assert len(load_figure_regions(PDF)[number].caption.split()) == words
+    assert len(load_figure_regions(PDF, ISO)[number].caption.split()) == words
 
 
 def test_every_figure_has_a_region():
-    regions = load_figure_regions(PDF)
+    regions = load_figure_regions(PDF, ISO)
 
     assert [n for n, r in sorted(regions.items()) if r.bbox is None] == []
 
 
 @pytest.mark.parametrize("number", [1, 43])
 def test_a_figure_with_a_key_spans_its_drawing_and_its_key(number):
-    region = load_figure_regions(PDF)[number]
+    region = load_figure_regions(PDF, ISO)[number]
     assert region.bbox is not None
     x0, y0, x1, y1 = region.bbox
 
@@ -99,10 +100,10 @@ def test_each_cached_conversion_adapts_into_clause_records(candidate):
     if recorded_wall_seconds(workdir) is None:
         pytest.skip(f"{candidate.name} not converted yet; run `uv run canary-score`")
 
-    records = build_clause_records(candidate.load(workdir))
+    records = build_clause_records(candidate.load(workdir, ISO), ISO)
 
     # Checks the adapter works end to end; judging parser quality is Conversion scoring's job.
-    assert clause_structure(records, load_reference(PDF).toc).id_recall > 0.5
+    assert clause_structure(records, load_reference(PDF, ISO).toc).id_recall > 0.5
     assert max(r.page_end for r in records) >= 85
 
 
@@ -110,9 +111,9 @@ def test_the_figure_registry_holds_every_figure_and_flags_doclings_mispairing():
     workdir = REPO / DEFAULT_OUT / DEFAULT_PROFILE
     if recorded_wall_seconds(workdir) is None:
         pytest.skip(f"{DEFAULT_PROFILE} not converted yet; run `uv run canary-score`")
-    records = build_clause_records(docling.load_elements(workdir))
+    records = build_clause_records(docling.load_elements(workdir, ISO), ISO)
 
-    registry = build_registry(load_figure_regions(PDF), records)
+    registry = build_registry(load_figure_regions(PDF, ISO), records)
 
     assert [f.number for f in registry] == list(range(1, 44))
     assert all(f.region is not None for f in registry)
@@ -128,7 +129,7 @@ def test_every_verified_figure_is_cropped_from_its_verified_region(tmp_path):
     import pymupdf
 
     verdicts = load_verdicts(VERDICTS)
-    registry = build_registry(load_figure_regions(PDF), [])
+    registry = build_registry(load_figure_regions(PDF, ISO), [])
 
     crops = cut_figure_crops(PDF, registry, verdicts, tmp_path)
 
@@ -162,11 +163,11 @@ def test_traceability_on_the_default_profile_finds_the_known_gaps():
     workdir = REPO / DEFAULT_OUT / DEFAULT_PROFILE
     if recorded_wall_seconds(workdir) is None:
         pytest.skip("default profile not converted yet: run canary-score")
-    regions = load_figure_regions(PDF)
+    regions = load_figure_regions(PDF, ISO)
     layer = load_text_layer(PDF)
     report = check_traceability(
-        traced_records(docling.load_elements(workdir), layer),
-        layer,
+        traced_records(docling.load_elements(workdir, ISO), layer, ISO),
+        layer, ISO,
         figure_captions=printed_captions(regions),
         figure_regions=verified_regions(
             build_registry(regions, []), load_verdicts(REPO / DEFAULT_VERDICTS)
@@ -204,17 +205,17 @@ def test_the_table_registry_holds_every_table_part_and_attaches_the_captions_rea
     if recorded_wall_seconds(workdir) is None:
         pytest.skip("default profile not converted yet: run canary-score")
     layer = load_text_layer(PDF)
-    records = build_clause_records(docling.load_elements(workdir))
+    records = build_clause_records(docling.load_elements(workdir, ISO), ISO)
 
-    registry = build_table_registry(records, layer)
+    registry = build_table_registry(records, layer, ISO)
 
     uncaptioned = [(t.key, t.page) for t in registry if not t.caption]
     assert uncaptioned == [("4 #1", 12), ("4 #2", 13), ("4 #3", 14), ("6.6.4.4 #1", 32)]
     assert len(registry) - len(uncaptioned) == 23
     assert all(t.grid for t in registry)
-    attached = attach_table_captions(records, layer)
-    assert build_table_registry(attached, layer) == registry
-    categories = {m.category for m in check_traceability(attached, layer).misses}
+    attached = attach_table_captions(records, layer, ISO)
+    assert build_table_registry(attached, layer, ISO) == registry
+    categories = {m.category for m in check_traceability(attached, layer, ISO).misses}
     assert "mislabelled caption" not in categories
 
 
@@ -226,16 +227,16 @@ def test_the_repairs_leave_no_note_caption_or_list_marker_miss():
     workdir = REPO / DEFAULT_OUT / DEFAULT_PROFILE
     if recorded_wall_seconds(workdir) is None:
         pytest.skip("default profile not converted yet: run canary-score")
-    layer, captions = load_text_layer(PDF), printed_captions(load_figure_regions(PDF))
+    layer, captions = load_text_layer(PDF), printed_captions(load_figure_regions(PDF, ISO))
 
-    records = repair_misses(traced_records(docling.load_elements(workdir), layer), layer, captions)
+    records = repair_misses(traced_records(docling.load_elements(workdir, ISO), layer, ISO), layer, captions, ISO)
 
     assert repair_counts(records) == {
         "list marker removed": 11, "interleaved lines rejoined": 1, "caption restored": 1,
     }
     numbers = [f.number for r in records for f in r.figures if f.number]
     assert sorted(numbers) == list(range(1, 44))
-    misses = check_traceability(records, layer, figure_captions=captions).misses
+    misses = check_traceability(records, layer, ISO, figure_captions=captions).misses
     assert {m.category for m in misses}.isdisjoint(
         {"informative block read as list item", "list marker", "figure caption"}
     )
@@ -258,11 +259,11 @@ def test_every_table_and_formula_is_rebuilt_and_every_table_as_the_human_verifie
     if recorded_wall_seconds(workdir) is None:
         pytest.skip("default profile not converted yet: run canary-score")
     layer = load_text_layer(PDF)
-    records = rebuilt_records(docling.load_elements(workdir), layer)
+    records = rebuilt_records(docling.load_elements(workdir, ISO), layer, ISO)
     verdicts = load_table_verdicts(TABLE_VERDICTS)
 
     same = 0
-    for table in build_table_registry(records, layer):
+    for table in build_table_registry(records, layer, ISO):
         gold = verified_grid(table, verdicts)
         assert gold is not None and table.box is not None
         # Rebuilt without looking at the parser's grid, also where the two agree.
@@ -284,7 +285,7 @@ def test_every_clause_and_term_has_a_record_numbered_as_the_pdf_prints_it():
     if recorded_wall_seconds(workdir) is None:
         pytest.skip("default profile not converted yet: run canary-score")
     layer = load_text_layer(PDF)
-    records = rebuilt_records(docling.load_elements(workdir), layer)
+    records = rebuilt_records(docling.load_elements(workdir, ISO), layer, ISO)
 
     assert check_numbering(records, layer) == []
     assert (len(printed_headings(layer)), len(contents_clause_ids(layer))) == (311, 97)

@@ -10,53 +10,60 @@ from __future__ import annotations
 import re
 from collections import Counter
 
-from canary.conversion.clauses import INFORMATIVE, clause_record_at, plain
+from canary.conversion.clauses import clause_record_at, with_informative_marks
 from canary.conversion.records import Block, ClauseRecord, FigureEntry, Repair, Span
+from canary.conversion.specification_profile import SpecificationProfile, figure_order
 from canary.conversion.text_layer import TextLayer, normalise, without_scripts
 from canary.conversion.traceability import PrintedCaption
 
 _LIST_MARKER = re.compile(r"^- ")
-_PRINTED_BULLET = re.compile(r"^[•▪◦‣—–]\s*")
 
 
-def _flat(text: str) -> str:
-    return normalise(without_scripts(text), markdown=True)[0]
+def _flat(text: str, profile: SpecificationProfile) -> str:
+    return normalise(without_scripts(text), markdown=True, list_glyphs=profile.list_glyphs)[0]
 
 
 def _repaired(block: Block, markdown: str, repair: Repair) -> Block:
     return block.model_copy(
         update={
             "markdown": markdown,
-            "informative": bool(INFORMATIVE.match(plain(markdown))),
             "repairs": [*block.repairs, repair],
         }
     )
 
 
-def _without_invented_marker(block: Block, layer: TextLayer) -> Block:
+def _without_invented_marker(
+    block: Block, layer: TextLayer, profile: SpecificationProfile
+) -> Block:
     """``block`` without its list marker, where the PDF prints its text but no marker."""
     if block.kind != "text" or not _LIST_MARKER.match(block.markdown) or not block.provenance:
         return block
     text = _LIST_MARKER.sub("", block.markdown, count=1)
-    wanted = normalise(text, markdown=True)[0]
-    if not wanted or wanted not in normalise(layer.text_in_spans(block.provenance))[0]:
+    wanted = normalise(text, markdown=True, list_glyphs=profile.list_glyphs)[0]
+
+    def printed(spans: list[Span]) -> str:
+        return normalise(layer.text_in_spans(spans), list_glyphs=profile.list_glyphs)[0]
+
+    if not wanted or wanted not in printed(block.provenance):
         return block
     # Looked for up to the page's edge, as a glyph may stand just outside the box.
     first, *rest = block.provenance
     widened = first.model_copy(update={"bbox": (0.0, *first.bbox[1:])})
-    if "-" + wanted in normalise(layer.text_in_spans([widened, *rest]))[0]:
+    if "-" + wanted in printed([widened, *rest]):
         return block
     return _repaired(block, text, "list marker removed")
 
 
-def _as_paragraph(printed: str) -> str:
+def _as_paragraph(printed: str, profile: SpecificationProfile) -> str:
     """Printed rows as one Markdown paragraph, opening with ``- `` where a glyph opens them."""
     rows = [" ".join(row.split()) for row in printed.replace("\N{SOFT HYPHEN}", "").splitlines()]
     joined = re.sub(r"(?<=\w)- (?=\w)", "-", " ".join(row for row in rows if row))
-    return _PRINTED_BULLET.sub("- ", joined)
+    return profile.list_marker.sub("- ", joined)
 
 
-def _merged(outer: Block, inner: Block, layer: TextLayer) -> Block | None:
+def _merged(
+    outer: Block, inner: Block, layer: TextLayer, profile: SpecificationProfile
+) -> Block | None:
     """The paragraph that ``outer`` has the height of but ``inner`` holds some lines of.
 
     Only where ``outer`` is not what its box prints, and the two together hold exactly
@@ -72,22 +79,27 @@ def _merged(outer: Block, inner: Block, layer: TextLayer) -> Block | None:
         return None
     union = (min(a[0], b[0]), a[1], max(a[2], b[2]), a[3])
     printed = layer.text_in(around.page, union)
-    found = _flat(printed)
-    if _flat(outer.markdown) in found:
+    found = _flat(printed, profile)
+    whole, part = _flat(outer.markdown, profile), _flat(inner.markdown, profile)
+    if whole in found:
         return None
-    if Counter(_flat(outer.markdown) + _flat(inner.markdown)) != Counter(found):
+    if Counter(whole + part) != Counter(found):
         return None
-    merged = _repaired(outer, _as_paragraph(printed), "interleaved lines rejoined")
+    merged = _repaired(outer, _as_paragraph(printed, profile), "interleaved lines rejoined")
     return merged.model_copy(update={"provenance": [Span(page=around.page, bbox=union)]})
 
 
-def _rejoined(blocks: list[Block], layer: TextLayer) -> list[Block]:
+def _rejoined(
+    blocks: list[Block], layer: TextLayer, profile: SpecificationProfile
+) -> list[Block]:
     """``blocks`` with each paragraph the parser split over two overlapping neighbours whole."""
     out: list[Block] = []
     for block in blocks:
         whole = None
         if out:
-            whole = _merged(out[-1], block, layer) or _merged(block, out[-1], layer)
+            whole = _merged(out[-1], block, layer, profile) or _merged(
+                block, out[-1], layer, profile
+            )
         if whole:
             out[-1] = whole
         else:
@@ -115,21 +127,35 @@ def _with_dropped_captions(
             page=printed.page,
             repairs=["caption restored"],
         )
-        later = (i for i, f in enumerate(record.figures) if (f.number or 0) > printed.number)
+        later = (
+            i
+            for i, f in enumerate(record.figures)
+            if f.number is not None and figure_order(f.number) > figure_order(printed.number)
+        )
         record.figures.insert(next(later, len(record.figures)), entry)
     return out
 
 
 def repair_misses(
-    records: list[ClauseRecord], layer: TextLayer, captions: list[PrintedCaption]
+    records: list[ClauseRecord],
+    layer: TextLayer,
+    captions: list[PrintedCaption],
+    profile: SpecificationProfile,
 ) -> list[ClauseRecord]:
     """The records with every miss that can be repaired mechanically put right."""
-    return [
-        r.model_copy(
-            update={"blocks": _rejoined([_without_invented_marker(b, layer) for b in r.blocks], layer)}
-        )
-        for r in _with_dropped_captions(records, captions)
-    ]
+
+    def repaired(blocks: list[Block]) -> list[Block]:
+        unmarked = [_without_invented_marker(b, layer, profile) for b in blocks]
+        return _rejoined(unmarked, layer, profile)
+
+    # A repaired block may open with a label it did not open with before.
+    return with_informative_marks(
+        [
+            r.model_copy(update={"blocks": repaired(r.blocks)})
+            for r in _with_dropped_captions(records, captions)
+        ],
+        profile,
+    )
 
 
 def repair_counts(records: list[ClauseRecord]) -> Counter[str]:

@@ -10,7 +10,6 @@ downstream uses it (a Verified Table).
 
 from __future__ import annotations
 
-import re
 from collections import Counter
 
 from pydantic import BaseModel
@@ -18,11 +17,8 @@ from pydantic import BaseModel
 from canary.conversion.clauses import clause_record_at, plain
 from canary.conversion.grid import Grid
 from canary.conversion.records import FRONT_MATTER, BBox, Block, ClauseRecord, Source, Span
+from canary.conversion.specification_profile import SpecificationProfile
 from canary.conversion.text_layer import INSIDE, TextLayer, TextLine
-
-TABLE_CAPTION = re.compile(
-    r"^Table (?P<number>(?:[A-Z]\.)?\d+)(?: (?P<continued>\(continued\))| [—–-] )"
-)
 
 
 class RegisteredTable(BaseModel):
@@ -76,8 +72,8 @@ def _tables(records: list[ClauseRecord]) -> list[Block]:
     return [b for r in records for b in r.blocks if b.kind == "table" and b.provenance]
 
 
-def _printed_captions(layer: TextLayer) -> list[TextLine]:
-    """Every ``Table N —`` and ``Table N (continued)`` line outside the contents list, once.
+def _printed_captions(layer: TextLayer, profile: SpecificationProfile) -> list[TextLine]:
+    """Every Table caption line, those of continued parts too, outside the contents list, once.
 
     Some PDFs print a line twice in the same place to embolden it.
     """
@@ -85,7 +81,7 @@ def _printed_captions(layer: TextLayer) -> list[TextLine]:
     for page in sorted(layer.pages):
         if not layer.is_contents_page(page):
             for line in layer.lines(page):
-                if TABLE_CAPTION.match(line.text):
+                if profile.table_part(line.text):
                     found.setdefault((page, line.text), line)
     return list(found.values())
 
@@ -101,31 +97,35 @@ def _grid_below(line: TextLine, tables: list[Block], covering: list[Span]) -> Bl
     return below or next((t for t in tables if inside(line, t.provenance)), None)
 
 
-def _loose_caption(record: ClauseRecord, line: TextLine) -> Block | None:
+def _loose_caption(
+    record: ClauseRecord, line: TextLine, profile: SpecificationProfile
+) -> Block | None:
     """The text block holding only this caption, e.g. one the parser read as a heading."""
     return next(
         (
             block
             for block in record.blocks
             if block.kind == "text"
-            and TABLE_CAPTION.match(plain(block.markdown))
+            and profile.table_part(plain(block.markdown))
             and inside(line, block.provenance)
         ),
         None,
     )
 
 
-def attach_table_captions(records: list[ClauseRecord], layer: TextLayer) -> list[ClauseRecord]:
+def attach_table_captions(
+    records: list[ClauseRecord], layer: TextLayer, profile: SpecificationProfile
+) -> list[ClauseRecord]:
     """The records with each caption the parser left as loose text attached to its grid.
 
     The grid is the one printed directly below the caption; the loose block is dropped.
     """
-    tables, printed = _tables(records), _printed_captions(layer)
+    tables, printed = _tables(records), _printed_captions(layer, profile)
     covering = block_spans(records) + _spans(printed)
     attached: dict[int, Block] = {}  # id of the table -> its caption's loose block
     for line in printed:
         table = _grid_below(line, tables, covering)
-        loose = next((b for r in records if (b := _loose_caption(r, line))), None)
+        loose = next((b for r in records if (b := _loose_caption(r, line, profile))), None)
         if table is not None and loose is not None and not table.caption:
             attached[id(table)] = loose
     dropped = {id(loose) for loose in attached.values()}
@@ -149,7 +149,9 @@ def attach_table_captions(records: list[ClauseRecord], layer: TextLayer) -> list
     ]
 
 
-def build_table_registry(records: list[ClauseRecord], layer: TextLayer) -> list[RegisteredTable]:
+def build_table_registry(
+    records: list[ClauseRecord], layer: TextLayer, profile: SpecificationProfile
+) -> list[RegisteredTable]:
     """One entry per Table part, in page order."""
     contents = [page for page in sorted(layer.pages) if layer.is_contents_page(page)]
     body = [
@@ -160,7 +162,7 @@ def build_table_registry(records: list[ClauseRecord], layer: TextLayer) -> list[
         and block.provenance
         and not (contents and (block.page < contents[0] or block.page in contents))
     ]
-    printed = _printed_captions(layer)
+    printed = _printed_captions(layer, profile)
     covering = block_spans(records) + _spans(printed)
     captions: dict[int, TextLine] = {}  # id of the table -> its printed caption
     entries: list[RegisteredTable] = []
@@ -176,11 +178,11 @@ def build_table_registry(records: list[ClauseRecord], layer: TextLayer) -> list[
         if table is not None and id(table) not in captions:
             captions[id(table)] = line
             continue
-        holder = next((r for r in records if _loose_caption(r, line)), None)
+        holder = next((r for r in records if _loose_caption(r, line, profile)), None)
         holder = holder or clause_record_at(records, line.page, line.bbox[1])
         entries.append(
             RegisteredTable(
-                key=part_name(line.text) or line.text,
+                key=profile.table_part(line.text) or line.text,
                 caption=line.text,
                 clause_id=holder.clause_id if holder else FRONT_MATTER,
                 page=line.page,
@@ -196,7 +198,7 @@ def build_table_registry(records: list[ClauseRecord], layer: TextLayer) -> list[
             uncaptioned[record.clause_id] += 1
         entries.append(
             RegisteredTable(
-                key=(part_name(line.text) if line else None)
+                key=(profile.table_part(line.text) if line else None)
                 or f"{record.clause_id} #{uncaptioned[record.clause_id]}",
                 caption=line.text if line else "",
                 clause_id=record.clause_id,
@@ -210,9 +212,3 @@ def build_table_registry(records: list[ClauseRecord], layer: TextLayer) -> list[
         )
     entries.sort(key=lambda t: (t.page, (t.caption_box or t.box or (0, 0, 0, 0))[1]))
     return [entry.model_copy(update={"key": named(entry.key)}) for entry in entries]
-
-
-def part_name(caption: str) -> str | None:
-    """``Table N`` or ``Table N (continued)``, as ``caption`` names it; None for no caption."""
-    match = TABLE_CAPTION.match(caption)
-    return match and f"Table {match['number']}" + (" (continued)" if match["continued"] else "")

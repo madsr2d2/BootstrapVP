@@ -3,6 +3,7 @@
 from canary.conversion.figure_registry import build_registry
 from canary.conversion.figure_regions import FigureRegion
 from canary.conversion.records import ClauseRecord, FigureEntry
+from canary.conversion.specification_profile import FigureNumber
 
 
 def region(number: int, page: int, bbox) -> FigureRegion:
@@ -22,7 +23,7 @@ def crop(number: int | None, page: int, bbox) -> FigureEntry:
 
 
 def test_each_figure_records_how_well_doclings_crop_agrees_with_its_region():
-    regions = {
+    regions: dict[FigureNumber, FigureRegion] = {
         10: region(10, 37, (179.0, 286.0, 416.0, 337.0)),
         11: region(11, 37, (179.0, 383.0, 416.0, 434.0)),
         12: region(12, 37, (60.0, 480.0, 535.0, 530.0)),

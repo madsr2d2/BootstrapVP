@@ -38,6 +38,7 @@ from canary.conversion.traceability import (
 )
 from table_fixtures import clause, make_pdf, table
 from table_fixtures import text as table_text
+from specification_profiles import ISO
 
 
 def miss(clause_id: str, text: str = "Dropped by the parser.") -> Miss:
@@ -249,11 +250,11 @@ def convert(tmp_path):
             clause("1", 100, table(grid, 140, caption=("Table 1 - Bits", 120)), table_text("ACK 2", 154)),
             clause("2", 300, table_text("Plain.", 320)),
         ]
-        registry = build_table_registry(records, layer)
+        registry = build_table_registry(records, layer, ISO)
         verdicts = load_table_verdicts(verdicts_path)
-        records = apply_table_review(records, registry, verdicts)
+        records = apply_table_review(records, registry, verdicts, ISO)
         found = check_traceability(
-            records, layer, table_regions=verified_table_regions(registry, verdicts)
+            records, layer, ISO, table_regions=verified_table_regions(registry, verdicts)
         )
         write_records(records, tmp_path / "records")
         write_traceability(found, tmp_path / "traceability.json", tmp_path / "records")

@@ -1,9 +1,7 @@
 """Turn a parser-neutral element stream into clause records.
 
-This is where Conversion knows ISO conventions (``canary.mining`` knows how ISO prints
-references): numbered and Annex headings open
-Clauses, ``NOTE``/``EXAMPLE`` blocks are informative, and ``Figure N —`` captions name
-Figures. Parser adapters only have to emit elements in reading order.
+Numbered and Annex headings open Clauses. What marks an Informative block and what names a
+Figure is the Specification's own house style, read from its Specification profile. Parser adapters only have to emit elements in reading order.
 """
 
 from __future__ import annotations
@@ -11,6 +9,7 @@ from __future__ import annotations
 import re
 
 from canary.conversion.records import FRONT_MATTER, Block, ClauseRecord, Element, FigureEntry
+from canary.conversion.specification_profile import SpecificationProfile
 
 _HEADING = re.compile(
     r"^(?P<id>\d+(?:\.\d+)*|Annex [A-Z]|[A-Z](?:\.\d+)+)\s+(?P<title>\S.*)$"
@@ -20,10 +19,6 @@ _BARE_ANNEX = re.compile(r"^Annex [A-Z]$")
 _WHOLLY_BOLD = re.compile(r"^(?:\*\*[^*\n]+\*\*\s*)+$")
 # Bold runs opening a paragraph, then the paragraph's own text: "**6.6.8 SOF** SOF shall ..."
 _RUN_IN = re.compile(r"^(?P<lead>(?:\*\*[^*\n]+\*\*[ \t]*)+)(?P<rest>\S.*)$", re.S)
-# A NOTE or EXAMPLE opening a block, optionally numbered: an Informative block.
-INFORMATIVE = re.compile(r"^(?:NOTE|EXAMPLE)(?:\s+\d+)?(?:\s|$)")
-FIGURE_CAPTION = re.compile(r"^Figure (?P<number>\d+) ?[—–-] ")
-
 
 _EMPTY_ANCHOR = re.compile(r"<(?P<tag>a|span)\b[^>]*>\s*</(?P=tag)>")
 
@@ -66,19 +61,21 @@ def parent_clause(clause_id: str) -> str | None:
     return f"Annex {head}" if head.isalpha() else head or None
 
 
-def _caption(element: Element) -> str | None:
-    """The normalised caption if this element is a ``Figure N —`` caption."""
-    if element.kind in ("text", "heading"):
-        caption = plain(element.text)
-        if FIGURE_CAPTION.match(caption):
-            return caption
-    return None
+def _caption(element: Element, profile: SpecificationProfile) -> str | None:
+    """The normalised caption if this element is a Figure caption of its own."""
+    return _caption_in(element, profile) if element.kind in ("text", "heading") else None
 
 
-def _figure(picture: Element | None, caption: str | None, page: int) -> FigureEntry:
-    match = FIGURE_CAPTION.match(caption or "")
+def _caption_in(element: Element, profile: SpecificationProfile) -> str | None:
+    caption = plain(element.text)
+    return caption if profile.figure_number(caption) is not None else None
+
+
+def _figure(
+    picture: Element | None, caption: str | None, page: int, profile: SpecificationProfile
+) -> FigureEntry:
     return FigureEntry(
-        number=int(match["number"]) if match else None,
+        number=profile.figure_number(caption or ""),
         caption=caption or "",
         page=page,
         crop_path=picture.crop_path if picture else None,
@@ -87,25 +84,29 @@ def _figure(picture: Element | None, caption: str | None, page: int) -> FigureEn
     )
 
 
-def _with_figures(elements: list[Element]) -> list[Element | FigureEntry]:
+def _with_figures(
+    elements: list[Element], profile: SpecificationProfile
+) -> list[Element | FigureEntry]:
     """Pair each picture with a caption next to it, on the same page.
 
     A picture claims the caption right after it (ISO prints captions below); a
     caption left unclaimed claims an uncaptioned picture right after it. A caption
-    with no picture beside it still names a Figure, with no crop.
+    with no picture beside it still names a Figure, with no crop, unless a picture
+    elsewhere has that caption's number: then it is prose that names the Figure.
     """
     items: list[Element | FigureEntry] = []
+    alone: dict[int, Element] = {}  # place in items of a caption with no picture -> the caption
     used: set[int] = set()
 
     def next_caption(index: int, page: int) -> str | None:
         if index < len(elements) and elements[index].page == page:
-            return _caption(elements[index])
+            return _caption(elements[index], profile)
         return None
 
     def next_picture(index: int, page: int) -> Element | None:
         if index < len(elements):
             neighbour = elements[index]
-            if neighbour.kind == "picture" and neighbour.page == page and not _caption_of(neighbour):
+            if neighbour.kind == "picture" and neighbour.page == page and not _caption_in(neighbour, profile):
                 return neighbour
         return None
 
@@ -113,25 +114,25 @@ def _with_figures(elements: list[Element]) -> list[Element | FigureEntry]:
         if index in used:
             continue
         if element.kind == "picture":
-            caption = _caption_of(element)
+            caption = _caption_in(element, profile)
             if caption is None and (caption := next_caption(index + 1, element.page)):
                 used.add(index + 1)
-            items.append(_figure(element, caption, element.page))
-        elif caption := _caption(element):
+            items.append(_figure(element, caption, element.page, profile))
+        elif caption := _caption(element, profile):
             picture = next_picture(index + 1, element.page)
             if picture is None:
-                items.append(_figure(None, caption, element.page))
+                alone[len(items)] = element
+                items.append(_figure(None, caption, element.page, profile))
             else:
                 used.add(index + 1)
-                items.append(_figure(picture, caption, element.page))
+                items.append(_figure(picture, caption, element.page, profile))
         else:
             items.append(element)
+    pictured = {f.number for f in items if isinstance(f, FigureEntry) and f.provenance}
+    for place, element in alone.items():
+        if profile.figure_number(plain(element.text)) in pictured:
+            items[place] = element
     return items
-
-
-def _caption_of(picture: Element) -> str | None:
-    caption = plain(picture.text)
-    return caption if FIGURE_CAPTION.match(caption) else None
 
 
 def _split_run_in_headings(elements: list[Element]) -> list[Element]:
@@ -153,7 +154,6 @@ def _block(element: Element) -> Block:
         kind=kind,
         markdown=element.text,
         page=element.page,
-        informative=kind == "text" and bool(INFORMATIVE.match(plain(element.text))),
         provenance=element.provenance,
         cells=element.cells,
         grid=element.grid,
@@ -179,7 +179,27 @@ def clause_record_at(records: list[ClauseRecord], page: int, top: float) -> Clau
     return max(before, key=lambda h: h[:2])[2] if before else None
 
 
-def build_clause_records(elements: list[Element]) -> list[ClauseRecord]:
+def with_informative_marks(
+    records: list[ClauseRecord], profile: SpecificationProfile
+) -> list[ClauseRecord]:
+    """The records with each block marked informative or not, as its Specification labels it."""
+    runs_on = profile.informative_blocks.extent == "until next binding label"
+
+    def marked(blocks: list[Block]) -> list[Block]:
+        out, running = [], False
+        for block in blocks:
+            opening = plain(block.markdown) if block.kind == "text" else ""
+            labelled = profile.opens_informative(opening)
+            running = labelled or (runs_on and running and not profile.opens_binding(opening))
+            out.append(block.model_copy(update={"informative": running}))
+        return out
+
+    return [r.model_copy(update={"blocks": marked(r.blocks)}) for r in records]
+
+
+def build_clause_records(
+    elements: list[Element], profile: SpecificationProfile
+) -> list[ClauseRecord]:
     """Split elements into one record per Clause, in reading order.
 
     Content before the first Clause heading goes into a ``FRONT_MATTER`` record.
@@ -199,7 +219,7 @@ def build_clause_records(elements: list[Element]) -> list[ClauseRecord]:
 
     # An Annex heading may arrive split: "Annex A", "(normative)", then its title.
     annex_title_open = False
-    for item in _with_figures(_split_run_in_headings(elements)):
+    for item in _with_figures(_split_run_in_headings(elements), profile):
         if isinstance(item, FigureEntry):
             annex_title_open = False
             current(item.page).figures.append(item)
@@ -228,4 +248,4 @@ def build_clause_records(elements: list[Element]) -> list[ClauseRecord]:
         if not item.text.strip():
             continue
         current(item.page).blocks.append(_block(item))
-    return records
+    return with_informative_marks(records, profile)

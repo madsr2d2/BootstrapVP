@@ -17,6 +17,7 @@ from canary.conversion.records import ClauseRecord, Element, Span, lies_in
 from canary.conversion.rebuild_formulas import rebuilt_latex
 from canary.conversion.rebuild_tables import rebuilt_grid, same_grid
 from canary.conversion.scripts import with_scripts
+from canary.conversion.specification_profile import SpecificationProfile
 from canary.conversion.text_layer import TextLayer
 
 
@@ -65,13 +66,15 @@ def with_rebuilt(elements: list[Element], layer: TextLayer) -> list[Element]:
     ]
 
 
-def rebuilt_records(elements: list[Element], layer: TextLayer) -> list[ClauseRecord]:
+def rebuilt_records(
+    elements: list[Element], layer: TextLayer, profile: SpecificationProfile
+) -> list[ClauseRecord]:
     """The clause records Conversion produces and a human reviews.
 
     Conversion scoring judges the parser's own output instead (``scripts.traced_records``).
     """
     elements = with_rebuilt(with_scripts(elements, layer), layer)
-    return build_clause_records(with_printed_headings(elements, layer))
+    return build_clause_records(with_printed_headings(elements, layer), profile)
 
 
 def rebuild_counts(records: list[ClauseRecord]) -> dict[str, int]:

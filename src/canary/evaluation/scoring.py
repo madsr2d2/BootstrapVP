@@ -11,6 +11,7 @@ from canary.evaluation.reference import ReferenceFigure, TocEntry
 from canary.conversion.figure_regions import iou
 from canary.conversion.grid import SPAN_LEFT, SPAN_UP, cell_key, parse_markdown_table, span_origin
 from canary.conversion.records import FRONT_MATTER, BBox, ClauseRecord
+from canary.conversion.specification_profile import FigureNumber
 from canary.conversion.text_layer import without_scripts
 
 
@@ -66,7 +67,7 @@ def clause_structure(records: list[ClauseRecord], toc: list[TocEntry]) -> Clause
 
 
 def informative_recall(records: list[ClauseRecord], expected_per_page: dict[int, int]) -> float:
-    """Share of the PDF's NOTE/EXAMPLE blocks found flagged informative.
+    """Share of the PDF's Informative blocks found flagged informative.
 
     Matched per page and capped at the expected count, so a parser that repeats
     text cannot score above what the page holds.
@@ -93,7 +94,7 @@ class FigureScores(BaseModel):
 def figure_scores(
     records: list[ClauseRecord], reference: list[ReferenceFigure], *, contents_ids: set[str]
 ) -> FigureScores:
-    placed: dict[int, list[tuple[str | None, int, bool]]] = {}
+    placed: dict[FigureNumber, list[tuple[str | None, int, bool]]] = {}
     for record in records:
         clause = listed_ancestor(record.clause_id, contents_ids)
         for entry in record.figures:
@@ -112,8 +113,8 @@ def figure_scores(
 
 class FigureGaps(BaseModel):
     uncaptioned_crops: int
-    """Crops paired with no ``Figure N —`` caption: logos, or Figures whose caption was lost."""
-    missing_captions: list[int]
+    """Crops paired with no Figure caption: logos, or Figures whose caption was lost."""
+    missing_captions: list[FigureNumber]
     """Figure numbers whose caption appears nowhere in the records."""
 
 
@@ -130,7 +131,7 @@ _ALIGNED_IOU = 0.5
 
 
 def figure_crop_alignment(
-    records: list[ClauseRecord], regions: dict[int, tuple[int, BBox]]
+    records: list[ClauseRecord], regions: dict[FigureNumber, tuple[int, BBox]]
 ) -> float | None:
     """Share of Figures whose paired crop covers that Figure's own region of the page.
 
@@ -172,13 +173,13 @@ def _words(markdown: str) -> list[str]:
     return [t.strip(".,;:()[]{}") for t in tokens if t.strip(".,;:()[]{}-—")]
 
 
-def figure_text_leakage(records: list[ClauseRecord], labels: dict[int, FigureLabels]) -> int:
+def figure_text_leakage(records: list[ClauseRecord], labels: dict[FigureNumber, FigureLabels]) -> int:
     """Number of Figures whose labels leaked into the body as loose text fragments.
 
     A loose fragment is a short text block on the Figure's page made only of words
     drawn inside that Figure.
     """
-    leaked: set[int] = set()
+    leaked: set[FigureNumber] = set()
     for record in records:
         for block in record.blocks:
             if block.kind != "text":

@@ -7,9 +7,10 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from canary.conversion.clauses import FIGURE_CAPTION, plain
+from canary.conversion.clauses import plain
 from canary.conversion.grid import SPAN_LEFT, SPAN_UP, Grid, literal, pipe_table
 from canary.conversion.records import Cell, Element, Span
+from canary.conversion.specification_profile import SpecificationProfile
 
 # File names of docling's raw output in a work directory.
 DOCLING_JSON = "document.json"
@@ -110,7 +111,7 @@ def _picture(document, item, workdir: Path) -> Element:
     )
 
 
-def load_elements(workdir: Path) -> list[Element]:
+def load_elements(workdir: Path, profile: SpecificationProfile) -> list[Element]:
     from docling_core.types.doc import (
         DoclingDocument,
         FormulaItem,
@@ -141,7 +142,7 @@ def load_elements(workdir: Path) -> list[Element]:
             # A drawing docling read as a table, e.g. a frame layout: its caption decides
             # what it is (ADR 0008), and its table image is its crop.
             isinstance(item, TableItem)
-            and FIGURE_CAPTION.match(plain(item.caption_text(document)))
+            and profile.figure_number(plain(item.caption_text(document))) is not None
         ):
             elements.append(_picture(document, item, workdir))
         elif isinstance(item, TableItem):
@@ -156,10 +157,12 @@ def load_elements(workdir: Path) -> list[Element]:
                 )
         elif isinstance(item, ListItem):
             # An enumerated item keeps the enumerator the PDF prints, e.g. "a)".
-            marker = item.marker if item.enumerated and item.marker else "-"
-            elements.append(
-                Element(kind="text", text=f"{marker} {item.text}", page=page, provenance=spans)
-            )
+            if item.enumerated and item.marker:
+                text = f"{item.marker} {item.text}"
+            else:
+                # docling leaves a glyph it does not know, e.g. of a symbol font, in the text.
+                text = f"- {profile.list_marker.sub('', item.text)}"
+            elements.append(Element(kind="text", text=text, page=page, provenance=spans))
         elif isinstance(item, TextItem) and item.self_ref not in attached_captions:
             elements.append(Element(kind="text", text=item.text, page=page, provenance=spans))
     return elements

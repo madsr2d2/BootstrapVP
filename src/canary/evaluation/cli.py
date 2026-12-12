@@ -54,6 +54,12 @@ from canary.conversion.profiles import DEFAULT_PROFILE, PROFILES, NamedProfile, 
 from canary.conversion.rebuild import rebuild_counts, rebuilt_records
 from canary.conversion.records import FRONT_MATTER, ClauseRecord, Element, Span
 from canary.conversion.scripts import traced_records
+from canary.conversion.specification_profile import (
+    DEFAULT_SPECIFICATION_PROFILE,
+    FigureNumber,
+    SpecificationProfile,
+    load_specification_profile,
+)
 from canary.conversion.table_registry import RegisteredTable, build_table_registry
 from canary.conversion.table_review import load_table_verdicts, table_status
 from canary.conversion.text_layer import TextLayer, load_text_layer
@@ -76,7 +82,7 @@ class Candidate:
     name: str
     settings: dict
     run: Callable[[Path, Path], object]
-    load: Callable[[Path], list[Element]]
+    load: Callable[[Path, SpecificationProfile], list[Element]]
 
 
 def _docling_candidate(named: NamedProfile) -> Candidate:
@@ -94,12 +100,17 @@ CANDIDATES = [_docling_candidate(named) for named in PROFILES]
 def traceability_scores(
     records: list[ClauseRecord],
     layer: TextLayer,
-    regions: dict[int, FigureRegion],
+    regions: dict[FigureNumber, FigureRegion],
     verified_regions: list[Span],
+    profile: SpecificationProfile,
 ) -> dict:
     """Nothing invented, nothing lost: misses before and after exclusions, and coverage."""
     counts = check_traceability(
-        records, layer, figure_captions=printed_captions(regions), figure_regions=verified_regions
+        records,
+        layer,
+        profile,
+        figure_captions=printed_captions(regions),
+        figure_regions=verified_regions,
     ).counts()
     keep = ("misses_found", "misses", "coverage", "by_kind", "by_category", "substitutions")
     return {key: counts[key] for key in keep}
@@ -123,7 +134,7 @@ def table_scores(records: list[ClauseRecord], gold: list[GoldTable]) -> dict:
 def score_candidate(
     records: list[ClauseRecord],
     reference: Reference,
-    regions: dict[int, FigureRegion],
+    regions: dict[FigureNumber, FigureRegion],
     gold: Gold,
     tables: list[GoldTable],
     name: str,
@@ -159,7 +170,7 @@ def score_candidate(
     }
 
 
-def _crop_for_checklist(records: list[ClauseRecord], number: int, page: int) -> str | None:
+def _crop_for_checklist(records: list[ClauseRecord], number: FigureNumber, page: int) -> str | None:
     """The crop paired with this Figure's caption, else any uncaptioned crops on its page."""
     figures = [f for r in records for f in r.figures if f.crop_path]
     for f in figures:
@@ -169,7 +180,7 @@ def _crop_for_checklist(records: list[ClauseRecord], number: int, page: int) -> 
     return f"uncaptioned crops on this page: {', '.join(map(str, loose))}" if loose else None
 
 
-def _figure_review(regions: dict[int, FigureRegion], verdicts_path: Path) -> dict:
+def _figure_review(regions: dict[FigureNumber, FigureRegion], verdicts_path: Path) -> dict:
     """How many Figures a human has verified (``canary-review``), out of all of them."""
     verdicts = load_verdicts(verdicts_path)
     statuses = {f.number: review_status(f, verdicts) for f in build_registry(regions, [])}
@@ -186,11 +197,13 @@ def _figure_review(regions: dict[int, FigureRegion], verdicts_path: Path) -> dic
     }
 
 
-def _default_records(workdir: Path, layer: TextLayer) -> list[ClauseRecord]:
+def _default_records(
+    workdir: Path, layer: TextLayer, profile: SpecificationProfile
+) -> list[ClauseRecord]:
     """The default profile's records, whose Tables and formulas go to review, once converted."""
     if recorded_wall_seconds(workdir) is None:
         return []
-    return rebuilt_records(docling.load_elements(workdir), layer)
+    return rebuilt_records(docling.load_elements(workdir, profile), layer, profile)
 
 
 def clause_numbering_counts(records: list[ClauseRecord], layer: TextLayer) -> dict:
@@ -270,6 +283,10 @@ def _round(value):
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--pdf", type=Path, default=DEFAULT_PDF)
+    parser.add_argument(
+        "--specification-profile", type=Path, default=DEFAULT_SPECIFICATION_PROFILE,
+        help="the Specification's house style",
+    )
     parser.add_argument("--out", type=Path, default=DEFAULT_OUT)
     parser.add_argument("--gold", type=Path, default=DEFAULT_GOLD)
     parser.add_argument("--metrics", type=Path, default=DEFAULT_METRICS)
@@ -290,8 +307,9 @@ def main(argv: list[str] | None = None) -> int:
         return 2
 
     candidates = [c for c in CANDIDATES if not args.only or c.name in args.only]
-    reference = load_reference(args.pdf)
-    regions = load_figure_regions(args.pdf)
+    profile = load_specification_profile(args.specification_profile)
+    reference = load_reference(args.pdf, profile)
+    regions = load_figure_regions(args.pdf, profile)
     layer = load_text_layer(args.pdf)
     figure_regions = verified_regions(build_registry(regions, []), load_verdicts(args.verdicts))
     gold = load_or_create_gold(args.gold, [c.name for c in CANDIDATES])
@@ -299,19 +317,19 @@ def main(argv: list[str] | None = None) -> int:
     previous = json.loads(args.metrics.read_text()) if args.metrics.exists() else {}
     names = {c.name for c in CANDIDATES}
     results: dict = {k: v for k, v in previous.get("candidates", {}).items() if k in names}
-    crop_paths: dict[str, dict[int, str | None]] = {}
+    crop_paths: dict[str, dict[FigureNumber, str | None]] = {}
     for candidate in candidates:
         print(f"[{candidate.name}] converting (cached if already done)...", flush=True)
         candidate.run(args.pdf, args.out / candidate.name)
     # Table gold is the default profile's grids as reviewed, so it waits for that conversion.
-    default_records = _default_records(args.out / DEFAULT_PROFILE, layer)
-    tables = build_table_registry(default_records, layer)
+    default_records = _default_records(args.out / DEFAULT_PROFILE, layer, profile)
+    tables = build_table_registry(default_records, layer, profile)
     gold_tables = table_gold(tables, load_table_verdicts(args.table_verdicts))
     for candidate in CANDIDATES:
         workdir = args.out / candidate.name
         if candidate not in candidates and recorded_wall_seconds(workdir) is None:
             continue  # not selected and never finished converting
-        records = traced_records(candidate.load(workdir), layer)
+        records = traced_records(candidate.load(workdir, profile), layer, profile)
         write_records(records, workdir / "records")
         crop_paths[candidate.name] = {
             crop.figure: _crop_for_checklist(records, crop.figure, crop.page) for crop in gold.crops
@@ -327,7 +345,7 @@ def main(argv: list[str] | None = None) -> int:
                 gold,
                 gold_tables,
                 candidate.name,
-                traceability_scores(records, layer, regions, figure_regions),
+                traceability_scores(records, layer, regions, figure_regions, profile),
             ),
         }
 

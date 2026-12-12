@@ -8,6 +8,7 @@ from canary.conversion.records import Block, ClauseRecord, FigureEntry, Span
 from canary.conversion.repairs import repair_misses
 from canary.conversion.text_layer import load_text_layer
 from canary.conversion.traceability import PrintedCaption, check_traceability
+from specification_profiles import ISO
 
 
 def make_layer(path: Path, *lines: tuple[float, str]):
@@ -42,19 +43,19 @@ HEADING = (72, "5 T")
 def test_a_note_read_as_a_list_item_becomes_an_informative_block(tmp_path):
     layer = make_layer(tmp_path / "s.pdf", HEADING, (72, "NOTE 1 Nodes may sleep."))
 
-    [fixed] = repair_misses([record(text("- NOTE 1 Nodes may sleep.", box(1)))], layer, [])
+    [fixed] = repair_misses([record(text("- NOTE 1 Nodes may sleep.", box(1)))], layer, [], ISO)
 
     [note] = fixed.blocks
     assert (note.markdown, note.informative) == ("NOTE 1 Nodes may sleep.", True)
     assert note.repairs == ["list marker removed"]
-    assert check_traceability([fixed], layer).misses == []
+    assert check_traceability([fixed], layer, ISO).misses == []
 
 
 def test_a_list_marker_the_pdf_prints_is_kept_even_just_outside_the_box(tmp_path):
     layer = make_layer(tmp_path / "s.pdf", HEADING, (72, "- inside"), (60, "- outside"))
     blocks = [text("- inside", box(1)), text("- outside", box(2, x0=64))]
 
-    [same] = repair_misses([record(*blocks)], layer, [])
+    [same] = repair_misses([record(*blocks)], layer, [], ISO)
 
     assert same.blocks == blocks
 
@@ -63,7 +64,7 @@ def test_a_list_item_whose_text_is_not_printed_there_stays_a_miss(tmp_path):
     layer = make_layer(tmp_path / "s.pdf", HEADING, (72, "NOTE 1 Nodes may sleep."))
     wrong = record(text("- NOTE 1 Nodes shall sleep.", box(1)))
 
-    assert repair_misses([wrong], layer, []) == [wrong]
+    assert repair_misses([wrong], layer, [], ISO) == [wrong]
 
 
 SPLIT = [HEADING, (72, "- Remote service"), (90, "This is used to ask for a node to send"), (90, "without a connection.")]
@@ -77,13 +78,13 @@ def test_a_paragraph_split_over_two_overlapping_blocks_is_made_whole(tmp_path):
         text("Next.", box(4)),
     )
 
-    [fixed] = repair_misses([broken], layer, [])
+    [fixed] = repair_misses([broken], layer, [], ISO)
 
     assert [b.markdown for b in fixed.blocks] == [
         "- Remote service This is used to ask for a node to send without a connection.", "Next.",
     ]
     assert [b.repairs for b in fixed.blocks] == [["interleaved lines rejoined"], []]
-    assert check_traceability([fixed], layer).misses == []
+    assert check_traceability([fixed], layer, ISO).misses == []
 
 
 def test_overlapping_blocks_that_do_not_hold_all_that_is_printed_stay_as_they_are(tmp_path):
@@ -93,7 +94,7 @@ def test_overlapping_blocks_that_do_not_hold_all_that_is_printed_stay_as_they_ar
         text("- Remote service without a connection.", box(1, 3, x1=200)),
     )
 
-    assert repair_misses([broken], layer, []) == [broken]
+    assert repair_misses([broken], layer, [], ISO) == [broken]
 
 
 def test_a_dropped_figure_caption_names_its_figure_in_the_clause_that_prints_it(tmp_path):
@@ -107,7 +108,7 @@ def test_a_dropped_figure_caption_names_its_figure_in_the_clause_that_prints_it(
     known = FigureEntry(number=3, caption="Figure 3 - B", page=1)
 
     five, six = repair_misses(
-        [record(figures=[known]), record(clause_id="6", line=3)], layer, captions
+        [record(figures=[known]), record(clause_id="6", line=3)], layer, captions, ISO
     )
 
     assert five.figures == [

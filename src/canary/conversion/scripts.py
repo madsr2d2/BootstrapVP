@@ -16,6 +16,7 @@ from dataclasses import dataclass
 from canary.conversion.clauses import build_clause_records
 from canary.conversion.grid import MARKS, Grid, literal, pipe_table, printed
 from canary.conversion.records import Cell, ClauseRecord, Element, Span
+from canary.conversion.specification_profile import SpecificationProfile
 from canary.conversion.text_layer import Script, TextLayer, normalise, script_tags
 
 _LIST_MARKER = re.compile(r"^- ")
@@ -182,10 +183,12 @@ def with_scripts(elements: list[Element], layer: TextLayer) -> list[Element]:
     return [element(e) for e in elements]
 
 
-def traced_records(elements: list[Element], layer: TextLayer) -> list[ClauseRecord]:
+def traced_records(
+    elements: list[Element], layer: TextLayer, profile: SpecificationProfile
+) -> list[ClauseRecord]:
     """The clause records of a parser's elements, with the scripts the PDF prints.
 
     Everything that reviews, converts or scores builds its records here, so a verdict
     given on one of them holds for all.
     """
-    return build_clause_records(with_scripts(elements, layer))
+    return build_clause_records(with_scripts(elements, layer), profile)

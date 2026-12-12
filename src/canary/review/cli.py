@@ -27,6 +27,11 @@ from canary.conversion.formula_review import (
     load_formula_verdicts,
 )
 from canary.conversion.profiles import DEFAULT_PROFILE
+from canary.conversion.specification_profile import (
+    DEFAULT_SPECIFICATION_PROFILE,
+    SpecificationProfile,
+    load_specification_profile,
+)
 from canary.conversion.table_registry import RegisteredTable, build_table_registry
 from canary.conversion.table_review import load_table_proposals, load_table_verdicts, table_status
 from canary.conversion.text_layer import TextLayer, load_text_layer
@@ -46,16 +51,20 @@ DEFAULT_EXPLANATIONS = Path("specs/local/gold/text-explanations.json")
 DEFAULT_CONVERSION = Path("out/conversion")
 
 
-def cached_records(docling_workdir: Path, layer: TextLayer) -> list[ClauseRecord]:
+def cached_records(
+    docling_workdir: Path, layer: TextLayer, profile: SpecificationProfile
+) -> list[ClauseRecord]:
     """The clause records to review, or none if the Specification is not converted yet."""
     if not (docling_workdir / docling.DOCLING_JSON).exists():
         return []
-    return rebuilt_records(docling.load_elements(docling_workdir), layer)
+    return rebuilt_records(docling.load_elements(docling_workdir, profile), layer, profile)
 
 
-def table_registry_for(records: list[ClauseRecord], layer: TextLayer) -> list[RegisteredTable]:
+def table_registry_for(
+    records: list[ClauseRecord], layer: TextLayer, profile: SpecificationProfile
+) -> list[RegisteredTable]:
     """The Table registry; empty until there are converted grids to review."""
-    return build_table_registry(records, layer) if records else []
+    return build_table_registry(records, layer, profile) if records else []
 
 
 def import_saved(saved: Path, tabs: list[ReviewTab]) -> None:
@@ -72,6 +81,10 @@ def import_saved(saved: Path, tabs: list[ReviewTab]) -> None:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--pdf", type=Path, default=DEFAULT_PDF)
+    parser.add_argument(
+        "--specification-profile", type=Path, default=DEFAULT_SPECIFICATION_PROFILE,
+        help="the Specification's house style",
+    )
     parser.add_argument("--docling", type=Path, default=DEFAULT_DOCLING)
     parser.add_argument("--out", type=Path, default=DEFAULT_OUT)
     parser.add_argument("--verdicts", type=Path, default=DEFAULT_VERDICTS)
@@ -100,9 +113,10 @@ def main(argv: list[str] | None = None) -> int:
         return 2
 
     layer = load_text_layer(args.pdf)
-    records = cached_records(args.docling, layer)
-    registry = build_registry(load_figure_regions(args.pdf), records)
-    tables = table_registry_for(records, layer)
+    profile = load_specification_profile(args.specification_profile)
+    records = cached_records(args.docling, layer, profile)
+    registry = build_registry(load_figure_regions(args.pdf, profile), records)
+    tables = table_registry_for(records, layer, profile)
     formulas = build_formula_registry(records, layer)
     converted = converted_misses(args.conversion)
     misses = converted or []

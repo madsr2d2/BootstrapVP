@@ -16,6 +16,7 @@ from canary.evaluation.scoring import (
     word_ratio,
 )
 from canary.conversion.records import FRONT_MATTER, BBox, Block, ClauseRecord, FigureEntry
+from canary.conversion.specification_profile import FigureNumber
 
 
 def record(clause_id: str, title: str, page: int, **fields) -> ClauseRecord:
@@ -119,7 +120,7 @@ def test_a_figure_under_a_sub_clause_deeper_than_the_contents_anchors_to_its_lis
 
 
 def test_a_figure_leaks_when_a_short_body_block_on_its_page_is_made_only_of_its_labels():
-    labels = {
+    labels: dict[FigureNumber, FigureLabels] = {
         10: FigureLabels(page=37, words={"STX", "K7", "Q3", "Z9", "arbiter", "lane"}),
         11: FigureLabels(page=37, words={"VX", "w1"}),
         12: FigureLabels(page=38, words={"LEN", "HDR"}),
@@ -213,7 +214,7 @@ def boxed(number: int, page: int, bbox) -> FigureEntry:
 
 def test_a_crop_is_aligned_when_it_overlaps_its_own_figures_region():
     # Figure number -> (page, box) of its caption-anchored region.
-    regions: dict[int, tuple[int, BBox]] = {
+    regions: dict[FigureNumber, tuple[int, BBox]] = {
         10: (37, (179, 286, 416, 337)),
         11: (37, (179, 383, 416, 434)),
         12: (37, (60, 480, 535, 530)),

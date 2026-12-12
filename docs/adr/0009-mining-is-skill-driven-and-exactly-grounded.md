@@ -41,6 +41,19 @@ Three points depart from the project charter, which planned a cross-family ensem
 - **Nothing is removed on re-mining**, since a batch may be a retry or the Critic pass's additions. `requirements.toml` also keeps the highest number each Clause has given out (`last_number`), so the number of a Requirement deleted by hand is not reused.
 - **`metrics/requirements.json` holds counts only**, so it can be committed (ADR 0001).
 
+## As built: Specification profiles (#13)
+
+A Specification profile is a TOML file in `specs/profiles/`. `canary-convert`, `canary-review` and `canary-score` take it as `--specification-profile` (ISO 11898-1's by default). `canary-convert` records it as `specification-profile.json` beside its output, where `canary-bundle` reads it.
+
+- **Every function that reads house style takes the profile, with no default.** A forgotten profile would silently read Wishbone as ISO.
+- **Wishbone B4 prints `Illustration 1-2: …` under its Figures**, though its text calls them "Figure 1-2". Figure numbers are therefore a whole number or a text such as `3-5`.
+- **Wishbone repeats some captions in the text before the Figure.** The last one printed is the Figure's, and prose that opens with the caption of a Figure pictured elsewhere stays prose.
+- **An Informative label's extent is part of the profile.** ISO's `NOTE` marks the block it opens. Wishbone's `OBSERVATION 4.00` stands on a line of its own, so it marks everything up to the next label that binds, or the end of the Clause. Wishbone's untagged prose is never mined, so marking too much costs nothing.
+- **The Normative levels are recorded but not used yet.** They are there for the Mining skill. Conversion only uses Wishbone's labels, to see where an Informative passage ends.
+- **Not covered yet:** `canary.mining.references` still reads references as ISO prints them, so "Figure 3-5" is taken for a range, 3 to 5, and a Wishbone bundle lacks the Figures and Tables it refers to. Wishbone's contents list, with underscore leaders, is not recognised as one either.
+- **Wishbone's Figures have no region yet**: a frame is drawn around each drawing and its caption, and the region is looked for above the caption. The reviewer would have to draw every box.
+- **Measured on Wishbone B4:** all 70 Figures and all 14 captioned Tables are registered, and no list-marker miss is left. The 14 Table captions are still misses, because Wishbone prints them inside the Table's own frame, as its first row.
+
 ## Considered options
 
 - **LLM calls from canary through the Claude API**: rejected. The charter avoids making engineers manage another set of API keys, and ADR 0004 already routes model work through Claude Code.

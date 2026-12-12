@@ -12,6 +12,7 @@ from canary.conversion.records import Element, Span
 from canary.conversion.table_registry import build_table_registry
 from canary.conversion.table_review import TableVerdict, fingerprint, table_status
 from canary.conversion.text_layer import load_text_layer
+from specification_profiles import ISO
 
 BOX = (70.0, 90.0, 500.0, 260.0)
 
@@ -143,7 +144,7 @@ def test_what_the_parser_read_wrong_is_replaced_and_kept_beside_it(tmp_path):
     wrong = element("table", "| Field Bits |", grid=[["Field Bits"]])
     loose = element("text", "DLC 4", (84, 144, 300, 158))
 
-    [record] = rebuilt_records([HEADING, wrong, loose], layer)
+    [record] = rebuilt_records([HEADING, wrong, loose], layer, ISO)
 
     [block] = record.blocks
     assert (block.source, block.replaced) == ("pdf", "| Field Bits |")
@@ -157,7 +158,7 @@ def test_what_the_parser_read_right_stays_as_it_is(tmp_path):
     layer = draw(tmp_path / "s.pdf", MERGED_TEXT, MERGED_LINES)
     grid = [["Field", "Bits", "Bits"], ["Field", "CC", "FD"], ["DLC", "4", "t<sub>q</sub>"]]
 
-    [record] = rebuilt_records([HEADING, element("table", "| right |", grid=grid)], layer)
+    [record] = rebuilt_records([HEADING, element("table", "| right |", grid=grid)], layer, ISO)
 
     assert (record.blocks[0].source, record.blocks[0].grid) == ("parser", grid)
 
@@ -166,7 +167,7 @@ def test_what_the_parser_read_right_stays_as_it_is(tmp_path):
 def test_a_formula_is_the_models_only_where_the_rules_refuse(tmp_path, extra, source):
     layer = draw(tmp_path / "s.pdf", [*FORMULA, *extra], BAR)
 
-    [record] = rebuilt_records([HEADING, element("formula", "$$t b i t$$", FORMULA_BOX)], layer)
+    [record] = rebuilt_records([HEADING, element("formula", "$$t b i t$$", FORMULA_BOX)], layer, ISO)
 
     [block] = record.blocks
     assert (block.source, block.machine_transcribed) == (source, source == "parser")
@@ -176,7 +177,7 @@ def test_a_formula_is_the_models_only_where_the_rules_refuse(tmp_path, extra, so
 def test_cells_a_human_wrote_stand_for_a_grid_rebuilt_to_say_the_same(tmp_path):
     layer = draw(tmp_path / "s.pdf", MERGED_TEXT, MERGED_LINES)
     [now] = build_table_registry(
-        rebuilt_records([HEADING, element("table", "", grid=[["Field Bits"]])], layer), layer
+        rebuilt_records([HEADING, element("table", "", grid=[["Field Bits"]])], layer, ISO), layer, ISO
     )
     before = now.model_copy(update={"grid": [["Field Bits"]]})
     written = [["Field", "Bits", "Bits"], ["Field", "CC", "FD"], ["DLC", "4", "t<sub>q</sub>"]]

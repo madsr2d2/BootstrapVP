@@ -15,9 +15,9 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, ConfigDict, StringConstraints, ValidationError, model_validator
 
 from canary.conversion.clause_numbering import clause_number
+from canary.conversion.specification_profile import NormativeLevel
 from canary.conversion.text_layer import normalise
 
-NormativeLevel = Literal["SHALL", "SHOULD", "MAY"]
 Form = Literal["modal", "declarative"]
 Status = Literal["needs_review", "accepted", "rejected"]
 NonBlank = Annotated[str, StringConstraints(pattern=r"\S")]

@@ -1,6 +1,7 @@
 """Conversion scoring's yardstick, built from the PDF's own raw page text."""
 
 from canary.evaluation.reference import ReferenceFigure, TocEntry, build_reference
+from specification_profiles import ISO
 
 CONTENTS = "\n".join(
     [
@@ -35,7 +36,7 @@ LABELS = ["", "iv", "v", "1", "2", "3"]
 
 
 def test_contents_entries_map_printed_pages_to_pdf_pages():
-    reference = build_reference(PAGES, LABELS)
+    reference = build_reference(PAGES, LABELS, ISO)
 
     assert reference.toc == [
         TocEntry(clause_id="1", title="Purpose", page=4),
@@ -50,7 +51,7 @@ def test_contents_entries_map_printed_pages_to_pdf_pages():
 
 
 def test_each_figure_caption_is_placed_under_the_last_clause_heading_before_it():
-    reference = build_reference(PAGES, LABELS)
+    reference = build_reference(PAGES, LABELS, ISO)
 
     assert reference.figures == [
         ReferenceFigure(number=1, page=4, clause_id="2"),
@@ -60,12 +61,12 @@ def test_each_figure_caption_is_placed_under_the_last_clause_heading_before_it()
 
 
 def test_informative_blocks_are_counted_per_page_outside_the_contents():
-    reference = build_reference(PAGES, LABELS)
+    reference = build_reference(PAGES, LABELS, ISO)
 
     assert reference.informative_per_page == {3: 1, 4: 2, 5: 1}
 
 
 def test_words_in_the_text_layer_are_counted_outside_the_contents():
-    reference = build_reference(PAGES, LABELS)
+    reference = build_reference(PAGES, LABELS, ISO)
 
     assert reference.body_words == 60

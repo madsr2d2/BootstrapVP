@@ -32,6 +32,7 @@ from canary.conversion.cli import (
 )
 from canary.conversion.cli import DEFAULT_OUT as DEFAULT_CONVERSION
 from canary.conversion.figure_crops import FigureCrop, load_verified_crops
+from canary.conversion.specification_profile import recorded_specification_profile
 from canary.mining.bundles import build_bundles
 from canary.mining.render import clear_bundles, write_bundles
 
@@ -54,6 +55,13 @@ def main(argv: list[str] | None = None) -> int:
         return 2
 
     clear_bundles(args.out)  # first, so that none outlives what let it through the gate
+    profile = recorded_specification_profile(args.conversion)
+    if profile is None:
+        print(
+            f"No Specification profile in {args.conversion}: run canary-convert again",
+            file=sys.stderr,
+        )
+        return 2
     try:
         gate = open_gate(
             records_dir,
@@ -69,7 +77,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"No bundles written: {refusal}", file=sys.stderr)
         return 1
     verified, unverified = load_verified_crops(args.conversion / FIGURE_CROPS_JSON, args.verdicts)
-    bundles, refused = build_bundles(gate, _relative_to(args.out, verified), unverified)
+    bundles, refused = build_bundles(gate, _relative_to(args.out, verified), unverified, profile)
     write_bundles(bundles, args.out)
 
     print(f"{len(bundles)} of {len(bundles) + len(refused)} Clauses bundled.")

@@ -7,6 +7,7 @@ import pymupdf
 from canary.conversion.records import Block, Cell, ClauseRecord, FigureEntry, Span
 from canary.conversion.text_layer import load_text_layer
 from canary.conversion.traceability import PrintedCaption, check_traceability, with_formula_text
+from specification_profiles import ISO
 
 LEFT, RIGHT = 72.0, 523.0
 
@@ -45,7 +46,7 @@ def text(markdown: str, top: float, lines: int = 1, page: int = 1) -> Block:
 
 def check(tmp_path, pages, records, **kwargs):
     layer = load_text_layer(make_pdf(tmp_path / "s.pdf", pages))
-    return check_traceability(records, layer, **kwargs)
+    return check_traceability(records, layer, ISO, **kwargs)
 
 
 def test_text_found_in_its_own_box_leaves_no_miss(tmp_path):
@@ -369,8 +370,8 @@ def test_a_flattened_subscript_is_a_miss(tmp_path):
     document.save(tmp_path / "s.pdf")
     layer = load_text_layer(tmp_path / "s.pdf")
 
-    flat = check_traceability([record("1", 600, text("39E7 16", 100))], layer)
-    kept = check_traceability([record("1", 600, text("39E7<sub>16</sub>", 100))], layer)
+    flat = check_traceability([record("1", 600, text("39E7 16", 100))], layer, ISO)
+    kept = check_traceability([record("1", 600, text("39E7<sub>16</sub>", 100))], layer, ISO)
 
     assert [m.category for m in flat.misses if "39E7" in m.text] == ["flattened script"]
     assert [m for m in kept.misses if "39E7" in m.text] == []

@@ -1,8 +1,8 @@
 """Conversion scoring's yardstick, read from the Specification PDF's own raw text.
 
 Parsers are scored against what the PDF says about itself: its printed contents
-(Clause IDs, titles, start pages), its ``Figure N —`` captions and its NOTE/EXAMPLE
-lines. Nothing here depends on any candidate parser.
+(Clause IDs, titles, start pages), its Figure captions and the labels
+of its Informative blocks. Nothing here depends on any candidate parser.
 """
 
 from __future__ import annotations
@@ -12,15 +12,14 @@ from pathlib import Path
 
 from pydantic import BaseModel
 
-from canary.conversion.clauses import INFORMATIVE
 from canary.conversion.contents import contents_entries
 # Re-exported: Conversion scoring scores against the same Figure regions Conversion uses.
 from canary.conversion.figure_regions import (  # noqa: F401
-    CAPTION,
     FigureRegion,
     load_figure_regions,
 )
 from canary.conversion.records import FRONT_MATTER
+from canary.conversion.specification_profile import FigureNumber, SpecificationProfile
 from canary.conversion.text_layer import LEADER
 
 
@@ -32,7 +31,7 @@ class TocEntry(BaseModel):
 
 
 class ReferenceFigure(BaseModel):
-    number: int
+    number: FigureNumber
     page: int
     clause_id: str
     """The Clause the caption sits under, or ``FRONT_MATTER`` if it precedes every Clause."""
@@ -63,7 +62,9 @@ def _heading_pattern(entry: TocEntry) -> re.Pattern[str]:
     return re.compile(rf"^{clause_id}(?:\s*$|\s+{first_word})")
 
 
-def build_reference(page_texts: list[str], page_labels: list[str]) -> Reference:
+def build_reference(
+    page_texts: list[str], page_labels: list[str], profile: SpecificationProfile
+) -> Reference:
     """Build the reference from each page's raw text and printed label (1-based order)."""
     pdf_page = {label: number for number, label in enumerate(page_labels, start=1) if label}
     contents_pages = {n for n, text in enumerate(page_texts, start=1) if _is_contents_page(text)}
@@ -96,17 +97,17 @@ def build_reference(page_texts: list[str], page_labels: list[str]) -> Reference:
     figures: list[ReferenceFigure] = []
     informative: dict[int, int] = {}
     for page, index, line in body:
-        caption = CAPTION.match(line)
-        if caption:
+        figure = profile.figure_number(line)
+        if figure is not None:
             before = [clause for position, clause in starts if position <= (page, index)]
             figures.append(
                 ReferenceFigure(
-                    number=int(caption["number"]),
+                    number=figure,
                     page=page,
                     clause_id=before[-1] if before else FRONT_MATTER,
                 )
             )
-        if INFORMATIVE.match(line):
+        if profile.opens_informative(line):
             informative[page] = informative.get(page, 0) + 1
 
     return Reference(
@@ -117,10 +118,10 @@ def build_reference(page_texts: list[str], page_labels: list[str]) -> Reference:
     )
 
 
-def load_reference(pdf: Path) -> Reference:
+def load_reference(pdf: Path, profile: SpecificationProfile) -> Reference:
     import pymupdf
 
     with pymupdf.open(pdf) as document:
         texts = [str(page.get_text()) for page in document]
         labels = [page.get_label() for page in document]
-    return build_reference(texts, labels)
+    return build_reference(texts, labels, profile)

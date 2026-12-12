@@ -21,6 +21,7 @@ from PIL import Image
 
 from canary.conversion.adapters.docling import DOCLING_JSON, PICTURES, load_elements
 from canary.conversion.clauses import build_clause_records
+from specification_profiles import ISO, WISHBONE
 
 
 def _prov(page: int) -> ProvenanceItem:
@@ -59,7 +60,7 @@ def test_a_captioned_table_with_no_cells_is_a_figure_cropped_from_its_table_imag
     _captioned_table(document, "Figure 9 — A frame layout", TableData(), image=True)
     _save(document, tmp_path)
 
-    records = build_clause_records(load_elements(tmp_path))
+    records = build_clause_records(load_elements(tmp_path, ISO), ISO)
 
     [figure] = records[0].figures
     assert (figure.number, figure.page) == (9, 36)
@@ -72,7 +73,7 @@ def test_a_captioned_table_with_no_cells_and_no_image_is_still_a_figure(tmp_path
     _captioned_table(document, "Figure 9 — A frame layout", TableData(), image=False)
     _save(document, tmp_path)
 
-    records = build_clause_records(load_elements(tmp_path))
+    records = build_clause_records(load_elements(tmp_path, ISO), ISO)
 
     assert [(f.number, f.crop_path) for f in records[0].figures] == [(9, None)]
     assert records[0].blocks == []
@@ -88,7 +89,7 @@ def test_a_captioned_table_with_cells_stays_a_table(tmp_path):
     _captioned_table(document, "Table 4 — Bit fields", data, image=True)
     _save(document, tmp_path)
 
-    records = build_clause_records(load_elements(tmp_path))
+    records = build_clause_records(load_elements(tmp_path, ISO), ISO)
 
     assert records[0].figures == []
     assert [b.kind for b in records[0].blocks] == ["table"]
@@ -109,7 +110,7 @@ def test_a_table_captioned_as_a_figure_is_a_figure_even_with_cells(tmp_path):
     _captioned_table(document, "Figure 9 — A frame layout", data, image=True)
     _save(document, tmp_path)
 
-    records = build_clause_records(load_elements(tmp_path))
+    records = build_clause_records(load_elements(tmp_path, ISO), ISO)
 
     [figure] = records[0].figures
     assert figure.number == 9
@@ -122,7 +123,7 @@ def test_a_captioned_table_with_no_cells_is_a_table_unless_its_caption_names_a_f
     _captioned_table(document, "Table 4 — Bit fields", TableData(), image=True)
     _save(document, tmp_path)
 
-    records = build_clause_records(load_elements(tmp_path))
+    records = build_clause_records(load_elements(tmp_path, ISO), ISO)
 
     assert records[0].figures == []
     assert [(b.kind, b.caption, b.grid) for b in records[0].blocks] == [("table", "Table 4 — Bit fields", [])]
@@ -138,7 +139,7 @@ def test_a_table_keeps_its_rows_as_printed_with_merged_cells_marked(tmp_path):
     document.add_table(data=TableData(num_rows=3, num_cols=3, table_cells=cells), prov=_prov(36))
     _save(document, tmp_path)
 
-    [block] = build_clause_records(load_elements(tmp_path))[0].blocks
+    [block] = build_clause_records(load_elements(tmp_path, ISO), ISO)[0].blocks
 
     assert block.grid == [["Field", "Range", "<"], ["^", "min", "max"], ["a|b", "\\<", "4"]]
     # What Mining reads: two header rows stay two rows, merged text repeated over its span.
@@ -165,7 +166,7 @@ def test_a_block_keeps_every_span_docling_gives_it_in_top_left_points(tmp_path):
     item.prov.append(_span(37, 60, 90))
     _save(document, tmp_path)
 
-    [block] = build_clause_records(load_elements(tmp_path))[0].blocks
+    [block] = build_clause_records(load_elements(tmp_path, ISO), ISO)[0].blocks
 
     assert [(s.page, s.bbox) for s in block.provenance] == [
         (36, (50, 700, 500, 760)), (37, (50, 60, 500, 90))
@@ -177,7 +178,7 @@ def test_a_clause_keeps_its_heading_box(tmp_path):
     document.add_page(page_no=36, size=Size(width=600, height=800))
     document.add_heading("6.6 Frame layouts", prov=_span(36, 100, 112))
 
-    [record] = build_clause_records(load_elements(_saved(document, tmp_path)))
+    [record] = build_clause_records(load_elements(_saved(document, tmp_path), ISO), ISO)
 
     assert [(s.page, s.bbox) for s in record.heading_provenance] == [(36, (50, 100, 500, 112))]
 
@@ -198,7 +199,7 @@ def test_a_table_carries_its_cells_with_their_boxes_and_the_caption_printed_abov
         image=False,
     )
 
-    [block] = build_clause_records(load_elements(_saved(document, tmp_path)))[0].blocks
+    [block] = build_clause_records(load_elements(_saved(document, tmp_path), ISO), ISO)[0].blocks
 
     assert [(c.text, [(s.page, s.bbox) for s in c.provenance]) for c in block.cells] == [
         ("SOF", [(36, (60, 120, 90, 130))])
@@ -213,7 +214,7 @@ def test_a_list_item_keeps_the_enumerator_the_pdf_prints(tmp_path):
     document.add_list_item("first", enumerated=True, marker="a)", prov=_prov(36))
     document.add_list_item("bullet", enumerated=False, marker="-", prov=_prov(36))
 
-    blocks = build_clause_records(load_elements(_saved(document, tmp_path)))[0].blocks
+    blocks = build_clause_records(load_elements(_saved(document, tmp_path), ISO), ISO)[0].blocks
 
     assert [b.markdown for b in blocks] == ["a) first", "- bullet"]
 
@@ -222,7 +223,7 @@ def test_a_formula_is_a_formula_block_marked_machine_transcribed(tmp_path):
     document = _document()
     document.add_formula("x^2", prov=_prov(36))
 
-    [block] = build_clause_records(load_elements(_saved(document, tmp_path)))[0].blocks
+    [block] = build_clause_records(load_elements(_saved(document, tmp_path), ISO), ISO)[0].blocks
 
     assert (block.kind, block.markdown, block.machine_transcribed) == ("formula", "$$x^2$$", True)
     assert [s.page for s in block.provenance] == [36]
@@ -236,7 +237,16 @@ def test_a_moved_conversion_cache_still_finds_its_picture_files(tmp_path):
     _save(document, tmp_path / "old")
     (tmp_path / "old").rename(tmp_path / "new")  # docling saved absolute picture paths
 
-    [figure] = build_clause_records(load_elements(tmp_path / "new"))[0].figures
+    [figure] = build_clause_records(load_elements(tmp_path / "new", ISO), ISO)[0].figures
 
     assert figure.crop_path is not None
     assert Path(figure.crop_path).is_file() and "new" in Path(figure.crop_path).parts
+
+
+def test_a_list_glyph_the_parser_left_in_the_text_is_its_marker(tmp_path):
+    document = _document()
+    document.add_list_item("\ue00c CLOCK EDGE 0", prov=_prov(36))
+
+    _, item = load_elements(_saved(document, tmp_path), WISHBONE)
+
+    assert item.text == "- CLOCK EDGE 0"

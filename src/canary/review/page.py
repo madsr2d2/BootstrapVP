@@ -32,6 +32,7 @@ from canary.conversion.formula_review import (
 )
 from canary.conversion.formula_review import fingerprint as formula_fingerprint
 from canary.conversion.records import BBox
+from canary.conversion.specification_profile import FigureNumber, figure_order
 from canary.conversion.table_registry import RegisteredTable
 from canary.conversion.table_review import TableProposal, TableVerdict, is_current, table_status
 from canary.conversion.table_review import fingerprint as table_fingerprint
@@ -60,7 +61,7 @@ def _fractions(box: BBox | None, width: float, height: float) -> list[float] | N
             round(x1 / width, 4), round(y1 / height, 4)]  # fmt: skip
 
 
-def _order(card: dict) -> tuple[int, int]:
+def _order(card: dict) -> tuple[int, list]:
     """Lapsed or wrong verdicts first, then Figures docling doubts, verified ones last."""
     if card["status"] in ("wrong", "stale"):
         group = 0
@@ -68,7 +69,7 @@ def _order(card: dict) -> tuple[int, int]:
         group = 3
     else:
         group = 1 if card["flagged"] else 2
-    return group, card["number"]
+    return group, figure_order(card["number"])
 
 
 def _page_image(page, number: int, out_dir: Path) -> str:
@@ -81,7 +82,7 @@ def _page_image(page, number: int, out_dir: Path) -> str:
 
 
 def figure_cards(
-    pdf: Path, registry: list[RegisteredFigure], verdicts: dict[int, Verdict], out_dir: Path
+    pdf: Path, registry: list[RegisteredFigure], verdicts: dict[FigureNumber, Verdict], out_dir: Path
 ) -> list[dict]:
     """One card per Figure, its page image and crop rendered into ``out_dir``."""
     import pymupdf

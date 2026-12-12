@@ -2,6 +2,7 @@
 
 from canary.conversion.clauses import build_clause_records
 from canary.conversion.records import FRONT_MATTER, Element, Span
+from specification_profiles import ISO
 
 
 def heading(text: str, page: int) -> Element:
@@ -21,7 +22,7 @@ def test_numbered_headings_start_clauses_with_id_title_and_page_range():
             text("First page.", 14),
             text("Second page.", 15),
             heading("## 5.2 Packet exchange", 15),
-        ]
+        ], ISO
     )
 
     assert [(r.clause_id, r.title, r.page_start, r.page_end) for r in records] == [
@@ -38,7 +39,7 @@ def test_a_text_line_that_is_wholly_bold_and_numbered_is_a_heading():
             text("**6.4 Upper layer**", 21),
             text("**6.4.1** **Summary**", 21),
             text("**2** of the bits are **reserved**.", 21),
-        ]
+        ], ISO
     )
 
     assert [(r.clause_id, r.title) for r in records] == [
@@ -54,7 +55,7 @@ def test_annex_headings_and_their_subclauses_get_letter_ids():
             heading("Annex A (normative) Small devices", 78),
             heading("A.1 Basics", 78),
             heading("Annex\xa0B\n(informative)\nSettings panel", 86),
-        ]
+        ], ISO
     )
 
     assert [(r.clause_id, r.title) for r in records] == [
@@ -73,7 +74,7 @@ def test_note_and_example_blocks_are_flagged_informative_and_tables_keep_their_k
             text("**EXAMPLE** One sample per bit.", 40),
             Element(kind="table", text="| a | b |\n|---|---|\n| 1 | 2 |", page=41),
             text("NOTES are not a keyword here.", 41),
-        ]
+        ], ISO
     )
 
     blocks = records[0].blocks
@@ -97,7 +98,7 @@ def test_a_picture_is_paired_with_the_figure_caption_next_to_it():
             Element(kind="picture", page=21, crop_path="p21.png"),
             Element(kind="picture", page=22, text="Figure 6 — Caption on the picture"),
             text("Figure 7 — A caption whose picture was lost", 22),
-        ]
+        ], ISO
     )
 
     figures = records[0].figures
@@ -117,7 +118,7 @@ def test_a_picture_with_no_caption_nearby_is_kept_uncaptioned():
             heading("6.3 Stacking", 20),
             Element(kind="picture", page=20, crop_path="logo.png"),
             text("Prose.", 20),
-        ]
+        ], ISO
     )
 
     assert [(f.number, f.crop_path) for f in records[0].figures] == [(None, "logo.png")]
@@ -129,7 +130,7 @@ def test_content_before_the_first_clause_is_kept_as_front_matter():
             text("Introduction prose.", 6),
             text("Figure 1 — Summary", 6),
             heading("1 Purpose", 7),
-        ]
+        ], ISO
     )
 
     assert [(r.clause_id, r.page_start) for r in records] == [(FRONT_MATTER, 6), ("1", 7)]
@@ -143,7 +144,7 @@ def test_a_repeated_heading_for_the_current_clause_does_not_start_a_new_record()
             text("Body.", 21),
             text("**6.4 Upper layer**", 21),
             text("More body.", 21),
-        ]
+        ], ISO
     )
 
     assert [r.clause_id for r in records] == ["6.4"]
@@ -156,7 +157,7 @@ def test_captions_with_a_hyphen_or_en_dash_still_name_their_figure():
             heading("6.3 Stacking", 20),
             Element(kind="picture", page=20, text="Figure 2 - Packet shapes"),
             Element(kind="picture", page=20, text="Figure 3 – Stacking"),
-        ]
+        ], ISO
     )
 
     assert [f.number for f in records[0].figures] == [2, 3]
@@ -172,7 +173,7 @@ def test_an_annex_heading_split_over_several_heading_elements_is_joined():
             text("Body.", 78),
             heading("Annex B", 86),
             text("Body without a title line.", 86),
-        ]
+        ], ISO
     )
 
     assert [(r.clause_id, r.title) for r in records] == [
@@ -190,7 +191,7 @@ def test_empty_html_anchors_around_headings_and_captions_are_ignored():
             text('<span id="page-21-0"></span>**6.4 Upper layer**', 21),
             Element(kind="picture", page=21, crop_path="p21.png"),
             text('<span id="page-21-2"></span>**Figure 4 — Interactions**', 21),
-        ]
+        ], ISO
     )
 
     assert [(r.clause_id, r.title) for r in records] == [("6.3", "Stacking"), ("6.4", "Upper layer")]
@@ -204,7 +205,7 @@ def test_a_bold_run_in_heading_opens_its_clause_and_the_rest_of_the_paragraph_is
             text("**6.6.8 Start** A start mark opens each packet.", 36),
             text("**6.6.9.1** **Basics** The elements follow.", 36),
             text("**2** of the bits are **reserved**.", 36),
-        ]
+        ], ISO
     )
 
     assert [(r.clause_id, r.title) for r in records] == [

@@ -21,12 +21,13 @@ from pydantic import BaseModel, field_validator
 
 from canary.conversion.figure_registry import RegisteredFigure
 from canary.conversion.records import BBox, Span
+from canary.conversion.specification_profile import FigureNumber, figure_order
 
 ReviewStatus = Literal["unreviewed", "verified", "wrong", "stale"]
 
 
 class Verdict(BaseModel):
-    number: int
+    number: FigureNumber
     fingerprint: str
     correct: bool
     """True: the region holds the whole drawing and nothing else, under this caption."""
@@ -63,7 +64,7 @@ def pairing_fingerprint(figure: RegisteredFigure) -> str:
     return _digest(figure.page, figure.caption)
 
 
-def load_verdicts(path: Path) -> dict[int, Verdict]:
+def load_verdicts(path: Path) -> dict[FigureNumber, Verdict]:
     if not path.exists():
         return {}
     return {
@@ -76,9 +77,8 @@ def record_verdict(path: Path, verdict: Verdict) -> None:
     verdicts = load_verdicts(path)
     verdicts[verdict.number] = verdict
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(
-        json.dumps([v.model_dump() for _, v in sorted(verdicts.items())], indent=1) + "\n"
-    )
+    ordered = sorted(verdicts.values(), key=lambda v: figure_order(v.number))
+    path.write_text(json.dumps([v.model_dump() for v in ordered], indent=1) + "\n")
 
 
 def is_current(verdict: Verdict, figure: RegisteredFigure) -> bool:
@@ -89,7 +89,7 @@ def is_current(verdict: Verdict, figure: RegisteredFigure) -> bool:
 
 def import_verdicts(
     path: Path, entries: list[dict], registry: list[RegisteredFigure]
-) -> tuple[list[int], list[int]]:
+) -> tuple[list[FigureNumber], list[FigureNumber]]:
     """Store verdicts saved by the review page; skip those on outdated or unknown Figures.
 
     Returns the Figure numbers imported and skipped.
@@ -107,7 +107,7 @@ def import_verdicts(
     return imported, skipped
 
 
-def review_status(figure: RegisteredFigure, verdicts: dict[int, Verdict]) -> ReviewStatus:
+def review_status(figure: RegisteredFigure, verdicts: dict[FigureNumber, Verdict]) -> ReviewStatus:
     verdict = verdicts.get(figure.number)
     if verdict is None:
         return "unreviewed"
@@ -116,14 +116,14 @@ def review_status(figure: RegisteredFigure, verdicts: dict[int, Verdict]) -> Rev
     return "verified" if verdict.correct else "wrong"
 
 
-def verified_region(figure: RegisteredFigure, verdicts: dict[int, Verdict]) -> BBox | None:
+def verified_region(figure: RegisteredFigure, verdicts: dict[FigureNumber, Verdict]) -> BBox | None:
     """The region to crop a Verified Figure from; None unless the Figure is verified."""
     if review_status(figure, verdicts) != "verified":
         return None
     return verdicts[figure.number].region or figure.region
 
 
-def verified_regions(registry: list[RegisteredFigure], verdicts: dict[int, Verdict]) -> list[Span]:
+def verified_regions(registry: list[RegisteredFigure], verdicts: dict[FigureNumber, Verdict]) -> list[Span]:
     """The region of each Verified Figure: its text belongs to its crop, not to any block."""
     return [
         Span(page=figure.page, bbox=region)

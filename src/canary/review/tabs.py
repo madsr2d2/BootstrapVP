@@ -15,6 +15,7 @@ from pydantic import BaseModel
 from canary.conversion import figure_review, formula_review, table_review, text_review
 from canary.conversion.figure_registry import RegisteredFigure
 from canary.conversion.formula_review import RegisteredFormula
+from canary.conversion.specification_profile import figure_order
 from canary.conversion.table_registry import RegisteredTable
 from canary.conversion.traceability import Miss
 
@@ -42,7 +43,9 @@ def figure_tab(path: Path, registry: list[RegisteredFigure]) -> ReviewTab[figure
         parse=figure_review.Verdict.model_validate_json,
         is_current=lambda v: v.number in figures
         and figure_review.is_current(v, figures[v.number]),
-        load=lambda: [v for _, v in sorted(figure_review.load_verdicts(path).items())],
+        load=lambda: sorted(
+            figure_review.load_verdicts(path).values(), key=lambda v: figure_order(v.number)
+        ),
         record=lambda v: figure_review.record_verdict(path, v),
         import_saved=lambda entries: figure_review.import_verdicts(path, entries, registry),
         own_field="number",

@@ -12,6 +12,7 @@ from typing import Literal
 from pydantic import BaseModel
 
 from canary.conversion.grid import Grid
+from canary.conversion.specification_profile import FigureNumber
 
 # The clause_id of the record holding content before the first Clause heading.
 FRONT_MATTER = "front-matter"
@@ -108,7 +109,8 @@ class Block(BaseModel):
     """For tables, the parser's caption (if any) above the pipe table, as ISO prints it."""
     page: int
     informative: bool = False
-    """True for NOTE and EXAMPLE blocks: they explain but impose no obligation."""
+    """True for an Informative block, as the Specification profile marks them: it explains but
+    imposes no obligation."""
     provenance: list[Span] = []
     """Every (page, box) the block was read from; empty when the parser gives none."""
     cells: list[Cell] = []
@@ -131,8 +133,8 @@ class Block(BaseModel):
 
 
 class FigureEntry(BaseModel):
-    number: int | None
-    """N from the ``Figure N —`` caption; None when no caption was paired."""
+    number: FigureNumber | None
+    """From the Figure's caption; None when no caption was paired."""
     caption: str
     page: int
     crop_path: str | None = None

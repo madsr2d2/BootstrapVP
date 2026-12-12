@@ -14,7 +14,7 @@ Two checks trace converted text back to the Specification PDF's own text layer:
   footers (in the page margin, repeated on several pages), page numbers, the contents
   list, text inside a Verified Figure's region (it belongs to the Figure crop), lines
   inside a Verified Table (a human confirmed its grid) and Figure captions (checked
-  against their Figure entry instead). Every ``Table N —`` caption must be attached to
+  against their Figure entry instead). Every Table caption must be attached to
   the table printed directly below it.
 
 Each miss is located (page, box), attributed to a Clause, classified by category and
@@ -31,10 +31,11 @@ from typing import Literal
 
 from pydantic import BaseModel
 
-from canary.conversion.clauses import INFORMATIVE, clause_record_at
+from canary.conversion.clauses import clause_record_at
 from canary.conversion.figure_regions import FigureRegion
 from canary.conversion.records import FRONT_MATTER, BBox, Block, ClauseRecord, Span
-from canary.conversion.table_registry import TABLE_CAPTION, directly_below
+from canary.conversion.specification_profile import FigureNumber, SpecificationProfile
+from canary.conversion.table_registry import directly_below
 from canary.conversion.table_registry import inside as _inside
 from canary.conversion.text_layer import TextLayer, TextLine, masked, normalise, without_scripts
 
@@ -65,9 +66,9 @@ _LIST_MARKER = re.compile(r"^- ")
 
 
 class PrintedCaption(BaseModel):
-    """A ``Figure N —`` caption as printed in the PDF, with its box."""
+    """A Figure caption as printed in the PDF, with its box."""
 
-    number: int
+    number: FigureNumber
     page: int
     caption: str
     bbox: BBox
@@ -138,12 +139,14 @@ class _Checker:
         self,
         records: list[ClauseRecord],
         layer: TextLayer,
+        profile: SpecificationProfile,
         figure_captions: list[PrintedCaption],
         figure_regions: list[Span],
         table_regions: list[Span],
     ) -> None:
         self.records = records
         self.layer = layer
+        self.profile = profile
         self.figure_captions = figure_captions
         self.figure_regions = figure_regions
         self.table_regions = table_regions
@@ -164,9 +167,19 @@ class _Checker:
     # -- helpers ---------------------------------------------------------------
 
     def norm(self, text: str, *, markdown: bool = False) -> str:
-        normalised, used = normalise(text, markdown=markdown)
+        normalised, used = normalise(
+            text, markdown=markdown, list_glyphs=self.profile.list_glyphs
+        )
         self.substitutions.update(used)
         return normalised
+
+    def flat(self, text: str, *, markdown: bool = False) -> str:
+        """``norm``, but its substitutions are not counted: for classifying a miss."""
+        return normalise(text, markdown=markdown, list_glyphs=self.profile.list_glyphs)[0]
+
+    def is_typeset(self, printed: str) -> bool:
+        """Whether ``printed`` holds bracket pieces of a formula: private use, but no bullet."""
+        return bool(_PRIVATE_USE.search(self.profile.without_glyphs(printed)))
 
     def clause_at(self, page: int, top: float) -> str:
         """The Clause whose span (its heading to the next heading) holds this position."""
@@ -200,24 +213,22 @@ class _Checker:
         wanted = self.norm(text, markdown=True)
         if wanted in found:
             return None
-        # Classifying a miss: these comparisons are not counted as substitutions.
-        flat = normalise(without_scripts(printed))[0]
-        if normalise(without_scripts(text), markdown=True)[0] in flat:
+        if self.flat(without_scripts(text), markdown=True) in self.flat(without_scripts(printed)):
             return "flattened script"
-        page_text = normalise(
+        page_text = self.flat(
             "\n".join(self.layer.text_in(s.page, (0, 0, *self.layer.sizes[s.page])) for s in spans)
-        )[0]
+        )
         without_marker = _LIST_MARKER.sub("", text, count=1)
-        unmarked = normalise(without_marker, markdown=True)[0]
-        if _PRIVATE_USE.search(printed) or any(
+        unmarked = self.flat(without_marker, markdown=True)
+        if self.is_typeset(printed) or any(
             f.page == s.page and _overlap(f.bbox, s.bbox) for f in self.formula_spans for s in spans
         ):
             return "formula layout"
         if _LIST_MARKER.match(text) and unmarked and unmarked in found:
-            if INFORMATIVE.match(without_marker):
+            if self.profile.opens_informative(without_marker):
                 return "informative block read as list item"
             return "list marker"
-        if wanted in normalise(printed.replace("−", "-"))[0]:
+        if wanted in self.flat(printed.replace("−", "-")):
             return "minus sign changed"
         if wanted in page_text:
             return "box misses its text"
@@ -255,7 +266,7 @@ class _Checker:
             self.check_text(block.markdown, block.provenance, clause_id, "blocks")
 
     def check_figure_captions(self) -> None:
-        entries: dict[int, list[str]] = {}
+        entries: dict[FigureNumber, list[str]] = {}
         for record in self.records:
             for figure in record.figures:
                 if figure.number is not None:
@@ -284,7 +295,7 @@ class _Checker:
         if _inside(line, self.figure_regions):
             return "figure region"
         # A caption there must still be attached to its table: the human confirmed the grid.
-        if _inside(line, self.table_regions) and not TABLE_CAPTION.match(line.text):
+        if _inside(line, self.table_regions) and not self.profile.table_part(line.text):
             return "inside Verified Table"
         if _inside(line, [Span(page=c.page, bbox=c.bbox) for c in self.figure_captions]):
             return "figure caption"
@@ -295,14 +306,14 @@ class _Checker:
             return "dropped table cell"
         if self.layer.in_margin(line):
             return "header or footer the rules missed"
-        if _PRIVATE_USE.search(line.text):
+        if self.is_typeset(line.text):
             return "formula layout"
         if _inside(line, self.picture_spans):
             return "inside an unverified picture"
         return "genuinely lost"
 
     def check_table_caption(self, line: TextLine, covering: list[Span], tables: list[Block]) -> bool:
-        """Whether this ``Table N —`` line is attached to the table printed directly below it."""
+        """Whether this Table caption line is attached to the table printed directly below it."""
         self.checked["table caption lines"] += 1
         attached = any(
             _inside(line, table.caption_provenance)
@@ -339,7 +350,7 @@ class _Checker:
                     continue
                 lines += 1
                 excluded = self.exclusion(line, running)
-                if excluded is None and TABLE_CAPTION.match(line.text):
+                if excluded is None and self.profile.table_part(line.text):
                     # Judged by attachment to its table, not by coverage alone.
                     covered += self.check_table_caption(line, covering_on.get(page, []), tables)
                     continue
@@ -404,6 +415,7 @@ def _overlap(a: BBox, b: BBox) -> bool:
 def check_traceability(
     records: list[ClauseRecord],
     layer: TextLayer,
+    profile: SpecificationProfile,
     *,
     figure_captions: list[PrintedCaption] | None = None,
     figure_regions: list[Span] | None = None,
@@ -411,17 +423,17 @@ def check_traceability(
 ) -> TraceabilityReport:
     """Check the records against the PDF's text layer: nothing invented, nothing lost.
 
-    ``figure_captions`` are the ``Figure N —`` captions printed in the PDF;
+    ``figure_captions`` are the Figure captions printed in the PDF;
     ``figure_regions`` the regions of the Verified Figures, whose text belongs to their
     Figure crops; ``table_regions`` the boxes of the Verified Tables, whose grids a human
     has confirmed or rewritten (ADR 0008).
     """
     return _Checker(
-        records, layer, figure_captions or [], figure_regions or [], table_regions or []
+        records, layer, profile, figure_captions or [], figure_regions or [], table_regions or []
     ).run()
 
 
-def printed_captions(regions: dict[int, FigureRegion]) -> list[PrintedCaption]:
+def printed_captions(regions: dict[FigureNumber, FigureRegion]) -> list[PrintedCaption]:
     """Each Figure caption printed in the PDF, as the Figure registry located it."""
     return [
         PrintedCaption(number=r.number, page=r.page, caption=r.caption, bbox=r.caption_bbox)

@@ -7,14 +7,12 @@ deterministic basis of the Figure registry.
 
 from __future__ import annotations
 
-import re
 from pathlib import Path
 
 from pydantic import BaseModel
 
 from canary.conversion.records import BBox
-
-CAPTION = re.compile(r"^Figure (?P<number>\d+) — ")
+from canary.conversion.specification_profile import FigureNumber, SpecificationProfile
 
 
 def iou(a: BBox, b: BBox) -> float:
@@ -32,7 +30,7 @@ _FIGURE_GAP = 20.0  # points: vector clusters closer than this belong to one Fig
 class FigureRegion(BaseModel):
     """Where a Figure is drawn on its page, and the text-layer words inside it."""
 
-    number: int
+    number: FigureNumber
     page: int
     caption: str
     """The caption as printed, e.g. ``Figure 9 — ...``, its lines joined if it wraps."""
@@ -68,13 +66,16 @@ def _key_above(lines, caption, floor: float):
     return block
 
 
-def _wrapped_caption(lines, start: int):
+def _wrapped_caption(lines, start: int, profile: SpecificationProfile):
     """The caption that starts at ``lines[start]``, with any lines it wraps onto.
 
     A line continues the caption when it is set in the caption's font and size, starts
     within half a line of the line above, overlaps it across, and is no new caption.
     Returns the joined text and the caption's box.
     """
+    def is_caption(text: str) -> bool:
+        return profile.figure_number(text) is not None
+
     text, rect, style = lines[start]
     parts, last, whole = [text], rect, rect
     for next_text, next_rect, next_style in lines[start + 1 :]:
@@ -82,7 +83,7 @@ def _wrapped_caption(lines, start: int):
             continue
         below = next_rect.y0 - last.y1 <= last.height / 2
         across = next_rect.x0 < last.x1 and last.x0 < next_rect.x1
-        if not (below and across and next_style == style) or CAPTION.match(next_text):
+        if not (below and across and next_style == style) or is_caption(next_text):
             break
         parts.append(next_text)
         last = next_rect
@@ -90,7 +91,9 @@ def _wrapped_caption(lines, start: int):
     return " ".join(parts), whole
 
 
-def load_figure_regions(pdf: Path) -> dict[int, FigureRegion]:
+def load_figure_regions(
+    pdf: Path, profile: SpecificationProfile
+) -> dict[FigureNumber, FigureRegion]:
     """Locate each Figure from its caption.
 
     The region grows upwards from the caption over adjacent clusters of vector
@@ -98,11 +101,12 @@ def load_figure_regions(pdf: Path) -> dict[int, FigureRegion]:
     between drawing and caption (a ``Key`` line, then one line per abbreviation) is
     part of the Figure: the drawing is searched for above it. Label words
     are found by character origin: word boxes in some PDFs are much taller than
-    their glyphs and would pull in the prose above.
+    their glyphs and would pull in the prose above. Where running text repeats a
+    caption, it does so before the Figure: the last one printed is taken.
     """
     import pymupdf
 
-    regions: dict[int, FigureRegion] = {}
+    regions: dict[FigureNumber, FigureRegion] = {}
     with pymupdf.open(pdf) as document:
         for page in document:
             styled: list[tuple[str, pymupdf.Rect, tuple[str, float]]] = []
@@ -123,10 +127,10 @@ def load_figure_regions(pdf: Path) -> dict[int, FigureRegion]:
             lines = [(text, rect) for text, rect, _ in styled]
             captions = []
             for i, (text, rect, _) in enumerate(styled):
-                match = CAPTION.match(text)
-                if match:
-                    caption_text, caption_box = _wrapped_caption(styled, i)
-                    captions.append((int(match["number"]), rect, caption_text, caption_box))
+                number = profile.figure_number(text)
+                if number is not None:
+                    caption_text, caption_box = _wrapped_caption(styled, i, profile)
+                    captions.append((number, rect, caption_text, caption_box))
             if not captions:
                 continue
             clusters = page.cluster_drawings()

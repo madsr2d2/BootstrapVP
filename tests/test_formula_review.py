@@ -28,6 +28,7 @@ from canary.conversion.traceability import check_traceability
 from canary.evaluation.cli import formula_review_counts
 from canary.review.page import formula_cards, write_review_page
 from table_fixtures import box, clause, make_pdf, text
+from specification_profiles import ISO
 
 PAGE: dict[float, str] = {100: "1 Scope", 120: "a < b", 134: "(3)", 160: "c = d", 300: "2 Terms", 320: "Plain."}
 
@@ -56,7 +57,7 @@ def convert(tmp_path):
         verdicts = load_formula_verdicts(tmp_path / "formula-review.json")
         records = apply_formula_review(records, registry, verdicts)
         write_records(records, tmp_path / "records")
-        found = check_traceability(records, layer)
+        found = check_traceability(records, layer, ISO)
         write_traceability(found, tmp_path / "traceability.json", tmp_path / "records")
         write_table_review([], {}, tmp_path / "tables.json", tmp_path / "records")
         write_formula_review(registry, verdicts, tmp_path / "formulas.json", tmp_path / "records")

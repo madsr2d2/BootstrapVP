@@ -21,7 +21,8 @@ from canary.conversion.figure_review import ReviewStatus
 from canary.conversion.grid import MARKS, Grid, normalised, pipe_table, printed, problem
 from canary.conversion.rebuild_tables import same_grid
 from canary.conversion.records import Block, Cell, ClauseRecord, Span, lies_in
-from canary.conversion.table_registry import TABLE_CAPTION, RegisteredTable
+from canary.conversion.specification_profile import SpecificationProfile
+from canary.conversion.table_registry import RegisteredTable
 
 
 class TableVerdict(BaseModel):
@@ -166,7 +167,10 @@ def verified_table_regions(
 
 
 def apply_table_review(
-    records: list[ClauseRecord], registry: list[RegisteredTable], verdicts: dict[str, TableVerdict]
+    records: list[ClauseRecord],
+    registry: list[RegisteredTable],
+    verdicts: dict[str, TableVerdict],
+    profile: SpecificationProfile,
 ) -> list[ClauseRecord]:
     """The records with each Verified Table marked, and the reviewer's cells in place.
 
@@ -179,7 +183,7 @@ def apply_table_review(
         cells = verdicts[table.key].cells
         if table.box is None:
             assert cells is not None  # ``is_current``: no grid to confirm
-            records = _place_written_table(records, table, cells)
+            records = _place_written_table(records, table, cells, profile)
             continue
         box = Span(page=table.page, bbox=table.box)
 
@@ -212,7 +216,10 @@ def _rewritten(block: Block, cells: Grid) -> Block:
 
 
 def _place_written_table(
-    records: list[ClauseRecord], table: RegisteredTable, cells: Grid
+    records: list[ClauseRecord],
+    table: RegisteredTable,
+    cells: Grid,
+    profile: SpecificationProfile,
 ) -> list[ClauseRecord]:
     """The records with a table the parser missed: in place of its loose caption, or where
     the caption is printed in its Clause."""
@@ -229,7 +236,7 @@ def _place_written_table(
         for b, block in enumerate(record.blocks):
             if (
                 block.kind == "text"
-                and TABLE_CAPTION.match(plain(block.markdown))
+                and profile.table_part(plain(block.markdown))
                 and any(_centre_in(caption, span) for span in block.provenance)
             ):
                 placed = written(plain(block.markdown), block.provenance)

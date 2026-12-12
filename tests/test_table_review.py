@@ -19,6 +19,7 @@ from canary.conversion.table_review import (
 from canary.conversion.text_layer import load_text_layer
 from canary.conversion.traceability import check_traceability
 from table_fixtures import box, clause, make_pdf, table, text
+from specification_profiles import ISO
 
 
 def entry(**changes) -> RegisteredTable:
@@ -115,12 +116,12 @@ def test_importing_saved_verdicts_skips_those_on_changed_tables(tmp_path):
 def reviewed(tmp_path, page, record, cells=None, correct=False, key="Table 1"):
     """(records after Table review, traceability report) for one page with one verdict."""
     layer = load_text_layer(make_pdf(tmp_path / "s.pdf", [page]))
-    registry = build_table_registry([record], layer)
+    registry = build_table_registry([record], layer, ISO)
     [judged] = [t for t in registry if t.key == key]
     verdicts = {key: verdict(judged, correct=correct, cells=cells)}
-    records = apply_table_review([record], registry, verdicts)
+    records = apply_table_review([record], registry, verdicts, ISO)
     report = check_traceability(
-        records, layer, table_regions=verified_table_regions(registry, verdicts)
+        records, layer, ISO, table_regions=verified_table_regions(registry, verdicts)
     )
     return records, report
 
@@ -195,10 +196,10 @@ def test_tables_written_for_two_lost_captions_keep_their_printed_order(tmp_path)
         make_pdf(tmp_path / "s.pdf", [{100: "1 Scope", 120: "Table 1 — Bits", 160: "Table 2 — Modes"}])
     )
     records = [clause("1", 100)]
-    registry = build_table_registry(records, layer)
+    registry = build_table_registry(records, layer, ISO)
     verdicts = {t.key: verdict(t, correct=False, cells=[[t.key]]) for t in registry}
 
-    [after] = apply_table_review(records, registry, verdicts)
+    [after] = apply_table_review(records, registry, verdicts, ISO)
 
     assert [b.caption for b in after.blocks] == ["Table 1 — Bits", "Table 2 — Modes"]
 
@@ -234,5 +235,5 @@ def test_a_wrong_or_lapsed_verdict_changes_nothing():
     lapsed = verdict(entry(page=2), correct=False, cells=[["SOF", "1"]])
 
     for judged in (lapsed, verdict(entry(), correct=False)):
-        assert apply_table_review([record], registry, {judged.key: judged}) == [record]
+        assert apply_table_review([record], registry, {judged.key: judged}, ISO) == [record]
         assert verified_table_regions(registry, {judged.key: judged}) == []

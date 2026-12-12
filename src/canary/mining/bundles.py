@@ -20,7 +20,7 @@ from canary.conversion.clauses import parent_clause, plain
 from canary.conversion.figure_crops import FigureCrop
 from canary.conversion.grid import Grid
 from canary.conversion.records import FRONT_MATTER, Block, ClauseRecord
-from canary.conversion.table_registry import part_name
+from canary.conversion.specification_profile import FigureNumber, SpecificationProfile
 from canary.mining.references import Reference, find_references
 
 NOT_FOUND = "not found in the converted Specification"
@@ -36,13 +36,13 @@ class BundleBlock(BaseModel):
     """Exactly as in the clause records: Grounding looks a quote up there."""
     page: int
     informative: bool
-    """Context, never mined: a NOTE or EXAMPLE, or any block of an informative Annex."""
+    """Context, never mined: an Informative block, or any block of an informative Annex."""
     grid: Grid | None = None
     """For tables: the Verified Table's rows, with merged cells marked."""
 
 
 class BundleFigure(BaseModel):
-    number: int
+    number: FigureNumber
     caption: str
     page: int
     crop_path: str
@@ -94,14 +94,17 @@ class RefusedClause:
 
 
 def build_bundles(
-    gate: ClauseGate, verified: list[FigureCrop], unverified: list[FigureCrop]
+    gate: ClauseGate,
+    verified: list[FigureCrop],
+    unverified: list[FigureCrop],
+    profile: SpecificationProfile,
 ) -> tuple[dict[int, ClauseBundle], list[RefusedClause]]:
     """A bundle for each Clause the gate passes, by its place in the records, and the others.
 
     ``verified`` and ``unverified`` are the Figures' crops, with paths relative to where
     the bundles will be written.
     """
-    specification = _Specification(gate, verified, unverified)
+    specification = _Specification(gate, verified, unverified, profile)
     bundles, refused = {}, []
     for index, record in enumerate(gate.records):
         if record.clause_id == FRONT_MATTER:
@@ -117,9 +120,14 @@ class _Specification:
     """The converted Specification, looked up by what a reference names."""
 
     def __init__(
-        self, gate: ClauseGate, verified: list[FigureCrop], unverified: list[FigureCrop]
+        self,
+        gate: ClauseGate,
+        verified: list[FigureCrop],
+        unverified: list[FigureCrop],
+        profile: SpecificationProfile,
     ) -> None:
         self.gate = gate
+        self.profile = profile
         self.crops = {str(crop.number): crop for crop in verified}
         self.unverified_figures = {str(crop.number) for crop in unverified}
         self.unverified_tables = {table.key for table in gate.unverified_tables}
@@ -155,7 +163,7 @@ class _Specification:
                 for block in (record.blocks if record else [])
                 if block.kind == "table"
                 and block.page == table.page
-                and part_name(plain(block.caption)) == name
+                and self.profile.table_part(plain(block.caption)) == name
             ),
             None,
         )

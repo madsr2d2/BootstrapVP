@@ -7,6 +7,7 @@ from canary.conversion.clause_numbering import check_numbering
 from canary.conversion.rebuild import rebuilt_records
 from canary.conversion.records import Element, ElementKind, Span
 from canary.conversion.text_layer import load_text_layer
+from specification_profiles import ISO
 
 LEFT, RIGHT = 72.0, 523.0
 
@@ -48,7 +49,7 @@ def document(tmp_path):
             return load_text_layer(tmp_path / "s.pdf")
 
         def records(self, *elements: Element):
-            return rebuilt_records(list(elements), self.layer())
+            return rebuilt_records(list(elements), self.layer(), ISO)
 
     return Document()
 
@@ -129,7 +130,7 @@ def test_a_heading_the_parser_reads_as_text_opens_its_clause(document):
 
 def faults(document, *elements: Element) -> list[tuple[str, str]]:
     layer = document.layer()
-    found = check_numbering(rebuilt_records(list(elements), layer), layer)
+    found = check_numbering(rebuilt_records(list(elements), layer, ISO), layer)
     return [(f.clause_id, f.reason) for f in found]
 
 

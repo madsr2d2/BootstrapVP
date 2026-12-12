@@ -16,11 +16,11 @@ _Avoid_: Section, chapter, chunk
 A Clause with no sub-clauses; the smallest unit a Specification is divided into.
 
 **Figure**:
-A captioned diagram in a Specification, such as a timing diagram, frame layout or state machine, often carrying Normative content not repeated in prose. Its `Figure N —` caption is what makes it a Figure, even where it is laid out like a table.
+A captioned diagram in a Specification, such as a timing diagram, frame layout or state machine, often carrying Normative content not repeated in prose. Its caption (ISO's `Figure N —`, Wishbone's `Illustration N-M:`) is what makes it a Figure, even where it is laid out like a table.
 _Avoid_: Image, picture, graph
 
 **Table**:
-A grid of cells printed in a Specification, outside its cover and contents list. A `Table N —` caption, where printed, gives it its number, whatever a parser labels it; an uncaptioned Table (e.g. the CRC polynomials in 6.6.4.4) is known by its Clause and its order there. A Table split across pages is one Table in as many parts, each part on its own page (e.g. "Table 4 (continued)").
+A grid of cells printed in a Specification, outside its cover and contents list. A caption (`Table N —` in ISO), where printed, gives it its number, whatever a parser labels it; an uncaptioned Table (e.g. the CRC polynomials in 6.6.4.4) is known by its Clause and its order there. A Table split across pages is one Table in as many parts, each part on its own page (e.g. "Table 4 (continued)").
 _Avoid_: Grid, matrix
 
 **Normative text**:

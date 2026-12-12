@@ -5,6 +5,7 @@ from pathlib import Path
 import pymupdf
 
 from canary.conversion.figure_regions import load_figure_regions
+from specification_profiles import ISO
 
 LINE = 13.0  # baseline-to-baseline distance for 11 pt text
 
@@ -29,7 +30,7 @@ def make_pdf(path: Path, caption_lines: list[str]) -> Path:
 def test_a_caption_on_one_line_is_read_whole(tmp_path):
     pdf = make_pdf(tmp_path / "one.pdf", ["Figure 1 — Bit timing"])
 
-    assert load_figure_regions(pdf)[1].caption == "Figure 1 — Bit timing"
+    assert load_figure_regions(pdf, ISO)[1].caption == "Figure 1 — Bit timing"
 
 
 def test_a_caption_wrapped_over_lines_is_read_whole_and_stops_at_other_text(tmp_path):
@@ -38,7 +39,7 @@ def test_a_caption_wrapped_over_lines_is_read_whole_and_stops_at_other_text(tmp_
         ["Figure 1 — Bit timing of a frame sent", "by one node and received by another"],
     )
 
-    region = load_figure_regions(pdf)[1]
+    region = load_figure_regions(pdf, ISO)[1]
 
     assert region.caption == "Figure 1 — Bit timing of a frame sent by one node and received by another"
     assert region.bbox is not None
