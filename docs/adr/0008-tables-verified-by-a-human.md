@@ -14,8 +14,8 @@ The docling adapter now decides Figure or Table by caption kind: a `Figure N —
 
 - A card shows the PDF crop beside the converted grid. The reviewer marks it correct, or wrong and writes the right cells: one pipe row per line, `^` and `<` for merged cells, prefilled from docling's grid.
 - **Correct** means the rows and columns as printed and each cell's text as printed. A merged cell's text may be repeated across its span or left blank. Header-row detection is not judged. This is what `table_cell_accuracy` measures, so "verified" and "gold" mean the same thing.
-- The reviewer's cells replace docling's grid in the clause records, with source `reviewer`, as a reviewer-drawn box replaces docling's crop for a Figure.
-- Verdicts are kept in `specs/local/gold/table-review.json`, gitignored (ADR 0001). Each verdict's fingerprint is the page, the table box to 0.1 pt and a hash of the normalised grid, so it lapses whenever the grid changes. That includes switching the table engine.
+- The reviewer's cells replace docling's grid in the clause records, with source `reviewer`, as a reviewer-drawn box replaces docling's crop for a Figure. Loose text blocks inside that table's box are then dropped, so Mining does not see their text twice.
+- Verdicts are kept in `specs/local/gold/table-review.json`, gitignored (ADR 0001). Each verdict's fingerprint is the page, the table box to 0.1 pt and a hash of the normalised grid, so it lapses whenever the grid changes. That includes switching the table engine. A captioned Table with no grid has no table box, so its fingerprint uses the caption's box.
 - `canary-score` reads table gold from these verdicts. The hand-filled table entries in `scoring-gold.json` are dropped.
 
 ## The gate
@@ -23,6 +23,10 @@ The docling adapter now decides Figure or Table by caption kind: a `Figure N —
 `load_mining_clauses` refuses any Clause that holds an unverified Table, as well as any Clause with an unexplained miss. Mining keeps one entry point.
 
 Inside a table, every printed line must fall inside some cell's box, not just the table's. Otherwise it is a `dropped table cell` miss. Once a Table is verified, its lines are excluded and counted, as lines inside a Verified Figure's region are.
+
+A Verified Table's cells are not checked for invented text either, but counted as unchecked: the human verdict replaces that check, and the reviewer's cells have no boxes to trace. Its `Table N —` caption must still be attached to it (ADR 0006), because the reviewer confirms the grid, not the caption pairing. A Verified Table with no grid excludes no lines.
+
+These exclusions apply in `canary-convert` only. `canary-score` checks every profile without them: verdicts belong to the default profile's grids, and excluding those areas would hide the dropped cells that tell table engines apart.
 
 Text that docling read as a loose block beside the grid is also dropped from its table. Measured (#11): the default profile has 3 such misses: an abbreviation row on p. 12 (2 lines), which docling emits as loose text, and a one-character cell of a CRC polynomial on p. 32. Every other profile that uses TableFormer v1 with cell matching on the default layout has the same 3. TableFormer v2 has 35, cell matching off 38, and the table-crops layout, which reads whole pages as tables, 510. Coverage on the default profile goes from 0.9974 to 0.9965.
 
