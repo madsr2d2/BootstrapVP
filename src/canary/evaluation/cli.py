@@ -43,6 +43,11 @@ from canary.conversion.clause_gate import converted_misses
 from canary.conversion.export import write_records
 from canary.conversion.figure_registry import build_registry
 from canary.conversion.figure_review import load_verdicts, review_status, verified_regions
+from canary.conversion.formula_review import (
+    build_formula_registry,
+    formula_status,
+    load_formula_verdicts,
+)
 from canary.conversion.profiles import DEFAULT_PROFILE, PROFILES, NamedProfile, lever
 from canary.conversion.records import ClauseRecord, Element, Span
 from canary.conversion.scripts import traced_records
@@ -58,6 +63,7 @@ DEFAULT_GOLD = Path("specs/local/gold/scoring-gold.json")
 DEFAULT_METRICS = Path("metrics/conversion-scores.json")
 DEFAULT_VERDICTS = Path("specs/local/gold/figure-review.json")
 DEFAULT_TABLE_VERDICTS = Path("specs/local/gold/table-review.json")
+DEFAULT_FORMULA_VERDICTS = Path("specs/local/gold/formula-review.json")
 DEFAULT_EXPLANATIONS = Path("specs/local/gold/text-explanations.json")
 DEFAULT_CONVERSION = Path("out/conversion")
 
@@ -177,11 +183,11 @@ def _figure_review(regions: dict[int, FigureRegion], verdicts_path: Path) -> dic
     }
 
 
-def _default_tables(workdir: Path, layer: TextLayer) -> list[RegisteredTable]:
-    """The Table parts Table review shows: the default profile's grids, once converted."""
+def _default_records(workdir: Path, layer: TextLayer) -> list[ClauseRecord]:
+    """The default profile's records, whose Tables and formulas go to review, once converted."""
     if recorded_wall_seconds(workdir) is None:
         return []
-    return build_table_registry(traced_records(docling.load_elements(workdir), layer), layer)
+    return traced_records(docling.load_elements(workdir), layer)
 
 
 def _table_review(registry: list[RegisteredTable], verdicts_path: Path) -> dict:
@@ -193,6 +199,26 @@ def _table_review(registry: list[RegisteredTable], verdicts_path: Path) -> dict:
         "verified": counts.count("verified"),
         "written_by_hand": sum(
             status == "verified" and verdicts[key].cells is not None
+            for key, status in statuses.items()
+        ),
+        "wrong": counts.count("wrong"),
+        "stale": counts.count("stale"),
+        "of": len(counts),
+    }
+
+
+def formula_review_counts(
+    records: list[ClauseRecord], layer: TextLayer, verdicts_path: Path
+) -> dict:
+    """How many formulas a human has verified (``canary-review``), out of all of them."""
+    verdicts = load_formula_verdicts(verdicts_path)
+    registry = build_formula_registry(records, layer)
+    statuses = {f.key: formula_status(f, verdicts) for f in registry}
+    counts = list(statuses.values())
+    return {
+        "verified": counts.count("verified"),
+        "corrected": sum(
+            status == "verified" and verdicts[key].latex is not None
             for key, status in statuses.items()
         ),
         "wrong": counts.count("wrong"),
@@ -237,6 +263,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--metrics", type=Path, default=DEFAULT_METRICS)
     parser.add_argument("--verdicts", type=Path, default=DEFAULT_VERDICTS)
     parser.add_argument("--table-verdicts", type=Path, default=DEFAULT_TABLE_VERDICTS)
+    parser.add_argument("--formula-verdicts", type=Path, default=DEFAULT_FORMULA_VERDICTS)
     parser.add_argument("--explanations", type=Path, default=DEFAULT_EXPLANATIONS)
     parser.add_argument(
         "--conversion", type=Path, default=DEFAULT_CONVERSION, help="what canary-convert wrote"
@@ -265,7 +292,8 @@ def main(argv: list[str] | None = None) -> int:
         print(f"[{candidate.name}] converting (cached if already done)...", flush=True)
         candidate.run(args.pdf, args.out / candidate.name)
     # Table gold is the default profile's grids as reviewed, so it waits for that conversion.
-    tables = _default_tables(args.out / DEFAULT_PROFILE, layer)
+    default_records = _default_records(args.out / DEFAULT_PROFILE, layer)
+    tables = build_table_registry(default_records, layer)
     gold_tables = table_gold(tables, load_table_verdicts(args.table_verdicts))
     for candidate in CANDIDATES:
         workdir = args.out / candidate.name
@@ -302,6 +330,7 @@ def main(argv: list[str] | None = None) -> int:
         },
         "figure_review": _figure_review(regions, args.verdicts),
         "table_review": _table_review(tables, args.table_verdicts),
+        "formula_review": formula_review_counts(default_records, layer, args.formula_verdicts),
         "text_review": text_review_counts(args.conversion, args.explanations),
         "candidates": _round(results),
     }

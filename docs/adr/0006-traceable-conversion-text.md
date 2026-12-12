@@ -32,7 +32,7 @@ The bake-off scores every candidate on misses found, misses after exclusions and
 
 - docling's table Markdown already carries the caption. The adapter used to emit that caption a second time as a text block. It now attaches the caption to its table instead, and the word ratio of every docling candidate falls by about 0.003 (0.965 to 0.962 on the default profile). A table captioned as a Figure still names that Figure.
 - An enumerated list item keeps the enumerator the PDF prints (`a)`, `[1]`), taken from docling's `marker`, instead of a bullet.
-- The checks only report. Repairing misses from the text layer and the human review of formula LaTeX are follow-up work.
+- The checks only report. Repairing misses from the text layer (#9) and the human review of formula LaTeX (#8) came later; see below.
 
 ## Text review (#10)
 
@@ -66,6 +66,17 @@ Misses go from 21 to 8, and none of the 8 needs a repair. Four of the list marke
 - **Repair inside docling's blocks, not a rebuild from the text layer.** Nearly every block already holds exactly what is printed, so rebuilding them all would risk the many to fix a few.
 - **Lost lines are not repaired:** no line of running text is lost on the default profile. One that is stays a miss.
 - **Scoring does not repair.** `canary-score` judges the parser's own output, so informative recall still reads 0.933 and Figure 28 still counts as missing there.
+
+## Formula review (#8)
+
+The text layer holds a formula's characters but not its structure, so no mechanical check can trace LaTeX. A human verifies each formula instead, in a tab of the review page, as for Tables (ADR 0008).
+
+- **Verdicts** are kept in `specs/local/gold/formula-review.json` and fingerprinted by page, box and converted LaTeX. The reviewer confirms the LaTeX, writes the right one, or marks it wrong with a note.
+- **The gate** refuses a Clause with a formula that is not verified, or was re-reviewed since the conversion (`formulas.json`). One the parser gives no place on a page cannot be reviewed and is refused too.
+- **In the records**, a Verified Formula has `verified` set and `machine_transcribed` cleared. The reviewer's LaTeX replaces the model's with `source: reviewer`, the word Tables already use, where #8 says `human`. Loose text inside its box is dropped.
+- **A formula is known by its printed number**, e.g. `Formula (3)`, which docling drops. Text refers to formulas by it, so proposals carry it as `\tag{3}`.
+- **Proposals** (`formula-proposals.json`, gitignored) work as Table proposals do. All 14 formulas have one. The model read 4 wrong: (2), (6), (7) and (9), with lost brackets, a lost ×, a repeated numerator and `<` read as `≤` or `≺`. The other 10 say the right thing but spell names letter by letter, e.g. `P h a s e _ { - } S e g 1`, where the underscore has become a subscript minus.
+- **KaTeX is kept in the repository** (`canary/review/vendor`, MIT) and copied beside the page, which must work from disk and draw LaTeX while it is being written. Its fonts come too: the browser's own MathML was tried first, and without a maths font it does not stretch brackets, which is just what the reviewer must judge.
 
 ## Where this departs from #6's wording
 

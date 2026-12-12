@@ -3,10 +3,10 @@
 Writes ``out/conversion/``: the clause records (Markdown plus ``clauses.json``), each
 Figure pinned to its Verified Figure's crop and each Verified Table's grid in place,
 ``figure-crops.json`` with every crop's provenance, ``tables.json`` with every Table part
-and its review, and ``traceability.json`` listing every Traceability miss (converted text
+and its review, ``formulas.json`` with the same for formulas, and ``traceability.json`` listing every Traceability miss (converted text
 invented or lost against the PDF's text layer), with its Clause and what was decided on it.
 Misses that can be repaired mechanically are, and the repair is recorded (``repairs``).
-Figures and Tables are verified, and misses explained, with ``canary-review``. Everything
+Figures, Tables and formulas are verified, and misses explained, with ``canary-review``. Everything
 written derives from the licensed Specification and stays under ``out/`` (ADR 0001).
 """
 
@@ -22,6 +22,7 @@ from canary.conversion.runner import CONVERSION_CACHE, PROFILE_JSON, run_docling
 from canary.conversion.adapters import docling
 from canary.conversion.clause_gate import (
     TRACEABILITY_JSON,
+    write_formula_review,
     write_table_review,
     write_traceability,
 )
@@ -30,6 +31,12 @@ from canary.conversion.figure_crops import cut_figure_crops, pin_figure_crops, w
 from canary.conversion.figure_registry import build_registry
 from canary.conversion.figure_regions import load_figure_regions
 from canary.conversion.figure_review import load_verdicts, verified_regions
+from canary.conversion.formula_review import (
+    apply_formula_review,
+    build_formula_registry,
+    formula_status,
+    load_formula_verdicts,
+)
 from canary.conversion.profiles import DEFAULT_PROFILE, profile_named
 from canary.conversion.repairs import repair_counts, repair_misses
 from canary.conversion.scripts import traced_records
@@ -49,9 +56,11 @@ DEFAULT_DOCLING = CONVERSION_CACHE / DEFAULT_PROFILE
 DEFAULT_OUT = Path("out/conversion")
 DEFAULT_VERDICTS = Path("specs/local/gold/figure-review.json")
 DEFAULT_TABLE_VERDICTS = Path("specs/local/gold/table-review.json")
+DEFAULT_FORMULA_VERDICTS = Path("specs/local/gold/formula-review.json")
 DEFAULT_EXPLANATIONS = Path("specs/local/gold/text-explanations.json")
 FIGURE_CROPS_JSON = "figure-crops.json"
 TABLES_JSON = "tables.json"
+FORMULAS_JSON = "formulas.json"
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -60,6 +69,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--docling", type=Path, default=DEFAULT_DOCLING, help="conversion cache")
     parser.add_argument("--verdicts", type=Path, default=DEFAULT_VERDICTS)
     parser.add_argument("--table-verdicts", type=Path, default=DEFAULT_TABLE_VERDICTS)
+    parser.add_argument("--formula-verdicts", type=Path, default=DEFAULT_FORMULA_VERDICTS)
     parser.add_argument("--explanations", type=Path, default=DEFAULT_EXPLANATIONS)
     parser.add_argument("--out", type=Path, default=DEFAULT_OUT)
     args = parser.parse_args(argv)
@@ -83,6 +93,9 @@ def main(argv: list[str] | None = None) -> int:
     tables = build_table_registry(pinned, layer)
     table_verdicts = load_table_verdicts(args.table_verdicts)
     pinned = with_formula_text(apply_table_review(pinned, tables, table_verdicts), layer)
+    formulas = build_formula_registry(pinned, layer)
+    formula_verdicts = load_formula_verdicts(args.formula_verdicts)
+    pinned = apply_formula_review(pinned, formulas, formula_verdicts)
     report = check_traceability(
         pinned,
         layer,
@@ -95,6 +108,9 @@ def main(argv: list[str] | None = None) -> int:
     write_records(pinned, args.out / "records")
     write_traceability(report, args.out / TRACEABILITY_JSON, args.out / "records", miss_verdicts)
     write_table_review(tables, table_verdicts, args.out / TABLES_JSON, args.out / "records")
+    write_formula_review(
+        formulas, formula_verdicts, args.out / FORMULAS_JSON, args.out / "records"
+    )
     write_figure_crops(crops, args.out / FIGURE_CROPS_JSON)
     shutil.copy(args.docling / PROFILE_JSON, args.out / PROFILE_JSON)
 
@@ -112,6 +128,10 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Not verified, their Clauses do not go to Mining: {unverified}")
     if missing := [t.key for t in tables if not t.grid]:
         print(f"Tables with no converted grid: {missing}")
+    unread = [f.key for f in formulas if formula_status(f, formula_verdicts) != "verified"]
+    print(f"{len(formulas) - len(unread)} of {len(formulas)} formulas verified.")
+    if unread:
+        print(f"Not verified, their Clauses do not go to Mining: {unread}")
     print(f"Repaired from the text layer: {dict(repair_counts(pinned))}.")
     counts = report.counts()
     decided = Counter(miss_status(m, miss_verdicts) for m in report.misses)

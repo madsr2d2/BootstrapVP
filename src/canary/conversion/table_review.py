@@ -187,7 +187,7 @@ def apply_table_review(
                 if box not in block.provenance:
                     return block
                 return _rewritten(block, cells) if cells else block.model_copy(update={"verified": True})
-            return None if cells and _lies_in(block, box) else block
+            return None if cells and lies_in(block, box) else block
 
         records = [
             r.model_copy(update={"blocks": [kept for b in r.blocks if (kept := reviewed(b))]})
@@ -261,10 +261,10 @@ def _centre_in(span: Span, outer: Span) -> bool:
     return span.page == outer.page and x0 <= x <= x1 and y0 <= y <= y1
 
 
-def _lies_in(block: Block, table: Span) -> bool:
-    """Whether any of ``block``'s boxes lies mostly inside the table's box.
+def lies_in(block: Block, table: Span) -> bool:
+    """Whether any of ``block``'s boxes lies mostly inside the table's (or formula's) box.
 
-    A block reaching out of the table goes whole: the "nothing lost" check then reports its
+    A block reaching out of it goes whole: the "nothing lost" check then reports its
     lines outside, where keeping it would repeat the table's text with no miss at all.
     """
     return any(

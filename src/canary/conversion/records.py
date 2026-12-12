@@ -75,9 +75,10 @@ class Block(BaseModel):
     grid: Grid = []
     """For tables: its rows, with merged cells marked (``canary.conversion.grid``)."""
     source: Literal["parser", "reviewer"] = "parser"
-    """For tables: who the grid comes from; ``reviewer`` once Table review replaced it."""
+    """For tables and formulas: who the grid or LaTeX comes from; ``reviewer`` once review
+    replaced it."""
     verified: bool = False
-    """For tables: True once the grid is a Verified Table's."""
+    """True once the grid is a Verified Table's, or the LaTeX a Verified Formula's."""
     caption: str = ""
     caption_provenance: list[Span] = []
     text_layer: str | None = None

@@ -9,6 +9,7 @@ from canary.conversion.clause_gate import (
     UntracedClauses,
     UnverifiedTables,
     load_mining_clauses,
+    write_formula_review,
     write_table_review,
     write_traceability,
 )
@@ -64,6 +65,7 @@ def converted(tmp_path):
         write_records(records, tmp_path / "records")
         write_traceability(report(*misses), tmp_path / "traceability.json", tmp_path / "records")
         write_table_review([], {}, tmp_path / "tables.json", tmp_path / "records")
+        write_formula_review([], {}, tmp_path / "formulas.json", tmp_path / "records")
         return tmp_path
 
     return write
@@ -76,6 +78,8 @@ def load(out, ids=None):
         out / "text-explanations.json",
         out / "tables.json",
         out / "table-review.json",
+        out / "formulas.json",
+        out / "formula-review.json",
         clause_ids=ids,
     )
 
@@ -203,6 +207,7 @@ def convert(tmp_path):
         write_records(records, tmp_path / "records")
         write_traceability(found, tmp_path / "traceability.json", tmp_path / "records")
         write_table_review(registry, verdicts, tmp_path / "tables.json", tmp_path / "records")
+        write_formula_review([], {}, tmp_path / "formulas.json", tmp_path / "records")
         return registry[0]
 
     return run

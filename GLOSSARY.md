@@ -76,6 +76,16 @@ _Avoid_: Checked table, approved table
 **Table proposal**:
 Cells prepared for a Table known to be converted wrong, shown in Table review for the reviewer to accept. It verifies nothing until accepted.
 
+**Formula review**:
+The human check of the LaTeX a model transcribed for each formula against the page: either confirming it, or marking it wrong and writing the right LaTeX.
+
+**Verified Formula**:
+A formula whose current converted LaTeX a human has confirmed in Formula review, or whose LaTeX the reviewer wrote or accepted instead. Only Verified Formulas go downstream.
+_Avoid_: Checked formula, approved formula
+
+**Formula proposal**:
+LaTeX prepared for a formula, shown in Formula review for the reviewer to accept. It verifies nothing until accepted.
+
 **Script**:
 A subscript or superscript in a Specification, written `t<sub>q</sub>` or `x<sup>13</sup>` in converted text. It is read from the PDF's text layer, never guessed, and counts as part of the text.
 

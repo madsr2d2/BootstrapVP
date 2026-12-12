@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Review</title>
+<link rel="stylesheet" href="katex/katex.min.css">
 <style>
   :root { --ok: #1a7f37; --bad: #cf222e; --warn: #9a6700; --edit: #0969da; --muted: #57606a; --line: #d0d7de; }
   * { box-sizing: border-box; }
@@ -65,13 +66,16 @@
   #save { display: none; }
   #msg { position: fixed; left: 12px; right: 12px; bottom: 84px; z-index: 4; padding: 10px; border-radius: 6px;
          background: #1f2328; color: #fff; display: none; }
-  .text { white-space: pre-wrap; overflow-wrap: anywhere; background: #fff; border: 1px solid var(--line); padding: 8px; margin: 0; font: inherit; }
+  .converted { white-space: pre-wrap; overflow-wrap: anywhere; background: #fff; border: 1px solid var(--line); padding: 8px; margin: 0; font: inherit; }
   .reasons { border: 0; padding: 0; margin: 0; display: grid; gap: 8px; }
   .reasons label { display: flex; gap: 10px; align-items: center; padding: 12px; background: #fff; border: 1px solid var(--line); border-radius: 8px; }
   .reasons label:has(:checked) { border-color: var(--ok); outline: 1px solid var(--ok); }
   .reasons input { width: 20px; height: 20px; margin: 0; }
-  #note, #tablenote { min-height: 80px; margin-top: 8px; padding: 8px; font: inherit; white-space: pre-wrap; }
+  #note, #tablenote, #formulanote { min-height: 80px; margin-top: 8px; padding: 8px; font: inherit; white-space: pre-wrap; }
   .proposal { border-left: 4px solid var(--edit); padding: 6px 10px; background: #fff; margin: 8px 0; }
+  .formula { overflow-x: auto; background: #fff; border: 1px solid var(--line); padding: 14px 8px; font-size: 19px; }
+  .formula .katex-display { margin: 0; }
+  #latex { min-height: 120px; white-space: pre-wrap; }
   sub, sup { line-height: 0; font-size: 75%; }
   .done { text-align: center; padding: 48px 12px; }
 </style>
@@ -95,7 +99,9 @@
 </footer>
 <script type="application/json" id="figures">/*FIGURES*/[]</script>
 <script type="application/json" id="tables">/*TABLES*/[]</script>
+<script type="application/json" id="formulas">/*FORMULAS*/[]</script>
 <script type="application/json" id="texts">/*TEXTS*/[]</script>
+<script src="katex/katex.min.js"></script>
 <script>
 "use strict";
 const MIN_SIZE = 0.01;  // smallest box side, as a fraction of the page
@@ -546,6 +552,140 @@ const TABLES = {
 };
 
 // ---------------------------------------------------------------------------
+// Formulas: does the LaTeX a model read off the page say what is printed?
+let latexText = null;   // the LaTeX being written; null when not editing
+let formulaNote = "";   // what the reviewer says is wrong, while editing
+
+// LaTeX drawn, or why it cannot be.
+function drawn(latex) {
+  // KaTeX sets a \tag at the far right, over a long formula on a phone: draw it in line.
+  const inline = latex.replace(/\\tag\{([^{}]*)\}/, "\\qquad (\\text{$1})");
+  try {
+    return { html: katex.renderToString(inline, { displayMode: true, throwOnError: true, strict: false, trust: false }) };
+  } catch (error) {
+    return { problem: String(error.message || error) };
+  }
+}
+function formulaHtml(latex) {
+  const { html, problem } = drawn(latex);
+  return (html ? `<div class="formula">${html}</div>`
+    : `<div class="none">Not valid LaTeX, so it cannot be drawn: ${escapeHtml(problem)}</div>`);
+}
+
+// Shrink each drawn formula until it fits its box, so that no part of it is out of sight.
+function fitFormulas() {
+  for (const el of document.querySelectorAll(".formula")) {
+    for (let size = 19; size >= 7; size -= 0.5) {
+      el.style.fontSize = `${size}px`;
+      if (el.scrollWidth <= el.clientWidth) break;
+    }
+  }
+}
+
+const FORMULAS = {
+  id: "formulas", title: "Formulas", nouns: "formulas", file: "formula-review.json",
+  words: {}, settled: ["verified"],
+  filters: [
+    ["todo", "Needs review", (card, status) => status !== "verified"],
+    ["all", "All formulas", () => true],
+  ],
+  key: (card) => card.key,
+  verdictKey: (verdict) => verdict.key,
+  status(card, v) {
+    if (v.fingerprint !== card.fingerprint) return "stale";
+    return v.correct || v.latex ? "verified" : "wrong";
+  },
+  // LaTeX prepared for this formula, until the reviewer has settled it.
+  proposed: (card) => (tab.status(card) !== "verified" ? card.proposal : null),
+  enter(card, v) { latexText = null; formulaNote = (v && v.note) || ""; },
+  html(card, v, s, place) {
+    const mine = v && v.latex && s !== "stale";
+    const proposal = this.proposed(card);
+    const latex = mine ? v.latex : proposal ? proposal.latex : card.latex;
+    const source = (text) => `<details><summary>Its LaTeX</summary><pre class="converted">${escapeHtml(text)}</pre></details>`;
+    const note = v && v.note ? `<h3>Your note</h3><p>${escapeHtml(v.note)}</p>` : "";
+    const replaced = !proposal ? "" : `
+      <details><summary>What the model read, which this replaces</summary>${formulaHtml(card.latex)}
+        <pre class="converted">${escapeHtml(card.latex)}</pre></details>`;
+    const shown = `
+      <h3>${mine ? "Your LaTeX, drawn" : proposal ? "Proposed LaTeX, drawn" : "Converted LaTeX, drawn"}</h3>
+      ${formulaHtml(latex)}
+      ${proposal ? `<div class="proposal">${escapeHtml(proposal.note)}</div>` : ""}${note}
+      ${source(latex)}${replaced}
+      <p class="hint">Correct means: it says the same as the print, with every symbol, subscript, bracket and fraction in its place.
+        Upright or italic letters and spacing do not matter.</p>`;
+    const editor = `
+      <h3>What is wrong?</h3>
+      <textarea id="formulanote" aria-label="What is wrong" placeholder="Describe it here, or fix the LaTeX below, or both."></textarea>
+      <div class="tools"><button id="later" type="button">Save the note only</button></div>
+      <h3>The right LaTeX</h3>
+      <textarea id="latex" spellcheck="false" autocapitalize="off" aria-label="The right LaTeX"></textarea>
+      <div class="tools"><button id="cancel" type="button">Cancel</button></div>
+      <h3>Your LaTeX, drawn</h3><div id="written"></div>`;
+    return `
+      <div class="head"><h2>${escapeHtml(card.key)}</h2><span class="pill">p. ${card.page}</span>
+        <span class="pill">Clause ${escapeHtml(card.clause_id)}</span><span class="pill ${s}">${s}</span>
+        ${mine ? '<span class="pill human">LaTeX corrected</span>' : ""}</div>
+      <div class="hint">${place}</div>
+      <h3>As printed</h3>
+      <a class="crop" href="${card.crop_image}" target="_blank"><img src="${card.crop_image}" alt="${escapeHtml(card.key)} as printed"></a>
+      <div class="tools"><a href="${card.page_image}" target="_blank">Open page full size</a></div>
+      ${latexText === null ? shown : editor}`;
+  },
+  bind(card) {
+    fitFormulas();
+    document.fonts.ready.then(fitFormulas);  // widths change once the fonts are in
+    for (const details of document.querySelectorAll("#card details")) details.ontoggle = fitFormulas;
+    const area = $("latex");
+    if (!area) return;
+    const show = () => {
+      latexText = area.value;
+      $("written").innerHTML = latexText.trim() ? formulaHtml(latexText) : "";
+      fitFormulas();
+    };
+    $("formulanote").value = formulaNote;
+    $("formulanote").oninput = () => { formulaNote = $("formulanote").value; };
+    area.value = latexText;
+    area.oninput = show;
+    show();
+    $("cancel").onclick = () => { latexText = null; render(); };
+    $("later").onclick = () => {
+      if (formulaNote.trim()) commit({ key: card.key, fingerprint: card.fingerprint, correct: false, latex: null, note: formulaNote.trim() });
+      else flash("Write what is wrong first.");
+    };
+  },
+  wrongLabel: () => (latexText === null ? "✗ Wrong" : "✗ Save LaTeX"),
+  correctLabel: () => (tab.card() && FORMULAS.proposed(tab.card()) ? "✓ Accept" : "✓ Correct"),
+  decide(card, correct) {
+    const proposal = this.proposed(card);
+    const v = tab.verdict(card);
+    const mine = v && v.latex && tab.status(card) !== "stale" ? v.latex : null;
+    const replace = (latex, note) => ({ key: card.key, fingerprint: card.fingerprint, correct: false, latex, note });
+    if (correct) {
+      if (latexText !== null) flash("You are writing LaTeX: save it, or cancel first.");
+      else if (mine || proposal) return replace(mine || proposal.latex, "");
+      else if (drawn(card.latex).problem) flash("This LaTeX is not valid: write the right one with ✗ Wrong.");
+      else return { key: card.key, fingerprint: card.fingerprint, correct: true, latex: null, note: "" };
+      return null;
+    }
+    if (latexText === null) {
+      latexText = mine || (proposal ? proposal.latex : card.latex);
+      render();
+      $("formulanote").scrollIntoView({ block: "center" });
+      return null;
+    }
+    const latex = latexText.trim();
+    const { problem } = drawn(latex);
+    if (!latex || latex.includes("$")) flash("Write the formula's LaTeX, without $.");
+    else if (problem) flash(`Not valid LaTeX: ${problem}`);
+    else if (latex === card.latex) flash("This is the converted LaTeX: fix it, save only the note, or cancel and press ✓ Correct.");
+    else return replace(latex, formulaNote.trim());
+    return null;
+  },
+  said: (v) => `${v.key}: ${v.correct ? "correct" : v.latex ? "saved with the right LaTeX" : "wrong, note saved"}`,
+};
+
+// ---------------------------------------------------------------------------
 // Text misses: is it acceptable that the converted text departs from the page here? Explaining
 // one lets its Clause go to Mining; Must fix leaves it unexplained, for the repairs (#9).
 const REASONS = [  // as canary.conversion.text_review.Reason
@@ -594,7 +734,7 @@ const TEXTS = {
         <span class="pill ${s}">${tab.word(s)}</span></div>
       <div class="hint">${place}</div>
       <h3>${invented ? "Converted text, not printed like this in the box" : "Printed text, missing from the conversion"}</h3>
-      <pre class="text">${textHtml(card.text)}</pre>
+      <pre class="converted">${textHtml(card.text)}</pre>
       ${closeUp}
       <h3>Why this is acceptable</h3>
       <fieldset class="reasons" aria-label="Why this is acceptable">${reasons}</fieldset>
@@ -626,7 +766,7 @@ const TEXTS = {
 
 // ---------------------------------------------------------------------------
 // The page around the tabs.
-const tabs = [FIGURES, TABLES, TEXTS].map((kind) => new Tab(kind));
+const tabs = [FIGURES, TABLES, FORMULAS, TEXTS].map((kind) => new Tab(kind));
 let tab = tabs.find((t) => `#${t.kind.id}` === location.hash) || tabs[0];
 
 function show(next) {

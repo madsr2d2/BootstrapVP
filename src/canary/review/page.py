@@ -1,9 +1,9 @@
 """Generate the review page: a static, mobile-first HTML page and its images.
 
-It has one tab per thing reviewed: the Figures' regions, the Tables' grids and the
-text misses. The page works opened from disk, with no server: verdicts are kept in the
+It has one tab per thing reviewed: the Figures' regions, the Tables' grids, the formulas'
+LaTeX and the text misses. KaTeX, which draws the LaTeX, is copied beside the page. The page works opened from disk, with no server: verdicts are kept in the
 browser and saved as one download per tab (``figure-review.json``, ``table-review.json``,
-``text-explanations.json``). When served by ``canary.review.server`` (development only), it saves each verdict to the server instead. Everything it shows
+``formula-review.json``, ``text-explanations.json``). When served by ``canary.review.server`` (development only), it saves each verdict to the server instead. Everything it shows
 derives from the licensed Specification, so it lives under the gitignored ``out/``
 (ADR 0001).
 """
@@ -12,7 +12,8 @@ from __future__ import annotations
 
 import json
 import re
-from importlib.resources import files
+import shutil
+from importlib.resources import as_file, files
 from pathlib import Path
 
 from canary.conversion.figure_crops import render_crop
@@ -23,12 +24,24 @@ from canary.conversion.figure_review import (
     pairing_fingerprint,
     review_status,
 )
+from canary.conversion.formula_review import (
+    FormulaProposal,
+    FormulaVerdict,
+    RegisteredFormula,
+    formula_status,
+)
+from canary.conversion.formula_review import fingerprint as formula_fingerprint
 from canary.conversion.records import BBox
 from canary.conversion.table_registry import RegisteredTable
 from canary.conversion.table_review import TableProposal, TableVerdict, table_status
 from canary.conversion.table_review import fingerprint as table_fingerprint
 from canary.conversion.text_review import MissVerdict, miss_status
 from canary.conversion.traceability import Miss
+
+KATEX = "katex"
+"""The folder of KaTeX, which draws LaTeX: its script, style sheet and fonts."""
+NUMBER_GAP = 60
+"""Least blank, in points, between a formula and the number printed at the right margin."""
 
 PAGE_DPI = 110
 CLOSE_UP_DPI = 200
@@ -173,6 +186,64 @@ def table_cards(
     )
 
 
+def _formula_area(page, box: BBox) -> BBox:
+    """The part of ``box`` the formula itself fills, so that it shows large on a phone.
+
+    The number at the right margin is left out: it names the card.
+    """
+    words = sorted(page.get_text("words", clip=box), key=lambda w: w[0])
+    right = box[0] + CLOSE_UP_WIDTH
+    for x0, _, x1, *_ in words:
+        if x0 - right > NUMBER_GAP:
+            break
+        right = max(right, x1)
+    return (box[0], box[1], min(right, box[2]), box[3])
+
+
+def formula_cards(
+    pdf: Path,
+    registry: list[RegisteredFormula],
+    verdicts: dict[str, FormulaVerdict],
+    out_dir: Path,
+    proposals: dict[str, FormulaProposal] | None = None,
+) -> list[dict]:
+    """One card per formula, its page image and crop rendered into ``out_dir``.
+
+    A card carries the LaTeX proposed for it, if any, unless the formula has changed.
+    Lapsed or wrong verdicts come first, verified ones last, each in reading order.
+    """
+    import pymupdf
+
+    proposals = proposals or {}
+    (out_dir / "crops").mkdir(parents=True, exist_ok=True)
+    cards = []
+    with pymupdf.open(pdf) as document:
+        for formula in registry:
+            proposal = proposals.get(formula.key)
+            if proposal and proposal.fingerprint != formula_fingerprint(formula):
+                proposal = None
+            page = document[formula.page - 1]
+            crop_image = f"crops/{re.sub(r'[^A-Za-z0-9.]+', '-', formula.key).strip('-')}.png"
+            render_crop(page, _formula_area(page, formula.box), out_dir / crop_image)
+            verdict = verdicts.get(formula.key)
+            cards.append(
+                {
+                    "key": formula.key,
+                    "page": formula.page,
+                    "clause_id": formula.clause_id,
+                    "latex": formula.latex,
+                    "page_image": _page_image(page, formula.page, out_dir),
+                    "crop_image": crop_image,
+                    "status": formula_status(formula, verdicts),
+                    "fingerprint": formula_fingerprint(formula),
+                    "proposal": proposal.model_dump() if proposal else None,
+                    "verdict": verdict.model_dump() if verdict else None,
+                }
+            )
+    groups = {"wrong": 0, "stale": 0, "unreviewed": 1, "verified": 2}
+    return sorted(cards, key=lambda c: groups[c["status"]])
+
+
 def _close_up_area(box: BBox, width: float, height: float) -> BBox:
     """The part of a ``width`` by ``height`` page to show around a miss's box."""
     x0, y0, x1, y1 = box
@@ -232,6 +303,8 @@ def write_review_page(out_dir: Path, cards: dict[str, list[dict]]) -> Path:
         # Escape "<" so no caption or cell can close the data island's script element.
         page = page.replace(mark, json.dumps(listed, ensure_ascii=False).replace("<", "\\u003c"))
     out_dir.mkdir(parents=True, exist_ok=True)
+    with as_file(files("canary.review") / "vendor" / KATEX) as katex:
+        shutil.copytree(katex, out_dir / KATEX, dirs_exist_ok=True)
     index = out_dir / "index.html"
     index.write_text(page)
     return index

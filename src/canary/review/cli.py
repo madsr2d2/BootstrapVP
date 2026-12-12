@@ -1,4 +1,4 @@
-"""``canary-review``: write the review page for Figures, Tables and text misses.
+"""``canary-review``: write the review page for Figures, Tables, formulas and text misses.
 
 The text misses are those ``canary-convert`` found, so run it first. Open ``out/review/index.html`` in a browser to review; press Save there, then load
 the downloaded verdicts with ``--import``. For remote review during development,
@@ -19,14 +19,20 @@ from canary.conversion.records import ClauseRecord
 from canary.conversion.figure_registry import build_registry
 from canary.conversion.figure_regions import load_figure_regions
 from canary.conversion.figure_review import load_verdicts, review_status
+from canary.conversion.formula_review import (
+    build_formula_registry,
+    formula_status,
+    load_formula_proposals,
+    load_formula_verdicts,
+)
 from canary.conversion.profiles import DEFAULT_PROFILE
 from canary.conversion.scripts import traced_records
 from canary.conversion.table_registry import RegisteredTable, build_table_registry
 from canary.conversion.table_review import load_table_proposals, load_table_verdicts, table_status
 from canary.conversion.text_layer import TextLayer, load_text_layer
 from canary.conversion.text_review import load_miss_verdicts, miss_status
-from canary.review.page import figure_cards, miss_cards, table_cards, write_review_page
-from canary.review.tabs import ReviewTab, figure_tab, miss_tab, table_tab
+from canary.review.page import figure_cards, formula_cards, miss_cards, table_cards, write_review_page
+from canary.review.tabs import ReviewTab, figure_tab, formula_tab, miss_tab, table_tab
 
 DEFAULT_PDF = Path("specs/local/ISO_11898_1_CAN_bus_link.pdf")
 DEFAULT_DOCLING = CONVERSION_CACHE / DEFAULT_PROFILE
@@ -34,6 +40,8 @@ DEFAULT_OUT = Path("out/review")
 DEFAULT_VERDICTS = Path("specs/local/gold/figure-review.json")
 DEFAULT_TABLE_VERDICTS = Path("specs/local/gold/table-review.json")
 DEFAULT_TABLE_PROPOSALS = Path("specs/local/gold/table-proposals.json")
+DEFAULT_FORMULA_VERDICTS = Path("specs/local/gold/formula-review.json")
+DEFAULT_FORMULA_PROPOSALS = Path("specs/local/gold/formula-proposals.json")
 DEFAULT_EXPLANATIONS = Path("specs/local/gold/text-explanations.json")
 DEFAULT_CONVERSION = Path("out/conversion")
 
@@ -72,6 +80,11 @@ def main(argv: list[str] | None = None) -> int:
         "--table-proposals", type=Path, default=DEFAULT_TABLE_PROPOSALS,
         help="cells prepared for the reviewer to accept",
     )
+    parser.add_argument("--formula-verdicts", type=Path, default=DEFAULT_FORMULA_VERDICTS)
+    parser.add_argument(
+        "--formula-proposals", type=Path, default=DEFAULT_FORMULA_PROPOSALS,
+        help="LaTeX prepared for the reviewer to accept",
+    )
     parser.add_argument("--explanations", type=Path, default=DEFAULT_EXPLANATIONS)
     parser.add_argument(
         "--conversion", type=Path, default=DEFAULT_CONVERSION, help="what canary-convert wrote"
@@ -90,11 +103,13 @@ def main(argv: list[str] | None = None) -> int:
     records = cached_records(args.docling, layer)
     registry = build_registry(load_figure_regions(args.pdf), records)
     tables = table_registry_for(records, layer)
+    formulas = build_formula_registry(records, layer)
     converted = converted_misses(args.conversion)
     misses = converted or []
     tabs = [
         figure_tab(args.verdicts, registry),
         table_tab(args.table_verdicts, tables),
+        formula_tab(args.formula_verdicts, formulas),
         miss_tab(args.explanations, misses),
     ]
     if args.imported:
@@ -108,6 +123,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     verdicts = load_verdicts(args.verdicts)
     table_verdicts = load_table_verdicts(args.table_verdicts)
+    formula_verdicts = load_formula_verdicts(args.formula_verdicts)
     miss_verdicts = load_miss_verdicts(args.explanations)
     index = write_review_page(
         args.out,
@@ -115,6 +131,10 @@ def main(argv: list[str] | None = None) -> int:
             "figures": figure_cards(args.pdf, registry, verdicts, args.out),
             "tables": table_cards(
                 args.pdf, tables, table_verdicts, args.out, load_table_proposals(args.table_proposals)
+            ),
+            "formulas": formula_cards(
+                args.pdf, formulas, formula_verdicts, args.out,
+                load_formula_proposals(args.formula_proposals),
             ),
             "texts": miss_cards(args.pdf, misses, miss_verdicts, args.out),
         },
@@ -136,6 +156,12 @@ def main(argv: list[str] | None = None) -> int:
         )
     else:
         print("No Tables to review yet: run canary-convert first.")
+    judged = [formula_status(f, formula_verdicts) for f in formulas]
+    print(
+        f"{len(formulas)} formulas: {judged.count('verified')} verified, "
+        f"{judged.count('wrong')} wrong, {judged.count('stale')} to recheck, "
+        f"{judged.count('unreviewed')} unreviewed."
+    )
     if converted is None:
         print("No text misses to review yet: run canary-convert (again, if its records changed).")
     else:

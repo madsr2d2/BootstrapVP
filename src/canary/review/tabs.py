@@ -12,8 +12,9 @@ from pathlib import Path
 
 from pydantic import BaseModel
 
-from canary.conversion import figure_review, table_review, text_review
+from canary.conversion import figure_review, formula_review, table_review, text_review
 from canary.conversion.figure_registry import RegisteredFigure
+from canary.conversion.formula_review import RegisteredFormula
 from canary.conversion.table_registry import RegisteredTable
 from canary.conversion.traceability import Miss
 
@@ -57,7 +58,23 @@ def table_tab(path: Path, registry: list[RegisteredTable]) -> ReviewTab[table_re
         load=lambda: [v for _, v in sorted(table_review.load_table_verdicts(path).items())],
         record=lambda v: table_review.record_table_verdict(path, v),
         import_saved=lambda entries: table_review.import_table_verdicts(path, entries, registry),
-        own_field="key",
+        own_field="cells",
+    )
+
+
+def formula_tab(
+    path: Path, registry: list[RegisteredFormula]
+) -> ReviewTab[formula_review.FormulaVerdict]:
+    formulas = {f.key: f for f in registry}
+    return ReviewTab(
+        id="formulas",
+        parse=formula_review.FormulaVerdict.model_validate_json,
+        is_current=lambda v: v.key in formulas
+        and formula_review.is_current(v, formulas[v.key]),
+        load=lambda: list(formula_review.load_formula_verdicts(path).values()),
+        record=lambda v: formula_review.record_formula_verdict(path, v),
+        import_saved=lambda entries: formula_review.import_formula_verdicts(path, entries, registry),
+        own_field="latex",
     )
 
 
