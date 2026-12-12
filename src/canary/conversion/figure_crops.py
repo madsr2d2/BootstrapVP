@@ -105,30 +105,39 @@ def write_figure_crops(crops: list[FigureCrop], path: Path) -> None:
     path.write_text(json.dumps(entries, indent=1))
 
 
-def load_vision_crops(crops_path: Path, verdicts_path: Path) -> list[FigureCrop]:
-    """Every Figure crop, for the vision step; refuses unless every one is still verified.
+def load_verified_crops(
+    crops_path: Path, verdicts_path: Path
+) -> tuple[list[FigureCrop], list[FigureCrop]]:
+    """The crops still verified, and those refused.
 
     A crop is refused when its Figure was not verified, when its verdict is no longer
     the one it was cut under, or when its file is gone.
     """
-    crops = [
-        crop.model_copy(update={"crop_path": crop.crop_path and str(crops_path.parent / crop.crop_path)})
-        for crop in map(FigureCrop.model_validate, json.loads(crops_path.read_text()))
-    ]
     verdicts = load_verdicts(verdicts_path)
-    refused = [
-        crop.number
-        for crop in crops
-        if not crop.verified
-        or crop.crop_path is None
-        or not Path(crop.crop_path).is_file()
-        or crop.number not in verdicts
-        or not verdicts[crop.number].correct
-        or verdicts[crop.number].fingerprint != crop.verdict_fingerprint
-        or verdicts[crop.number].region not in (None, crop.region)
-    ]
+    verified, refused = [], []
+    for crop in map(FigureCrop.model_validate, json.loads(crops_path.read_text())):
+        if crop.crop_path:
+            crop = crop.model_copy(update={"crop_path": str(crops_path.parent / crop.crop_path)})
+        verdict = verdicts.get(crop.number)
+        current = (
+            crop.verified
+            and crop.crop_path is not None
+            and Path(crop.crop_path).is_file()
+            and verdict is not None
+            and verdict.correct
+            and verdict.fingerprint == crop.verdict_fingerprint
+            and verdict.region in (None, crop.region)
+        )
+        (verified if current else refused).append(crop)
+    return verified, refused
+
+
+def load_vision_crops(crops_path: Path, verdicts_path: Path) -> list[FigureCrop]:
+    """Every Figure crop, for the vision step; refuses unless every one is still verified."""
+    crops, refused = load_verified_crops(crops_path, verdicts_path)
     if refused:
-        raise UnverifiedFigures(f"Figures not verified, or re-reviewed since cut: {refused}")
+        numbers = [crop.number for crop in refused]
+        raise UnverifiedFigures(f"Figures not verified, or re-reviewed since cut: {numbers}")
     return crops
 
 

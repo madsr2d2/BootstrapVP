@@ -4,15 +4,16 @@
 clause records. A human explains a miss in Text review, or marks it Must fix and so leaves
 it unexplained (``text_review``). ``canary-convert`` also writes ``tables.json``: every Table part and
 the verdict its grid was converted under, and ``formulas.json``, the same for formulas.
-Mining loads Clauses only through ``load_mining_clauses``, which refuses any Clause with an
-unexplained miss, or a Table (ADR 0008) or formula (ADR 0006) not verified, mirroring
-``load_vision_crops``.
+Mining loads Clauses only through the gate (``open_gate``, or ``load_mining_clauses`` for all
+or nothing), which refuses any Clause with an unexplained miss, or a Table (ADR 0008) or
+formula (ADR 0006) not verified, mirroring ``load_vision_crops``.
 """
 
 from __future__ import annotations
 
 import hashlib
 import json
+from dataclasses import dataclass
 from pathlib import Path
 
 from pydantic import BaseModel
@@ -40,15 +41,19 @@ CLAUSES_JSON = "clauses.json"
 TRACEABILITY_JSON = "traceability.json"
 
 
-class UntracedClauses(Exception):
+class RefusedClauses(Exception):
+    """Clauses Mining must not see."""
+
+
+class UntracedClauses(RefusedClauses):
     """Clauses Mining must not see: they have unexplained misses, or the report is stale."""
 
 
-class UnverifiedTables(Exception):
+class UnverifiedTables(RefusedClauses):
     """Clauses Mining must not see: they hold a Table not verified, or re-reviewed since."""
 
 
-class UnverifiedFormulas(Exception):
+class UnverifiedFormulas(RefusedClauses):
     """Clauses Mining must not see: they hold a formula not verified, or re-reviewed since."""
 
 
@@ -201,6 +206,94 @@ def converted_misses(conversion_dir: Path) -> list[Miss] | None:
         return None
 
 
+@dataclass(frozen=True)
+class ClauseGate:
+    """The converted Clauses, and what keeps any of them from Mining."""
+
+    records: list[ClauseRecord]
+    """Every record, refused or not: hand on only those ``refusals`` passes."""
+    tables: list[ConvertedTable]
+    unverified_tables: list[ConvertedTable]
+    """Those of ``tables`` not verified, or re-reviewed since the records were written."""
+    unverified_formulas: list[tuple[str, str]]
+    """(Clause ID, which formula)."""
+    open_misses: list[Miss]
+
+    def refusals(self, clause_ids: set[str]) -> list[RefusedClauses]:
+        """Every reason to refuse these Clauses; empty when all of them are fit for Mining."""
+        reasons: list[RefusedClauses] = []
+        tables = [
+            f"{table.key} (Clause {table.clause_id}, p. {table.page})"
+            for table in self.unverified_tables
+            if table.clause_id in clause_ids
+        ]
+        if tables:
+            reasons.append(
+                UnverifiedTables(f"Tables not verified, or re-reviewed since converted: {tables}")
+            )
+        formulas = [label for clause_id, label in self.unverified_formulas if clause_id in clause_ids]
+        if formulas:
+            reasons.append(
+                UnverifiedFormulas(
+                    f"Formulas not verified, or re-reviewed since converted: {formulas}"
+                )
+            )
+        untraced = sorted({m.clause_id for m in self.open_misses if m.clause_id in clause_ids})
+        if untraced:
+            reasons.append(
+                UntracedClauses(f"Clauses with unexplained traceability misses: {untraced}")
+            )
+        return reasons
+
+
+def open_gate(
+    records_dir: Path,
+    traceability_path: Path,
+    explanations_path: Path,
+    tables_path: Path,
+    table_verdicts_path: Path,
+    formulas_path: Path,
+    formula_verdicts_path: Path,
+) -> ClauseGate:
+    """The gate on the clause records as converted, under the verdicts as they stand now.
+
+    Raises ``RefusedClauses`` when the traceability report, the Table review or the Formula
+    review was written for other clause records: then no Clause can be judged.
+    """
+    misses = load_misses(records_dir, traceability_path)
+    review = json.loads(tables_path.read_text())
+    if review["records_digest"] != _records_digest(records_dir):
+        raise UnverifiedTables("Table review is stale: rerun canary-convert")
+    formula_review = json.loads(formulas_path.read_text())
+    if formula_review["records_digest"] != _records_digest(records_dir):
+        raise UnverifiedFormulas("Formula review is stale: rerun canary-convert")
+    records = [
+        ClauseRecord.model_validate(r) for r in json.loads((records_dir / CLAUSES_JSON).read_text())
+    ]
+    tables = [ConvertedTable.model_validate(t) for t in review["tables"]]
+    table_verdicts = load_table_verdicts(table_verdicts_path)
+    formula_verdicts = load_formula_verdicts(formula_verdicts_path)
+    unverified_formulas = [
+        (formula.clause_id, f"{formula.key} (Clause {formula.clause_id}, p. {formula.page})")
+        for formula in map(ConvertedFormula.model_validate, formula_review["formulas"])
+        if not formula.still_verified(formula_verdicts.get(formula.key))
+    ]
+    # One the parser gave no place on a page cannot be reviewed, so it is in no list.
+    unverified_formulas += [
+        (record.clause_id, f"a formula with no place on a page (Clause {record.clause_id})")
+        for record in records
+        for block in record.blocks
+        if block.kind == "formula" and not block.provenance
+    ]
+    return ClauseGate(
+        records=records,
+        tables=tables,
+        unverified_tables=[t for t in tables if not t.still_verified(table_verdicts.get(t.key))],
+        unverified_formulas=unverified_formulas,
+        open_misses=unexplained(misses, load_miss_verdicts(explanations_path)),
+    )
+
+
 def load_mining_clauses(
     records_dir: Path,
     traceability_path: Path,
@@ -216,49 +309,18 @@ def load_mining_clauses(
 
     A Clause is refused when any miss attributed to it lacks a current explanation, or
     when it holds a Table or formula that is not verified or was re-reviewed since the
-    records were written. All are refused when the traceability report, the Table review or
-    the Formula review was written for other clause records.
+    records were written. All are refused when a review is stale (``open_gate``).
     """
-    misses = load_misses(records_dir, traceability_path)
-    review = json.loads(tables_path.read_text())
-    if review["records_digest"] != _records_digest(records_dir):
-        raise UnverifiedTables("Table review is stale: rerun canary-convert")
-    formula_review = json.loads(formulas_path.read_text())
-    if formula_review["records_digest"] != _records_digest(records_dir):
-        raise UnverifiedFormulas("Formula review is stale: rerun canary-convert")
-    records = [
-        ClauseRecord.model_validate(r) for r in json.loads((records_dir / CLAUSES_JSON).read_text())
-    ]
-    if clause_ids is not None:
-        wanted = set(clause_ids)
-        records = [r for r in records if r.clause_id in wanted]
-    asked = {r.clause_id for r in records}
-    verdicts = load_table_verdicts(table_verdicts_path)
-    unverified = [
-        f"{table.key} (Clause {table.clause_id}, p. {table.page})"
-        for table in map(ConvertedTable.model_validate, review["tables"])
-        if table.clause_id in asked and not table.still_verified(verdicts.get(table.key))
-    ]
-    if unverified:
-        raise UnverifiedTables(f"Tables not verified, or re-reviewed since converted: {unverified}")
-    formula_verdicts = load_formula_verdicts(formula_verdicts_path)
-    unverified = [
-        f"{formula.key} (Clause {formula.clause_id}, p. {formula.page})"
-        for formula in map(ConvertedFormula.model_validate, formula_review["formulas"])
-        if formula.clause_id in asked
-        and not formula.still_verified(formula_verdicts.get(formula.key))
-    ]
-    # One the parser gave no place on a page cannot be reviewed, so it is in no list.
-    unverified += [
-        f"a formula with no place on a page (Clause {record.clause_id})"
-        for record in records
-        for block in record.blocks
-        if block.kind == "formula" and not block.provenance
-    ]
-    if unverified:
-        raise UnverifiedFormulas(f"Formulas not verified, or re-reviewed since converted: {unverified}")
-    open_misses = unexplained(misses, load_miss_verdicts(explanations_path))
-    refused = sorted({m.clause_id for m in open_misses if m.clause_id in asked})
-    if refused:
-        raise UntracedClauses(f"Clauses with unexplained traceability misses: {refused}")
+    gate = open_gate(
+        records_dir,
+        traceability_path,
+        explanations_path,
+        tables_path,
+        table_verdicts_path,
+        formulas_path,
+        formula_verdicts_path,
+    )
+    records = [r for r in gate.records if clause_ids is None or r.clause_id in clause_ids]
+    if refusals := gate.refusals({r.clause_id for r in records}):
+        raise refusals[0]
     return records

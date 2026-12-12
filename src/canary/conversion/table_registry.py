@@ -180,7 +180,7 @@ def build_table_registry(records: list[ClauseRecord], layer: TextLayer) -> list[
         holder = holder or clause_record_at(records, line.page, line.bbox[1])
         entries.append(
             RegisteredTable(
-                key=_part_name(line),
+                key=part_name(line.text) or line.text,
                 caption=line.text,
                 clause_id=holder.clause_id if holder else FRONT_MATTER,
                 page=line.page,
@@ -196,7 +196,8 @@ def build_table_registry(records: list[ClauseRecord], layer: TextLayer) -> list[
             uncaptioned[record.clause_id] += 1
         entries.append(
             RegisteredTable(
-                key=_part_name(line) if line else f"{record.clause_id} #{uncaptioned[record.clause_id]}",
+                key=(part_name(line.text) if line else None)
+                or f"{record.clause_id} #{uncaptioned[record.clause_id]}",
                 caption=line.text if line else "",
                 clause_id=record.clause_id,
                 page=block.provenance[0].page,
@@ -211,7 +212,7 @@ def build_table_registry(records: list[ClauseRecord], layer: TextLayer) -> list[
     return [entry.model_copy(update={"key": named(entry.key)}) for entry in entries]
 
 
-def _part_name(line: TextLine) -> str:
-    match = TABLE_CAPTION.match(line.text)
-    assert match is not None
-    return f"Table {match['number']}" + (" (continued)" if match["continued"] else "")
+def part_name(caption: str) -> str | None:
+    """``Table N`` or ``Table N (continued)``, as ``caption`` names it; None for no caption."""
+    match = TABLE_CAPTION.match(caption)
+    return match and f"Table {match['number']}" + (" (continued)" if match["continued"] else "")

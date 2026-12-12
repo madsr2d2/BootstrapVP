@@ -1,6 +1,7 @@
 """Turn a parser-neutral element stream into clause records.
 
-This is the one place that knows ISO conventions: numbered and Annex headings open
+This is where Conversion knows ISO conventions (``canary.mining`` knows how ISO prints
+references): numbered and Annex headings open
 Clauses, ``NOTE``/``EXAMPLE`` blocks are informative, and ``Figure N —`` captions name
 Figures. Parser adapters only have to emit elements in reading order.
 """

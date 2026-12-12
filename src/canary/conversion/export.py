@@ -11,8 +11,9 @@ from pathlib import Path
 from canary.conversion.records import ClauseRecord
 
 
-def _file_stem(clause_id: str) -> str:
-    return re.sub(r"[^A-Za-z0-9.]+", "-", clause_id).strip("-")
+def record_stem(index: int, clause_id: str) -> str:
+    """The file name of a record, without its extension: its place in the records and its ID."""
+    return f"{index:03d}-" + re.sub(r"[^A-Za-z0-9.]+", "-", clause_id).strip("-")
 
 
 def render_markdown(record: ClauseRecord, directory: Path) -> str:
@@ -34,8 +35,7 @@ def write_records(records: list[ClauseRecord], directory: Path) -> None:
         shutil.rmtree(directory)
     directory.mkdir(parents=True)
     for index, record in enumerate(records):
-        name = f"{index:03d}-{_file_stem(record.clause_id)}.md"
-        (directory / name).write_text(render_markdown(record, directory))
+        (directory / f"{record_stem(index, record.clause_id)}.md").write_text(render_markdown(record, directory))
     (directory / "clauses.json").write_text(
         json.dumps([record.model_dump() for record in records], indent=1)
     )
