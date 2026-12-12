@@ -1,7 +1,7 @@
 """build_clause_records: parser-neutral elements -> clause records."""
 
 from canary.conversion.clauses import build_clause_records
-from canary.conversion.records import FRONT_MATTER, Element
+from canary.conversion.records import FRONT_MATTER, Element, Span
 
 
 def heading(text: str, page: int) -> Element:
@@ -90,7 +90,7 @@ def test_a_picture_is_paired_with_the_figure_caption_next_to_it():
     records = build_clause_records(
         [
             heading("6.3 Stacking", 20),
-            Element(kind="picture", page=20, crop_path="p20.png", bbox=(10, 20, 300, 200)),
+            Element(kind="picture", page=20, crop_path="p20.png", provenance=[Span(page=20, bbox=(10, 20, 300, 200))]),
             text("**Figure 4 — How layers talk**", 20),
             text("Prose after the figure.", 20),
             text("Figure 5\xa0— Caption printed before its picture", 21),
@@ -214,3 +214,17 @@ def test_a_bold_run_in_heading_opens_its_clause_and_the_rest_of_the_paragraph_is
     ]
     assert records[1].markdown == "A start mark opens each packet."
     assert records[2].markdown == "The elements follow.\n\n**2** of the bits are **reserved**."
+
+
+def test_a_table_captioned_as_a_figure_names_that_figure():
+    records = build_clause_records(
+        [
+            heading("6.6 Frame layouts", 36),
+            Element(kind="table", page=36, text="| SOF |", caption="Figure 9 — A frame layout"),
+        ]
+    )
+
+    assert [(f.number, f.caption, f.crop_path) for f in records[0].figures] == [
+        (9, "Figure 9 — A frame layout", None)
+    ]
+    assert [(b.kind, b.caption) for b in records[0].blocks] == [("table", "")]

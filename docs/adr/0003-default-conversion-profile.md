@@ -15,7 +15,7 @@ The default Conversion profile is `docling-table-images` (`DEFAULT_PROFILE` in `
 | Caption anchoring | 0.977 | 0.977 | 0.977 |
 
 ¹ Includes the first-run model download.
-² Slightly below #1's 0.969. That is not lost text: the adapter no longer emits an empty table's caption a second time, as table text. Every later row uses the same adapter, so the rerun is the fair baseline.
+² Slightly below #1's 0.969. That is not lost text: the adapter no longer emits an empty table's caption a second time, as table text. Every later row uses the same adapter, so the rerun is the fair baseline. *(Since #6 the adapter also stops emitting a captioned table's caption a second time beside the table, so every docling word ratio in this ADR now reads about 0.003 lower: 0.962 for the default profile. See ADR 0006.)*
 ³ New in this sweep: the share of Figures whose crop overlaps its own caption-anchored region (`load_figure_regions`) with IoU ≥ 0.5. Recall only asks that a crop exists, so a crop of the wrong Figure still counts towards it. 41 of the 43 Figures have a located region (all except Figures 1 and 43).
 
 The 15 frame-layout Figures on pp. 36–47 that docling reads as empty tables now get their crops. #2 counted 17, but in the converted document exactly 15 Figure captions sit on cell-less tables. Of these crops, 14 overlap the caption-anchored region with IoU 0.93 to 0.97. The 15th belongs to a mispairing on p. 37 (see known gaps), so the crops themselves are not badly cut.

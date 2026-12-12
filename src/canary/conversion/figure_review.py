@@ -20,7 +20,7 @@ from typing import Literal
 from pydantic import BaseModel, field_validator
 
 from canary.conversion.figure_registry import RegisteredFigure
-from canary.conversion.records import BBox
+from canary.conversion.records import BBox, Span
 
 ReviewStatus = Literal["unreviewed", "verified", "wrong", "stale"]
 
@@ -121,3 +121,12 @@ def verified_region(figure: RegisteredFigure, verdicts: dict[int, Verdict]) -> B
     if review_status(figure, verdicts) != "verified":
         return None
     return verdicts[figure.number].region or figure.region
+
+
+def verified_regions(registry: list[RegisteredFigure], verdicts: dict[int, Verdict]) -> list[Span]:
+    """The region of each Verified Figure: its text belongs to its crop, not to any block."""
+    return [
+        Span(page=figure.page, bbox=region)
+        for figure in registry
+        if (region := verified_region(figure, verdicts)) is not None
+    ]

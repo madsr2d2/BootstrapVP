@@ -1,0 +1,46 @@
+# Conversion text is traced to the PDF text layer: nothing invented, nothing lost
+
+Every converted block now carries all of docling's `(page, box)` spans, and two checks trace the text back to the Specification's own text layer (`canary.conversion.traceability`). The whole-document word ratio (0.965 in ADR 0003) could hide a lost paragraph offset by a duplicated one; these checks cannot.
+
+- **Nothing invented.** Each text block, Clause heading, table cell and table caption must occur exactly in the characters printed inside its own box, under one fixed normalisation (`text_layer.normalise`). The normalisation covers Unicode compatibility forms, zero-width characters, soft hyphens and line-end hyphenation (a hyphen ending a printed line, which docling writes as `- `), dash and quote variants, a bullet glyph opening a line (written `-` in Markdown), Markdown emphasis and heading marks, and whitespace. There is no fuzzy threshold. The minus sign is not a hyphen. Each substitution used is counted. A Markdown list marker must stand for a list glyph the PDF prints, so a paragraph docling reads as a list item is a miss. A Figure caption must match the caption printed in the PDF.
+- **Nothing lost.** Every printed line must fall inside some block's box (at least half of its characters). These exclusions are explicit and counted: running headers and footers (in the top or bottom 8 % of the page and repeated on at least 3 pages, digits aside), page numbers, the contents list, text inside a Verified Figure's region, and Figure captions (checked against their entry instead). Every `Table N —` caption line must be attached to the table printed directly below it, with no other block's box in between. Only an attached caption line counts as covered.
+
+Each miss is listed in `out/conversion/traceability.json` with its page, box, kind (invented or lost), category and Clause. A lost line belongs to the Clause whose heading precedes it in reading order, and lines before the first heading go to `front-matter`. Formula LaTeX cannot be compared with the text layer. It is counted as unchecked, marked `machine_transcribed` on its block, and the formula block also keeps the plain text from its box (`text_layer`) for a later human review.
+
+## The gate
+
+Mining loads Clauses only through `load_mining_clauses` (`canary.conversion.clause_gate`). It refuses any Clause with an unexplained miss, and all of them if the report was written for other clause records, mirroring `load_vision_crops`. A human explains a miss in `specs/local/gold/text-explanations.json` (gitignored, ADR 0001). The explanation is keyed by a fingerprint of page, box to 0.1 pt, kind and a hash of the normalised text, so it lapses when its miss changes, as a Figure verdict does.
+
+## Measured on ISO 11898-1, default profile
+
+3,967 printed lines. 525 are excluded (185 contents list, 175 headers and footers, 87 page numbers, 45 Figure-caption lines, 33 inside Verified Figure regions). Coverage of the rest is 0.997. Checked: 1,152 text blocks, 260 Clause headings, 478 table cells, 20 table captions (19 `Table N —` captions and one continuation), 43 Figure captions. 14 formulas and 228 contents-list items are unchecked. Before exclusions the checks find 309 misses; 27 remain after exclusions:
+
+| Category | Misses | What it is |
+| :-- | --: | :-- |
+| list marker | 7 | a numbered or keyed list docling flattened into bullet items |
+| header or footer the rules missed | 6 | cover and back pages, printed once (the back-cover lines fall in the last Clause's span) |
+| informative block read as list item | 4 | the 4 NOTE blocks #2 could not find (p. 83) |
+| mislabelled caption | 3 | Table captions docling labels as section headings (pp. 61, 74) |
+| genuinely invented | 3 | a changed bullet glyph, an interleaved layout, a polynomial with superscripts split |
+| box misses its text | 2 | table cells whose text is on the page but outside the cell box |
+| figure caption | 1 | Figure 28's caption, which docling drops (ADR 0005) |
+| formula layout | 1 | a stray fragment of a typeset formula |
+
+The bake-off scores every candidate on misses found, misses after exclusions and coverage (`metrics/bakeoff.json`). pymupdf4llm and marker give no boxes, so their text cannot be traced at all: coverage 0.006. Plain docling without formula enrichment loses every formula region (320 misses).
+
+## Consequences
+
+- docling's table Markdown already carries the caption. The adapter used to emit that caption a second time as a text block. It now attaches the caption to its table instead, and the word ratio of every docling candidate falls by about 0.003 (0.965 to 0.962 on the default profile). A table captioned as a Figure still names that Figure.
+- An enumerated list item keeps the enumerator the PDF prints (`a)`, `[1]`), taken from docling's `marker`, instead of a bullet.
+- The checks only report. Repairing misses from the text layer, a review page for explaining misses, and the human review of formula LaTeX are follow-up work.
+
+## Where this departs from #6's wording
+
+- The issue lists list markers among the normalised forms. Here a Markdown `- ` is equivalent only to a list glyph the PDF prints, so a list marker docling invents is a miss. That is what finds the 4 NOTE blocks.
+- The contents list is excluded from the invented check as well as the lost check, and counted as unchecked. It is never mined, and its dot leaders run past docling's cell boxes.
+- The report is tied to the clause records it checked (`records_digest`); the gate refuses a stale one.
+
+## Considered options
+
+- **A similarity threshold per block**: rejected. A threshold that passes typographic noise also passes a changed word, minus sign or digit.
+- **Trusting docling's furniture labels for headers and footers**: rejected. The exclusion is decided from the PDF (margin position and repetition), so it stays independent of the parser being checked.

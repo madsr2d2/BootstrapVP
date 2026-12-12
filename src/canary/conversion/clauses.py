@@ -73,7 +73,8 @@ def _figure(picture: Element | None, caption: str | None, page: int) -> FigureEn
         caption=caption or "",
         page=page,
         crop_path=picture.crop_path if picture else None,
-        bbox=picture.bbox if picture else None,
+        bbox=picture.provenance[0].bbox if picture and picture.provenance else None,
+        provenance=picture.provenance if picture else [],
     )
 
 
@@ -107,6 +108,13 @@ def _with_figures(elements: list[Element]) -> list[Element | FigureEntry]:
             if caption is None and (caption := next_caption(index + 1, element.page)):
                 used.add(index + 1)
             items.append(_figure(element, caption, element.page))
+        elif element.kind == "table" and FIGURE_CAPTION.match(caption := plain(element.caption)):
+            # A drawing read as a table with cells: its Figure caption still names a Figure.
+            items.append(element.model_copy(update={"caption": "", "caption_provenance": []}))
+            picture = next_picture(index + 1, element.page)
+            if picture is not None:
+                used.add(index + 1)
+            items.append(_figure(picture, caption, element.page))
         elif caption := _caption(element):
             picture = next_picture(index + 1, element.page)
             if picture is None:
@@ -135,6 +143,21 @@ def _split_run_in_headings(elements: list[Element]) -> list[Element]:
         else:
             split.append(element)
     return split
+
+
+def _block(element: Element) -> Block:
+    kind = element.kind if element.kind in ("table", "formula") else "text"
+    return Block(
+        kind=kind,
+        markdown=element.text,
+        page=element.page,
+        informative=kind == "text" and bool(INFORMATIVE.match(plain(element.text))),
+        provenance=element.provenance,
+        cells=element.cells,
+        caption=element.caption,
+        caption_provenance=element.caption_provenance,
+        machine_transcribed=kind == "formula",
+    )
 
 
 def build_clause_records(elements: list[Element]) -> list[ClauseRecord]:
@@ -174,21 +197,16 @@ def build_clause_records(elements: list[Element]) -> list[ClauseRecord]:
                         title=title,
                         page_start=item.page,
                         page_end=item.page,
+                        heading_provenance=item.provenance,
                     )
                 )
             continue
         if annex_title_open and _is_heading_like(item):
             records[-1].title = f"{records[-1].title} {plain(item.text)}".strip()
+            records[-1].heading_provenance = records[-1].heading_provenance + item.provenance
             continue
         annex_title_open = False
         if not item.text.strip():
             continue
-        current(item.page).blocks.append(
-            Block(
-                kind="table" if item.kind == "table" else "text",
-                markdown=item.text,
-                page=item.page,
-                informative=bool(INFORMATIVE.match(plain(item.text))),
-            )
-        )
+        current(item.page).blocks.append(_block(item))
     return records

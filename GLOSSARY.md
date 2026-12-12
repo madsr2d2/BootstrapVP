@@ -51,6 +51,13 @@ The human check of each Figure in the registry: either confirming its region and
 A Figure whose current region and caption pairing a human has confirmed in Figure review. Only Verified Figures go downstream.
 _Avoid_: Checked figure, approved figure
 
+**Traceability miss**:
+A place where converted text departs from the Specification's text layer: text not printed inside its own box (*invented*), or a printed line that no converted block holds (*lost*). Each is located by page and box, classified, and attributed to a Clause.
+_Avoid_: Diff, error, mismatch
+
+**Text explanation**:
+A human's reason why a Traceability miss is acceptable, tied to the miss by fingerprint; it lapses when the miss changes. Only Clauses whose every miss is explained go to Mining.
+
 **Mining**:
 Deriving Requirements from converted Normative text.
 _Avoid_: Extraction, digestion

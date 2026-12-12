@@ -14,10 +14,25 @@ from pydantic import BaseModel
 # The clause_id of the record holding content before the first Clause heading.
 FRONT_MATTER = "front-matter"
 
-ElementKind = Literal["heading", "text", "table", "picture"]
+ElementKind = Literal["heading", "text", "table", "picture", "formula"]
 
 # (x0, y0, x1, y1) in PDF points, origin at the page's top-left corner.
 BBox = tuple[float, float, float, float]
+
+
+class Span(BaseModel):
+    """Where on the PDF page a piece of converted text came from, as the parser says."""
+
+    page: int
+    """1-based PDF page number."""
+    bbox: BBox
+
+
+class Cell(BaseModel):
+    """One table cell's text and where it is printed."""
+
+    text: str
+    provenance: list[Span] = []
 
 
 class Element(BaseModel):
@@ -30,15 +45,31 @@ class Element(BaseModel):
     """1-based PDF page number."""
     crop_path: str | None = None
     """For pictures: the image file the parser cropped."""
-    bbox: BBox | None = None
+    provenance: list[Span] = []
+    """Every (page, box) the parser read this element from, in order."""
+    cells: list[Cell] = []
+    """For tables: each non-empty cell."""
+    caption: str = ""
+    """For tables: the caption attached to it."""
+    caption_provenance: list[Span] = []
 
 
 class Block(BaseModel):
-    kind: Literal["text", "table"]
+    kind: Literal["text", "table", "formula"]
     markdown: str
+    """For tables, the parser's caption (if any) above the pipe table, as ISO prints it."""
     page: int
     informative: bool = False
     """True for NOTE and EXAMPLE blocks: they explain but impose no obligation."""
+    provenance: list[Span] = []
+    """Every (page, box) the block was read from; empty when the parser gives none."""
+    cells: list[Cell] = []
+    caption: str = ""
+    caption_provenance: list[Span] = []
+    text_layer: str | None = None
+    """For formulas: the plain text the PDF's text layer holds inside the formula's box."""
+    machine_transcribed: bool = False
+    """For formulas: the LaTeX was transcribed by a model and no human has checked it."""
 
 
 class FigureEntry(BaseModel):
@@ -48,6 +79,9 @@ class FigureEntry(BaseModel):
     page: int
     crop_path: str | None = None
     bbox: BBox | None = None
+    """The crop's region: the parser's picture box, or the Verified Figure's region."""
+    provenance: list[Span] = []
+    """Every (page, box) the parser read the picture from."""
     verified: bool = False
     """True once the crop and region are a Verified Figure's, not the parser's."""
 
@@ -57,6 +91,8 @@ class ClauseRecord(BaseModel):
     title: str
     page_start: int
     page_end: int
+    heading_provenance: list[Span] = []
+    """Where the Clause's heading is printed: its span runs from here to the next heading."""
     blocks: list[Block] = []
     figures: list[FigureEntry] = []
 

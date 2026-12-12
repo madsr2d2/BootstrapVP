@@ -37,6 +37,8 @@ class FigureRegion(BaseModel):
     caption: str
     """The caption as printed, e.g. ``Figure 9 — ...``, its lines joined if it wraps."""
     caption_top: float
+    caption_bbox: BBox
+    """The printed caption's box, over every line it wraps onto."""
     bbox: tuple[float, float, float, float] | None
     """Union of the vector-drawing clusters above the caption, and of the Figure's Key
     if it has one; None if no drawing was found."""
@@ -71,10 +73,10 @@ def _wrapped_caption(lines, start: int):
 
     A line continues the caption when it is set in the caption's font and size, starts
     within half a line of the line above, overlaps it across, and is no new caption.
-    Returns the joined text and the caption's bottom edge.
+    Returns the joined text and the caption's box.
     """
     text, rect, style = lines[start]
-    parts, last = [text], rect
+    parts, last, whole = [text], rect, rect
     for next_text, next_rect, next_style in lines[start + 1 :]:
         if next_rect.y0 <= last.y0:  # side by side with the line above, not below it
             continue
@@ -84,7 +86,8 @@ def _wrapped_caption(lines, start: int):
             break
         parts.append(next_text)
         last = next_rect
-    return " ".join(parts), last.y1
+        whole = whole | next_rect
+    return " ".join(parts), whole
 
 
 def load_figure_regions(pdf: Path) -> dict[int, FigureRegion]:
@@ -122,13 +125,13 @@ def load_figure_regions(pdf: Path) -> dict[int, FigureRegion]:
             for i, (text, rect, _) in enumerate(styled):
                 match = CAPTION.match(text)
                 if match:
-                    caption_text, bottom = _wrapped_caption(styled, i)
-                    captions.append((int(match["number"]), rect, caption_text, bottom))
+                    caption_text, caption_box = _wrapped_caption(styled, i)
+                    captions.append((int(match["number"]), rect, caption_text, caption_box))
             if not captions:
                 continue
             clusters = page.cluster_drawings()
             floor = 0.0
-            for number, caption, caption_text, caption_bottom in sorted(
+            for number, caption, caption_text, caption_box in sorted(
                 captions, key=lambda c: c[1].y0
             ):
                 key = _key_above(lines, caption, floor)
@@ -142,7 +145,7 @@ def load_figure_regions(pdf: Path) -> dict[int, FigureRegion]:
                         region = pymupdf.Rect(rect)
                     elif region.y0 - rect.y1 <= _FIGURE_GAP:
                         region |= rect
-                floor = caption_bottom
+                floor = caption_box.y1
                 label_words: set[str] = set()
                 if region is not None:
                     inside = {line for origin, line, c in chars if c.strip() and origin in region}
@@ -154,6 +157,7 @@ def load_figure_regions(pdf: Path) -> dict[int, FigureRegion]:
                     page=(page.number or 0) + 1,
                     caption=caption_text,
                     caption_top=caption.y0,
+                    caption_bbox=tuple(caption_box),  # type: ignore[arg-type]
                     bbox=tuple(region) if region is not None else None,  # type: ignore[arg-type]
                     label_words=label_words,
                 )

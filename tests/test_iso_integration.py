@@ -158,3 +158,35 @@ def test_every_verified_figure_is_cropped_from_its_verified_region(tmp_path):
                 image.samples == expected.samples
             )
     assert aligned == 43
+
+
+def test_traceability_on_the_default_profile_finds_the_known_gaps():
+    from canary.bakeoff.cli import DEFAULT_VERDICTS
+    from canary.conversion.figure_review import verified_regions
+    from canary.conversion.text_layer import load_text_layer
+    from canary.conversion.traceability import check_traceability, printed_captions
+
+    workdir = REPO / DEFAULT_OUT / DEFAULT_PROFILE
+    if recorded_wall_seconds(workdir) is None:
+        pytest.skip("default profile not converted yet: run canary-bakeoff")
+    regions = load_figure_regions(PDF)
+    report = check_traceability(
+        build_clause_records(docling.load_elements(workdir)),
+        load_text_layer(PDF),
+        figure_captions=printed_captions(regions),
+        figure_regions=verified_regions(
+            build_registry(regions, []), load_verdicts(REPO / DEFAULT_VERDICTS)
+        ),
+    )
+
+    by_category = {}
+    for miss in report.misses:
+        by_category.setdefault(miss.category, []).append((miss.page, miss.clause_id))
+    # The 4 NOTE blocks #2 could not find are list items docling invented, all on p. 83.
+    assert [page for page, _ in by_category["informative block read as list item"]] == [83] * 4
+    # The 3 Table captions docling labels as section headings (pp. 61 and 74).
+    assert [page for page, _ in by_category["mislabelled caption"]] == [61, 61, 74]
+    # Figure 28's caption, which docling drops (ADR 0005).
+    assert by_category["figure caption"] == [(53, "6.6.21.3.1")]
+    assert report.checked["table caption lines"] == 19
+    assert report.coverage > 0.99

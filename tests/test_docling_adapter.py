@@ -7,6 +7,7 @@ from pathlib import Path
 
 from docling_core.types.doc import (
     BoundingBox,
+    CoordOrigin,
     DocItemLabel,
     DoclingDocument,
     ImageRef,
@@ -90,5 +91,83 @@ def test_a_captioned_table_with_cells_stays_a_table(tmp_path):
     records = build_clause_records(load_elements(tmp_path))
 
     assert records[0].figures == []
-    assert [b.kind for b in records[0].blocks] == ["table", "text"]
+    assert [b.kind for b in records[0].blocks] == ["table"]
     assert "SOF" in records[0].blocks[0].markdown
+
+
+def _span(page: int, top: float, bottom: float) -> ProvenanceItem:
+    """A box from x 50 to 500, ``top`` and ``bottom`` measured from the page's top edge."""
+    box = BoundingBox(
+        l=50, t=800 - top, r=500, b=800 - bottom, coord_origin=CoordOrigin.BOTTOMLEFT
+    )
+    return ProvenanceItem(page_no=page, bbox=box, charspan=(0, 0))
+
+
+def test_a_block_keeps_every_span_docling_gives_it_in_top_left_points(tmp_path):
+    document = _document()
+    document.add_page(page_no=37, size=Size(width=600, height=800))
+    item = document.add_text(label=DocItemLabel.TEXT, text="split over a page", prov=_span(36, 700, 760))
+    item.prov.append(_span(37, 60, 90))
+    _save(document, tmp_path)
+
+    [block] = build_clause_records(load_elements(tmp_path))[0].blocks
+
+    assert [(s.page, s.bbox) for s in block.provenance] == [
+        (36, (50, 700, 500, 760)), (37, (50, 60, 500, 90))
+    ]
+
+
+def test_a_clause_keeps_its_heading_box(tmp_path):
+    document = DoclingDocument(name="spec")
+    document.add_page(page_no=36, size=Size(width=600, height=800))
+    document.add_heading("6.6 Frame layouts", prov=_span(36, 100, 112))
+
+    [record] = build_clause_records(load_elements(_saved(document, tmp_path)))
+
+    assert [(s.page, s.bbox) for s in record.heading_provenance] == [(36, (50, 100, 500, 112))]
+
+
+def _saved(document: DoclingDocument, workdir: Path) -> Path:
+    _save(document, workdir)
+    return workdir
+
+
+def test_a_table_carries_its_cells_with_their_boxes_and_the_caption_printed_above_it(tmp_path):
+    document = _document()
+    cell = TableCell(
+        text="SOF", bbox=BoundingBox(l=60, t=120, r=90, b=130, coord_origin=CoordOrigin.TOPLEFT),
+        start_row_offset_idx=0, end_row_offset_idx=1, start_col_offset_idx=0, end_col_offset_idx=1,
+    )
+    _captioned_table(
+        document, "Table 4 — Bit fields", TableData(num_rows=1, num_cols=1, table_cells=[cell]),
+        image=False,
+    )
+
+    [block] = build_clause_records(load_elements(_saved(document, tmp_path)))[0].blocks
+
+    assert [(c.text, [(s.page, s.bbox) for s in c.provenance]) for c in block.cells] == [
+        ("SOF", [(36, (60, 120, 90, 130))])
+    ]
+    assert block.caption == "Table 4 — Bit fields"
+    assert [s.page for s in block.caption_provenance] == [36]
+    assert block.markdown.startswith("Table 4 — Bit fields\n\n|")
+
+
+def test_a_list_item_keeps_the_enumerator_the_pdf_prints(tmp_path):
+    document = _document()
+    document.add_list_item("first", enumerated=True, marker="a)", prov=_prov(36))
+    document.add_list_item("bullet", enumerated=False, marker="-", prov=_prov(36))
+
+    blocks = build_clause_records(load_elements(_saved(document, tmp_path)))[0].blocks
+
+    assert [b.markdown for b in blocks] == ["a) first", "- bullet"]
+
+
+def test_a_formula_is_a_formula_block_marked_machine_transcribed(tmp_path):
+    document = _document()
+    document.add_formula("x^2", prov=_prov(36))
+
+    [block] = build_clause_records(load_elements(_saved(document, tmp_path)))[0].blocks
+
+    assert (block.kind, block.markdown, block.machine_transcribed) == ("formula", "$$x^2$$", True)
+    assert [s.page for s in block.provenance] == [36]

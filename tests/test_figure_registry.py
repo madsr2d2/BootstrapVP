@@ -11,6 +11,7 @@ def region(number: int, page: int, bbox) -> FigureRegion:
         page=page,
         caption=f"Figure {number} — Layout {number}",
         caption_top=bbox[3] + 10,
+        caption_bbox=(bbox[0], bbox[3] + 10, bbox[2], bbox[3] + 20),
         bbox=bbox,
         label_words=set(),
     )

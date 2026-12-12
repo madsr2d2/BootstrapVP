@@ -20,8 +20,8 @@ from canary.conversion.figure_regions import (  # noqa: F401
     load_figure_regions,
 )
 from canary.conversion.records import FRONT_MATTER
+from canary.conversion.text_layer import LEADER
 
-_LEADER = re.compile(r"\.{4,}\s*(?P<page>[ivxlcdm]+|\d+)\s*$")
 _CONTENTS_ID = re.compile(r"^(?P<id>\d+(?:\.\d+)*|Annex [A-Z])(?:\s+(?P<rest>.*))?$")
 
 
@@ -56,7 +56,7 @@ def _norm(text: str) -> str:
 
 
 def _is_contents_page(text: str) -> bool:
-    return sum(1 for line in text.split("\n") if _LEADER.search(line)) >= 3
+    return sum(1 for line in text.split("\n") if LEADER.search(line)) >= 3
 
 
 def _parse_contents(text: str) -> list[tuple[str, str, str]]:
@@ -72,12 +72,12 @@ def _parse_contents(text: str) -> list[tuple[str, str, str]]:
         if not line:
             continue
         pending.append(line)
-        leader = _LEADER.search(line)
+        leader = LEADER.search(line)
         if not leader:
             continue
         joined = " ".join(pending)
         pending = []
-        heading = _norm(_LEADER.sub("", joined))
+        heading = _norm(LEADER.sub("", joined))
         # Drop running header text that precedes the first entry.
         match = None
         for start in range(len(heading)):

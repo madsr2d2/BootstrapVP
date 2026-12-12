@@ -31,9 +31,11 @@ from canary.conversion.adapters import docling, marker, pymupdf4llm
 from canary.conversion.clauses import build_clause_records
 from canary.conversion.export import write_records
 from canary.conversion.figure_registry import build_registry
-from canary.conversion.figure_review import load_verdicts, review_status
+from canary.conversion.figure_review import load_verdicts, review_status, verified_regions
 from canary.conversion.profiles import PROFILES, NamedProfile, lever
-from canary.conversion.records import ClauseRecord, Element
+from canary.conversion.records import ClauseRecord, Element, Span
+from canary.conversion.text_layer import TextLayer, load_text_layer
+from canary.conversion.traceability import check_traceability, printed_captions
 
 DEFAULT_PDF = Path("specs/local/ISO_11898_1_CAN_bus_link.pdf")
 DEFAULT_OUT = Path("out/bakeoff")
@@ -76,12 +78,27 @@ CANDIDATES = [
 ]
 
 
+def traceability_scores(
+    records: list[ClauseRecord],
+    layer: TextLayer,
+    regions: dict[int, FigureRegion],
+    verified_regions: list[Span],
+) -> dict:
+    """Nothing invented, nothing lost: misses before and after exclusions, and coverage."""
+    counts = check_traceability(
+        records, layer, figure_captions=printed_captions(regions), figure_regions=verified_regions
+    ).counts()
+    keep = ("misses_found", "misses", "coverage", "by_kind", "by_category", "substitutions")
+    return {key: counts[key] for key in keep}
+
+
 def score_candidate(
     records: list[ClauseRecord],
     reference: Reference,
     regions: dict[int, FigureRegion],
     gold: Gold,
     name: str,
+    traceability: dict | None = None,
 ) -> dict:
     labels = {
         n: FigureLabels(page=r.page, words=r.label_words)
@@ -119,6 +136,7 @@ def score_candidate(
             "complete": sum(v is True for v in verdicts),
             "of": len(verdicts),
         },
+        "traceability": traceability,
     }
 
 
@@ -176,6 +194,8 @@ def main(argv: list[str] | None = None) -> int:
     candidates = [c for c in CANDIDATES if not args.only or c.name in args.only]
     reference = load_reference(args.pdf)
     regions = load_figure_regions(args.pdf)
+    layer = load_text_layer(args.pdf)
+    figure_regions = verified_regions(build_registry(regions, []), load_verdicts(args.verdicts))
     gold = load_or_create_gold(args.gold, [c.name for c in CANDIDATES])
 
     previous = json.loads(args.metrics.read_text()) if args.metrics.exists() else {}
@@ -197,7 +217,14 @@ def main(argv: list[str] | None = None) -> int:
             "settings": candidate.settings,
             "wall_seconds": _round(runners.recorded_wall_seconds(workdir)),
             "profiling": _round(runners.recorded_profiling(workdir)),
-            **score_candidate(records, reference, regions, gold, candidate.name),
+            **score_candidate(
+                records,
+                reference,
+                regions,
+                gold,
+                candidate.name,
+                traceability_scores(records, layer, regions, figure_regions),
+            ),
         }
 
     write_checklist(args.gold.with_name("CHECKLIST.md"), gold, args.gold, regions, crop_paths)

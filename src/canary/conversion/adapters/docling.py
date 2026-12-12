@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from canary.conversion.records import Element
+from canary.conversion.records import Cell, Element, Span
 
 # File names of docling's raw output in a work directory.
 DOCLING_JSON = "document.json"
@@ -29,8 +29,36 @@ def _image_file(workdir: Path, uri: str) -> Path | None:
     return None
 
 
+def _spans(document, prov) -> list[Span]:
+    """Every provenance item as a (page, box) span, origin at the page's top-left."""
+    spans = []
+    for item in prov:
+        box = item.bbox.to_top_left_origin(document.pages[item.page_no].size.height)
+        spans.append(Span(page=item.page_no, bbox=(box.l, box.t, box.r, box.b)))
+    return spans
+
+
+def _caption_spans(document, item) -> list[Span]:
+    return [span for ref in item.captions for span in _spans(document, ref.resolve(document).prov)]
+
+
+def _cells(document, table) -> list[Cell]:
+    """Each non-empty cell, with its box when docling gives one."""
+    height = document.pages[table.prov[0].page_no].size.height
+    cells = []
+    for cell in table.data.table_cells:
+        if not cell.text.strip():
+            continue
+        spans = []
+        if cell.bbox is not None:
+            box = cell.bbox.to_top_left_origin(height)
+            spans = [Span(page=table.prov[0].page_no, bbox=(box.l, box.t, box.r, box.b))]
+        cells.append(Cell(text=cell.text, provenance=spans))
+    return cells
+
+
 def _picture(document, item, workdir: Path) -> Element:
-    """A picture element: the item's caption, its saved image as crop, and its box."""
+    """A picture element: the item's caption, its saved image as crop, and its boxes."""
     prov = item.prov[0]
     uri = item.image.uri if item.image else None
     path = _image_file(workdir, str(uri)) if uri else None
@@ -40,13 +68,13 @@ def _picture(document, item, workdir: Path) -> Element:
         if not path.exists():
             path.parent.mkdir(parents=True, exist_ok=True)
             item.image.pil_image.save(path)
-    box = prov.bbox.to_top_left_origin(document.pages[prov.page_no].size.height)
     return Element(
         kind="picture",
         text=item.caption_text(document),
         page=prov.page_no,
         crop_path=str(path) if path else None,
-        bbox=(box.l, box.t, box.r, box.b),
+        provenance=_spans(document, item.prov),
+        caption_provenance=_caption_spans(document, item),
     )
 
 
@@ -76,6 +104,7 @@ def load_elements(workdir: Path) -> list[Element]:
         if not getattr(item, "prov", None) or getattr(item, "self_ref", None) in attached_captions:
             continue
         page = item.prov[0].page_no  # type: ignore[attr-defined]
+        spans = _spans(document, item.prov)  # type: ignore[attr-defined]
         if isinstance(item, PictureItem) or (
             # A captioned table with no cells is a drawing docling read as a table, e.g. a
             # frame layout: its caption decides what it is, and its table image is its crop.
@@ -84,19 +113,30 @@ def load_elements(workdir: Path) -> list[Element]:
             elements.append(_picture(document, item, workdir))
         elif isinstance(item, TableItem):
             elements.append(
-                Element(kind="table", text=item.export_to_markdown(document), page=page)
+                Element(
+                    kind="table",
+                    text=item.export_to_markdown(document),
+                    page=page,
+                    provenance=spans,
+                    cells=_cells(document, item),
+                    caption=item.caption_text(document),
+                    caption_provenance=_caption_spans(document, item),
+                )
             )
-            caption = item.caption_text(document)
-            if caption:
-                elements.append(Element(kind="text", text=caption, page=page))
         elif isinstance(item, (SectionHeaderItem, TitleItem)):
-            elements.append(Element(kind="heading", text=item.text, page=page))
+            elements.append(Element(kind="heading", text=item.text, page=page, provenance=spans))
         elif isinstance(item, FormulaItem):
             # Without formula enrichment docling detects formulas but keeps no text.
             if item.text.strip():
-                elements.append(Element(kind="text", text=f"$${item.text}$$", page=page))
+                elements.append(
+                    Element(kind="formula", text=f"$${item.text}$$", page=page, provenance=spans)
+                )
         elif isinstance(item, ListItem):
-            elements.append(Element(kind="text", text=f"- {item.text}", page=page))
+            # An enumerated item keeps the enumerator the PDF prints, e.g. "a)".
+            marker = item.marker if item.enumerated and item.marker else "-"
+            elements.append(
+                Element(kind="text", text=f"{marker} {item.text}", page=page, provenance=spans)
+            )
         elif isinstance(item, TextItem) and item.self_ref not in attached_captions:
-            elements.append(Element(kind="text", text=item.text, page=page))
+            elements.append(Element(kind="text", text=item.text, page=page, provenance=spans))
     return elements
