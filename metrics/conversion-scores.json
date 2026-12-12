@@ -26,6 +26,11 @@
     "formulas_rebuilt": 14,
     "formulas": 14
   },
+  "clause_numbering": {
+    "clause_records": 311,
+    "printed_headings": 311,
+    "faults": 0
+  },
   "formula_review": {
     "verified": 14,
     "corrected": 0,

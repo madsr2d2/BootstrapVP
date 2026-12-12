@@ -16,7 +16,7 @@ from typing import Literal
 from pydantic import BaseModel
 
 from canary.conversion.clause_gate import ClauseGate, ConvertedTable, RefusedClauses
-from canary.conversion.clauses import plain
+from canary.conversion.clauses import parent_clause, plain
 from canary.conversion.figure_crops import FigureCrop
 from canary.conversion.grid import Grid
 from canary.conversion.records import FRONT_MATTER, Block, ClauseRecord
@@ -113,30 +113,6 @@ def build_bundles(
     return bundles, refused
 
 
-def _parent(clause_id: str) -> str | None:
-    head, _, _ = clause_id.rpartition(".")
-    return f"Annex {head}" if head.isalpha() else head or None
-
-
-def _entries(record: ClauseRecord) -> dict[str, list[Block]]:
-    """The record's blocks, split where another Clause's bare ID is printed on its own.
-
-    ISO numbers its terms (``3.34``) without a heading the parser always sees, so one
-    record may hold several; each is looked up by its own ID.
-    """
-    entries: dict[str, list[Block]] = {record.clause_id: []}
-    siblings_or_own = {_parent(record.clause_id), record.clause_id}
-    current = record.clause_id
-    for block in record.blocks:
-        text = plain(block.markdown) if block.kind == "text" else ""
-        if re.fullmatch(r"[A-Z\d]+(?:\.\d+)+", text) and _parent(text) in siblings_or_own:
-            current = text
-            entries.setdefault(current, [])
-        else:
-            entries[current].append(block)
-    return entries
-
-
 class _Specification:
     """The converted Specification, looked up by what a reference names."""
 
@@ -148,24 +124,18 @@ class _Specification:
         self.unverified_figures = {str(crop.number) for crop in unverified}
         self.unverified_tables = {table.key for table in gate.unverified_tables}
         self.records = {r.clause_id: r for r in reversed(gate.records)}
-        self.holders: dict[str, tuple[ClauseRecord, list[Block]]] = {}
-        """Clause ID, terms included -> the record it is in, and its own blocks there."""
-        for record in gate.records:
-            for clause_id, blocks in _entries(record).items():
-                if clause_id == record.clause_id or clause_id not in self.records:
-                    self.holders.setdefault(clause_id, (record, blocks))
 
     def subclauses(self, clause_id: str) -> list[str]:
         return [
             f"{r.clause_id} {r.title}".strip()
             for r in self.gate.records
-            if _parent(r.clause_id) == clause_id
+            if parent_clause(r.clause_id) == clause_id
         ]
 
     def is_informative(self, clause_id: str) -> bool:
         """Whether the Clause is in an Annex that is marked informative."""
         top = clause_id
-        while (parent := _parent(top)) is not None:
+        while (parent := parent_clause(top)) is not None:
             top = parent
         record = self.records.get(top)
         return record is not None and _INFORMATIVE_ANNEX.match(record.title) is not None
@@ -200,7 +170,7 @@ class _Bundler:
         self.omitted: dict[tuple[str, str], Omission] = {}
 
     def bundle(self) -> ClauseBundle:
-        bundle = ClauseBundle(clause=self._clause(self.record.clause_id, self.record, self.record.blocks))
+        bundle = ClauseBundle(clause=self._clause(self.record))
         # A formula's numbers are its own: \tag{A.1} is no Clause.
         text = "\n\n".join(b.markdown for b in self.record.blocks if b.kind != "formula")
         for reference in find_references(text):
@@ -218,22 +188,19 @@ class _Bundler:
     def _omit(self, reference: str, reason: str) -> None:
         self.omitted.setdefault((reference, reason), Omission(reference=reference, reason=reason))
 
-    def _clause(self, clause_id: str, record: ClauseRecord, blocks: list[Block]) -> BundleClause:
-        """The Clause ``clause_id``: a whole record, or one term inside it."""
-        whole = clause_id == record.clause_id
-        informative = self.specification.is_informative(clause_id)
+    def _clause(self, record: ClauseRecord) -> BundleClause:
+        informative = self.specification.is_informative(record.clause_id)
         figures: list[BundleFigure] = []
-        for entry in record.figures if whole else []:
+        for entry in record.figures:
             if entry.number is None:
                 self._omit(f"Uncaptioned picture, p. {entry.page}", "not a Verified Figure")
             else:
                 figures += self._figure(str(entry.number))
-        pages = [block.page for block in blocks]
         return BundleClause(
-            clause_id=clause_id,
-            title=record.title if whole else "",
-            page_start=record.page_start if whole else min(pages, default=record.page_start),
-            page_end=max(pages, default=record.page_end) if not whole else record.page_end,
+            clause_id=record.clause_id,
+            title=record.title,
+            page_start=record.page_start,
+            page_end=record.page_end,
             blocks=[
                 BundleBlock(
                     kind=block.kind,
@@ -242,26 +209,25 @@ class _Bundler:
                     informative=block.informative or informative,
                     grid=block.grid if block.kind == "table" else None,
                 )
-                for block in blocks
+                for block in record.blocks
             ],
             figures=figures,
-            subclauses=self.specification.subclauses(clause_id),
+            subclauses=self.specification.subclauses(record.clause_id),
         )
 
     def _referenced_clause(self, reference: Reference) -> list[BundleClause]:
-        holder = self.specification.holders.get(reference.id)
-        if holder is None:
+        record = self.specification.records.get(reference.id)
+        if record is None:
             if reference.certain:
                 self._omit(reference.label, NOT_FOUND)
             return []
-        record, blocks = holder
         if record.clause_id == self.record.clause_id:
             return []
         if reasons := self.specification.gate.refusals({record.clause_id}):
             why = "; ".join(str(reason) for reason in reasons)
             self._omit(reference.label, f"refused by the Clause gate: {why}")
             return []
-        return [self._clause(reference.id, record, blocks)]
+        return [self._clause(record)]
 
     def _referenced_table(self, reference: Reference) -> list[BundleTable]:
         parts = self.specification.table_parts(reference.id)

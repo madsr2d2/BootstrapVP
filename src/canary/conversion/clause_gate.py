@@ -3,10 +3,11 @@
 ``canary-convert`` writes every traceability miss to ``traceability.json`` beside the
 clause records. A human explains a miss in Text review, or marks it Must fix and so leaves
 it unexplained (``text_review``). ``canary-convert`` also writes ``tables.json``: every Table part and
-the verdict its grid was converted under, and ``formulas.json``, the same for formulas.
+the verdict its grid was converted under, ``formulas.json``, the same for formulas, and
+``numbering.json``: every fault in the Clause numbering (``clause_numbering``).
 Mining loads Clauses only through the gate (``open_gate``, or ``load_mining_clauses`` for all
 or nothing), which refuses any Clause with an unexplained miss, or a Table (ADR 0008) or
-formula (ADR 0006) not verified, mirroring ``load_vision_crops``.
+formula (ADR 0006) not verified, or a numbering fault (ADR 0011), mirroring ``load_vision_crops``.
 """
 
 from __future__ import annotations
@@ -18,6 +19,7 @@ from pathlib import Path
 
 from pydantic import BaseModel
 
+from canary.conversion.clause_numbering import NumberingFault
 from canary.conversion.formula_review import (
     FormulaVerdict,
     RegisteredFormula,
@@ -39,6 +41,7 @@ from canary.conversion.traceability import Miss, TraceabilityReport
 
 CLAUSES_JSON = "clauses.json"
 TRACEABILITY_JSON = "traceability.json"
+NUMBERING_JSON = "numbering.json"
 
 
 class RefusedClauses(Exception):
@@ -55,6 +58,10 @@ class UnverifiedTables(RefusedClauses):
 
 class UnverifiedFormulas(RefusedClauses):
     """Clauses Mining must not see: they hold a formula not verified, or re-reviewed since."""
+
+
+class MisnumberedClauses(RefusedClauses):
+    """Clauses Mining must not see: their Clause IDs or extents are not as the PDF prints them."""
 
 
 class ConvertedFormula(BaseModel):
@@ -187,6 +194,24 @@ def write_formula_review(
     path.write_text(json.dumps(document, indent=1, ensure_ascii=False) + "\n")
 
 
+def write_numbering(faults: list[NumberingFault], path: Path, records_dir: Path) -> None:
+    """Write every fault the numbering check found in these clause records."""
+    document = {
+        "records_digest": _records_digest(records_dir),
+        "faults": [fault.model_dump() for fault in faults],
+    }
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(document, indent=1, ensure_ascii=False) + "\n")
+
+
+def _load_numbering(records_dir: Path, path: Path) -> list[NumberingFault]:
+    """The faults; refuses a check never made, or made for other clause records."""
+    check = json.loads(path.read_text()) if path.exists() else {}
+    if check.get("records_digest") != _records_digest(records_dir):
+        raise MisnumberedClauses("Clause numbering not checked on these records: rerun canary-convert")
+    return [NumberingFault.model_validate(fault) for fault in check["faults"]]
+
+
 def load_misses(records_dir: Path, traceability_path: Path) -> list[Miss]:
     """Every miss in the report; refuses one written for other clause records."""
     report = json.loads(traceability_path.read_text())
@@ -218,10 +243,20 @@ class ClauseGate:
     unverified_formulas: list[tuple[str, str]]
     """(Clause ID, which formula)."""
     open_misses: list[Miss]
+    numbering_faults: list[NumberingFault]
 
     def refusals(self, clause_ids: set[str]) -> list[RefusedClauses]:
         """Every reason to refuse these Clauses; empty when all of them are fit for Mining."""
         reasons: list[RefusedClauses] = []
+        misnumbered = [
+            f"{fault.clause_id} {fault.reason}"
+            for fault in self.numbering_faults
+            if fault.clause_id in clause_ids
+        ]
+        if misnumbered:
+            reasons.append(
+                MisnumberedClauses(f"Clause numbering not as printed: {'; '.join(misnumbered)}")
+            )
         tables = [
             f"{table.key} (Clause {table.clause_id}, p. {table.page})"
             for table in self.unverified_tables
@@ -254,11 +289,13 @@ def open_gate(
     table_verdicts_path: Path,
     formulas_path: Path,
     formula_verdicts_path: Path,
+    numbering_path: Path,
 ) -> ClauseGate:
     """The gate on the clause records as converted, under the verdicts as they stand now.
 
-    Raises ``RefusedClauses`` when the traceability report, the Table review or the Formula
-    review was written for other clause records: then no Clause can be judged.
+    Raises ``RefusedClauses`` when the traceability report, the Table review, the Formula
+    review or the numbering check was written for other clause records: then no Clause can
+    be judged.
     """
     misses = load_misses(records_dir, traceability_path)
     review = json.loads(tables_path.read_text())
@@ -267,6 +304,7 @@ def open_gate(
     formula_review = json.loads(formulas_path.read_text())
     if formula_review["records_digest"] != _records_digest(records_dir):
         raise UnverifiedFormulas("Formula review is stale: rerun canary-convert")
+    numbering_faults = _load_numbering(records_dir, numbering_path)
     records = [
         ClauseRecord.model_validate(r) for r in json.loads((records_dir / CLAUSES_JSON).read_text())
     ]
@@ -291,6 +329,7 @@ def open_gate(
         unverified_tables=[t for t in tables if not t.still_verified(table_verdicts.get(t.key))],
         unverified_formulas=unverified_formulas,
         open_misses=unexplained(misses, load_miss_verdicts(explanations_path)),
+        numbering_faults=numbering_faults,
     )
 
 
@@ -302,13 +341,14 @@ def load_mining_clauses(
     table_verdicts_path: Path,
     formulas_path: Path,
     formula_verdicts_path: Path,
+    numbering_path: Path,
     *,
     clause_ids: list[str] | None = None,
 ) -> list[ClauseRecord]:
     """The Clauses asked for (all by default); refuses unless every one is fit for Mining.
 
-    A Clause is refused when any miss attributed to it lacks a current explanation, or
-    when it holds a Table or formula that is not verified or was re-reviewed since the
+    A Clause is refused when any miss attributed to it lacks a current explanation, when
+    it fails the numbering check, or when it holds a Table or formula that is not verified or was re-reviewed since the
     records were written. All are refused when a review is stale (``open_gate``).
     """
     gate = open_gate(
@@ -319,6 +359,7 @@ def load_mining_clauses(
         table_verdicts_path,
         formulas_path,
         formula_verdicts_path,
+        numbering_path,
     )
     records = [r for r in gate.records if clause_ids is None or r.clause_id in clause_ids]
     if refusals := gate.refusals({r.clause_id for r in records}):

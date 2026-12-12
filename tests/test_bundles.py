@@ -7,9 +7,11 @@ import pytest
 
 from canary.conversion.clause_gate import (
     write_formula_review,
+    write_numbering,
     write_table_review,
     write_traceability,
 )
+from canary.conversion.clause_numbering import NumberingFault
 from canary.conversion.export import write_records
 from canary.conversion.figure_crops import FigureCrop, write_figure_crops
 from canary.conversion.figure_review import Verdict, record_verdict
@@ -37,6 +39,7 @@ class Conversion:
         unverified_tables: tuple[str, ...] = (),
         figures: dict[int, bool] | None = None,
         untraced: tuple[str, ...] = (),
+        misnumbered: tuple[str, ...] = (),
     ) -> None:
         write_records(list(records), self.conversion / "records")
         misses = [
@@ -71,6 +74,8 @@ class Conversion:
             registry, verdicts, self.conversion / "tables.json", self.conversion / "records"
         )
         write_formula_review([], {}, self.conversion / "formulas.json", self.conversion / "records")
+        faults = [NumberingFault(clause_id=c, reason="has 2 records") for c in misnumbered]
+        write_numbering(faults, self.conversion / "numbering.json", self.conversion / "records")
         self.write_figures(figures or {})
 
     def write_figures(self, figures: dict[int, bool]) -> None:
@@ -212,32 +217,17 @@ def test_a_clause_referred_to_lists_its_sub_clauses_instead_of_holding_their_tex
     assert "2.1 Errors" in spec.markdown("1")
 
 
-def test_a_term_defined_inside_another_record_is_resolved_to_its_own_entry(spec):
+def test_a_clause_that_fails_the_numbering_check_gets_no_bundle(spec, capsys):
     spec.write(
-        clause(
-            "3.1", 100, text("the bus", 120), text("3.2", 140), text("idle", 160),
-            text("no traffic", 180), text("3.3", 200), text("node", 220),
-        ),
-        clause("4", 300, text("Once idle is detected (see 3.2), and the bus (3.1).", 320)),
+        clause("1", 100, text("See 2.1.", 120)), clause("2.1", 200, text("Detail.", 220)),
+        misnumbered=("2.1",),
     )  # fmt: skip
-    spec.bundle()
 
-    idle, bus = spec.read("4")["clauses"]
+    assert spec.bundle() == 0
 
-    assert [b["markdown"] for b in idle["blocks"]] == ["idle", "no traffic"]
-    assert (idle["clause_id"], [b["markdown"] for b in bus["blocks"]]) == ("3.2", ["the bus"])
-
-
-def test_a_term_defined_under_the_heading_of_its_parent_is_resolved(spec):
-    spec.write(
-        clause("3", 100, text("Terms.", 120), text("3.1", 140), text("ripe", 160)),
-        clause("4", 300, text("Apples that are ripe (3.1).", 320)),
-    )
-    spec.bundle()
-
-    [ripe] = spec.read("4")["clauses"]
-
-    assert (ripe["clause_id"], [b["markdown"] for b in ripe["blocks"]]) == ("3.1", ["ripe"])
+    assert spec.ids() == ["1"]
+    assert "2.1 has 2 records" in capsys.readouterr().out
+    assert "2.1 has 2 records" in omitted(spec.read("1"))["Clause 2.1"]
 
 
 def test_a_verified_table_referred_to_comes_as_its_grid_in_every_part(spec):

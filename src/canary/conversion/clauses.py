@@ -47,8 +47,10 @@ def _is_heading_like(element: Element) -> bool:
     )
 
 
-def _clause_heading(element: Element) -> tuple[str, str] | None:
+def clause_heading(element: Element) -> tuple[str, str] | None:
     """(Clause ID, title) if this element opens a Clause."""
+    if element.clause_id:
+        return element.clause_id, plain(element.text)[len(element.clause_id) :].strip()
     if not _is_heading_like(element):
         return None
     text = plain(element.text)
@@ -56,6 +58,12 @@ def _clause_heading(element: Element) -> tuple[str, str] | None:
         return text, ""
     match = _HEADING.match(text)
     return (match["id"], match["title"]) if match else None
+
+
+def parent_clause(clause_id: str) -> str | None:
+    """The Clause this one is a direct sub-clause of: ``Annex A`` for ``A.1``; None at the top."""
+    head, _, _ = clause_id.rpartition(".")
+    return f"Annex {head}" if head.isalpha() else head or None
 
 
 def _caption(element: Element) -> str | None:
@@ -197,7 +205,7 @@ def build_clause_records(elements: list[Element]) -> list[ClauseRecord]:
             current(item.page).figures.append(item)
             continue
 
-        heading = _clause_heading(item)
+        heading = clause_heading(item)
         if heading:
             clause_id, title = heading
             annex_title_open = clause_id.startswith("Annex") and not title

@@ -13,6 +13,7 @@ from pathlib import Path
 from pydantic import BaseModel
 
 from canary.conversion.clauses import INFORMATIVE
+from canary.conversion.contents import contents_entries
 # Re-exported: Conversion scoring scores against the same Figure regions Conversion uses.
 from canary.conversion.figure_regions import (  # noqa: F401
     CAPTION,
@@ -21,8 +22,6 @@ from canary.conversion.figure_regions import (  # noqa: F401
 )
 from canary.conversion.records import FRONT_MATTER
 from canary.conversion.text_layer import LEADER
-
-_CONTENTS_ID = re.compile(r"^(?P<id>\d+(?:\.\d+)*|Annex [A-Z])(?:\s+(?P<rest>.*))?$")
 
 
 class TocEntry(BaseModel):
@@ -51,44 +50,8 @@ class Reference(BaseModel):
         return sum(self.informative_per_page.values())
 
 
-def _norm(text: str) -> str:
-    return re.sub(r"[ \t]+", " ", text.replace("\xa0", " ")).strip()
-
-
 def _is_contents_page(text: str) -> bool:
     return sum(1 for line in text.split("\n") if LEADER.search(line)) >= 3
-
-
-def _parse_contents(text: str) -> list[tuple[str, str, str]]:
-    """(clause_id, title, printed page) for each numbered or Annex entry.
-
-    Entries wrap: an ID may sit alone on a line, and a title may run over several
-    lines until the dot leader and page number close it.
-    """
-    entries: list[tuple[str, str, str]] = []
-    pending: list[str] = []
-    for raw in text.split("\n"):
-        line = _norm(raw)
-        if not line:
-            continue
-        pending.append(line)
-        leader = LEADER.search(line)
-        if not leader:
-            continue
-        joined = " ".join(pending)
-        pending = []
-        heading = _norm(LEADER.sub("", joined))
-        # Drop running header text that precedes the first entry.
-        match = None
-        for start in range(len(heading)):
-            if start == 0 or heading[start - 1] == " ":
-                match = _CONTENTS_ID.match(heading[start:])
-                if match and match["rest"]:
-                    break
-                match = None
-        if match:
-            entries.append((match["id"], _norm(match["rest"]), leader["page"]))
-    return entries
 
 
 def _heading_pattern(entry: TocEntry) -> re.Pattern[str]:
@@ -107,7 +70,7 @@ def build_reference(page_texts: list[str], page_labels: list[str]) -> Reference:
 
     toc: list[TocEntry] = []
     for number in sorted(contents_pages):
-        for clause_id, title, printed in _parse_contents(page_texts[number - 1]):
+        for clause_id, title, printed in contents_entries(page_texts[number - 1]):
             if printed in pdf_page:
                 toc.append(TocEntry(clause_id=clause_id, title=title, page=pdf_page[printed]))
 

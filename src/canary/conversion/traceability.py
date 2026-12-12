@@ -36,7 +36,7 @@ from canary.conversion.figure_regions import FigureRegion
 from canary.conversion.records import FRONT_MATTER, BBox, Block, ClauseRecord, Span
 from canary.conversion.table_registry import TABLE_CAPTION, directly_below
 from canary.conversion.table_registry import inside as _inside
-from canary.conversion.text_layer import TextLayer, TextLine, normalise, without_scripts
+from canary.conversion.text_layer import TextLayer, TextLine, masked, normalise, without_scripts
 
 MissKind = Literal["invented", "lost"]
 MissCategory = Literal[
@@ -58,11 +58,6 @@ MissCategory = Literal[
     # either
     "figure caption",
 ]
-
-MARGIN = 0.08
-"""Share of the page height, at top and at bottom, where running headers and footers sit."""
-RUNNING_PAGES = 3
-"""A margin line printed on at least this many pages (digits aside) is a running header or footer."""
 
 _PAGE_NUMBER = re.compile(r"^(?:\d+|[ivxlcdm]+)$", re.I)
 _PRIVATE_USE = re.compile("[-]")  # bracket pieces of typeset formulas
@@ -279,24 +274,10 @@ class _Checker:
 
     # -- nothing lost ----------------------------------------------------------
 
-    def running_lines(self) -> set[str]:
-        """Margin texts, digits masked, printed on at least ``RUNNING_PAGES`` pages."""
-        pages: dict[str, set[int]] = {}
-        for page in self.layer.pages:
-            for line in self.layer.lines(page):
-                if self.in_margin(line):
-                    pages.setdefault(_masked(line.text), set()).add(page)
-        return {text for text, seen in pages.items() if len(seen) >= RUNNING_PAGES}
-
-    def in_margin(self, line: TextLine) -> bool:
-        height = self.layer.sizes[line.page][1]
-        centre = (line.bbox[1] + line.bbox[3]) / 2
-        return centre <= MARGIN * height or centre >= (1 - MARGIN) * height
-
     def exclusion(self, line: TextLine, running: set[str]) -> str | None:
-        if self.in_margin(line) and _PAGE_NUMBER.match(line.text):
+        if self.layer.in_margin(line) and _PAGE_NUMBER.match(line.text):
             return "page number"
-        if self.in_margin(line) and _masked(line.text) in running:
+        if self.layer.in_margin(line) and masked(line.text) in running:
             return "header or footer"
         if self.layer.is_contents_page(line.page):
             return "contents list"
@@ -312,7 +293,7 @@ class _Checker:
     def lost_category(self, line: TextLine) -> MissCategory:
         if _inside(line, self.table_spans):
             return "dropped table cell"
-        if self.in_margin(line):
+        if self.layer.in_margin(line):
             return "header or footer the rules missed"
         if _PRIVATE_USE.search(line.text):
             return "formula layout"
@@ -350,7 +331,7 @@ class _Checker:
                     in_tables += [span for cell in block.cells for span in cell.provenance]
         covering_on, in_tables_on = _by_page(covering), _by_page(in_tables)
 
-        running = self.running_lines()
+        running = self.layer.running_lines()
         lines = covered = 0
         for page in sorted(self.layer.pages):
             for line in self.layer.lines(page):
@@ -414,10 +395,6 @@ def _by_page(spans: list[Span]) -> dict[int, list[Span]]:
 def _around(boxes: list[BBox]) -> BBox:
     x0, y0, x1, y1 = zip(*boxes, strict=True)
     return min(x0), min(y0), max(x1), max(y1)
-
-
-def _masked(text: str) -> str:
-    return re.sub(r"\d+", "#", text)
 
 
 def _overlap(a: BBox, b: BBox) -> bool:

@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from collections import Counter
 
+from canary.conversion.clause_headings import with_printed_headings
 from canary.conversion.clauses import build_clause_records
 from canary.conversion.grid import pipe_table
 from canary.conversion.records import ClauseRecord, Element, Span, lies_in
@@ -69,7 +70,8 @@ def rebuilt_records(elements: list[Element], layer: TextLayer) -> list[ClauseRec
 
     Conversion scoring judges the parser's own output instead (``scripts.traced_records``).
     """
-    return build_clause_records(with_rebuilt(with_scripts(elements, layer), layer))
+    elements = with_rebuilt(with_scripts(elements, layer), layer)
+    return build_clause_records(with_printed_headings(elements, layer))
 
 
 def rebuild_counts(records: list[ClauseRecord]) -> dict[str, int]:

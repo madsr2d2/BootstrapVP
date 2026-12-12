@@ -271,3 +271,29 @@ def test_every_table_and_formula_is_rebuilt_and_every_table_as_the_human_verifie
     assert same == 27
     counts = rebuild_counts(records)
     assert (counts["formulas_rebuilt"], counts["formulas"], counts["tables_rebuilt"]) == (14, 14, 4)
+
+
+def test_every_clause_and_term_has_a_record_numbered_as_the_pdf_prints_it():
+    from canary.conversion.clause_headings import printed_headings
+    from canary.conversion.clause_numbering import check_numbering
+    from canary.conversion.contents import contents_clause_ids
+    from canary.conversion.rebuild import rebuilt_records
+    from canary.conversion.text_layer import load_text_layer
+
+    workdir = REPO / DEFAULT_OUT / DEFAULT_PROFILE
+    if recorded_wall_seconds(workdir) is None:
+        pytest.skip("default profile not converted yet: run canary-score")
+    layer = load_text_layer(PDF)
+    records = rebuilt_records(docling.load_elements(workdir), layer)
+
+    assert check_numbering(records, layer) == []
+    assert (len(printed_headings(layer)), len(contents_clause_ids(layer))) == (311, 97)
+    terms = [r for r in records if r.clause_id.startswith("3.")]
+    assert [r.clause_id for r in terms] == [f"3.{n}" for n in range(1, 57)]
+    assert all(r.title and r.blocks for r in terms)
+    assert len({(r.heading_provenance[0].page, r.heading_provenance[0].bbox) for r in terms}) == 56
+
+    # One gone is noticed, the last one too, and charged to the one before.
+    for before, gone in (("3", "3.1"), ("3.33", "3.34"), ("3.55", "3.56")):
+        rest = [r for r in records if r.clause_id != gone]
+        assert [f.clause_id for f in check_numbering(rest, layer)] == [before]

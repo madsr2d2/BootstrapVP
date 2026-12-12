@@ -16,6 +16,7 @@ from pathlib import Path
 
 from canary.conversion.clause_gate import (
     CLAUSES_JSON,
+    NUMBERING_JSON,
     TRACEABILITY_JSON,
     RefusedClauses,
     open_gate,
@@ -62,6 +63,7 @@ def main(argv: list[str] | None = None) -> int:
             args.table_verdicts,
             args.conversion / FORMULAS_JSON,
             args.formula_verdicts,
+            args.conversion / NUMBERING_JSON,
         )
     except RefusedClauses as refusal:
         print(f"No bundles written: {refusal}", file=sys.stderr)

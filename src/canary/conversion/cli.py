@@ -3,7 +3,8 @@
 Writes ``out/conversion/``: the clause records (Markdown plus ``clauses.json``), each
 Figure pinned to its Verified Figure's crop and each Verified Table's grid in place,
 ``figure-crops.json`` with every crop's provenance, ``tables.json`` with every Table part
-and its review, ``formulas.json`` with the same for formulas, and ``traceability.json`` listing every Traceability miss (converted text
+and its review, ``formulas.json`` with the same for formulas, ``numbering.json`` with every
+fault in the Clause numbering against the PDF, and ``traceability.json`` listing every Traceability miss (converted text
 invented or lost against the PDF's text layer), with its Clause and what was decided on it.
 Misses that can be repaired mechanically are, and the repair is recorded (``repairs``).
 Figures, Tables and formulas are verified, and misses explained, with ``canary-review``. Everything
@@ -21,11 +22,14 @@ from pathlib import Path
 from canary.conversion.runner import CONVERSION_CACHE, PROFILE_JSON, run_docling
 from canary.conversion.adapters import docling
 from canary.conversion.clause_gate import (
+    NUMBERING_JSON,
     TRACEABILITY_JSON,
     write_formula_review,
+    write_numbering,
     write_table_review,
     write_traceability,
 )
+from canary.conversion.clause_numbering import check_numbering
 from canary.conversion.export import write_records
 from canary.conversion.figure_crops import cut_figure_crops, pin_figure_crops, write_figure_crops
 from canary.conversion.figure_registry import build_registry
@@ -39,6 +43,7 @@ from canary.conversion.formula_review import (
 )
 from canary.conversion.profiles import DEFAULT_PROFILE, profile_named
 from canary.conversion.rebuild import rebuild_counts, rebuilt_records
+from canary.conversion.records import FRONT_MATTER
 from canary.conversion.repairs import repair_counts, repair_misses
 from canary.conversion.table_registry import attach_table_captions, build_table_registry
 from canary.conversion.table_review import (
@@ -103,6 +108,7 @@ def main(argv: list[str] | None = None) -> int:
         figure_regions=verified_regions(registry, verdicts),
         table_regions=verified_table_regions(tables, table_verdicts),
     )
+    faults = check_numbering(pinned, layer)
     miss_verdicts = load_miss_verdicts(args.explanations)
 
     write_records(pinned, args.out / "records")
@@ -111,9 +117,14 @@ def main(argv: list[str] | None = None) -> int:
     write_formula_review(
         formulas, formula_verdicts, args.out / FORMULAS_JSON, args.out / "records"
     )
+    write_numbering(faults, args.out / NUMBERING_JSON, args.out / "records")
     write_figure_crops(crops, args.out / FIGURE_CROPS_JSON)
     shutil.copy(args.docling / PROFILE_JSON, args.out / PROFILE_JSON)
 
+    numbered = sum(r.clause_id != FRONT_MATTER for r in pinned)
+    print(f"{numbered} Clause records; {len(faults)} Numbering faults against the PDF.")
+    for fault in faults:
+        print(f"  Not for Mining: {fault.clause_id} {fault.reason}")
     verified = [c for c in crops if c.verified]
     sources = Counter(c.source for c in verified)
     print(f"{len(verified)} of {len(crops)} Figures verified and cropped ({dict(sources)}).")

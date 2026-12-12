@@ -42,6 +42,8 @@ from canary.conversion.runner import (
 from canary.conversion.clause_gate import converted_misses
 from canary.conversion.export import write_records
 from canary.conversion.figure_registry import build_registry
+from canary.conversion.clause_headings import printed_headings
+from canary.conversion.clause_numbering import check_numbering
 from canary.conversion.figure_review import load_verdicts, review_status, verified_regions
 from canary.conversion.formula_review import (
     build_formula_registry,
@@ -50,7 +52,7 @@ from canary.conversion.formula_review import (
 )
 from canary.conversion.profiles import DEFAULT_PROFILE, PROFILES, NamedProfile, lever
 from canary.conversion.rebuild import rebuild_counts, rebuilt_records
-from canary.conversion.records import ClauseRecord, Element, Span
+from canary.conversion.records import FRONT_MATTER, ClauseRecord, Element, Span
 from canary.conversion.scripts import traced_records
 from canary.conversion.table_registry import RegisteredTable, build_table_registry
 from canary.conversion.table_review import load_table_verdicts, table_status
@@ -189,6 +191,15 @@ def _default_records(workdir: Path, layer: TextLayer) -> list[ClauseRecord]:
     if recorded_wall_seconds(workdir) is None:
         return []
     return rebuilt_records(docling.load_elements(workdir), layer)
+
+
+def clause_numbering_counts(records: list[ClauseRecord], layer: TextLayer) -> dict:
+    """The Clauses Conversion gives a record, the headings printed, and the faults between them."""
+    return {
+        "clause_records": sum(r.clause_id != FRONT_MATTER for r in records),
+        "printed_headings": len(printed_headings(layer)),
+        "faults": len(check_numbering(records, layer)) if records else None,
+    }
 
 
 def _table_review(registry: list[RegisteredTable], verdicts_path: Path) -> dict:
@@ -332,6 +343,7 @@ def main(argv: list[str] | None = None) -> int:
         "figure_review": _figure_review(regions, args.verdicts),
         "table_review": _table_review(tables, args.table_verdicts),
         "rebuilt_from_pdf": rebuild_counts(default_records),
+        "clause_numbering": clause_numbering_counts(default_records, layer),
         "formula_review": formula_review_counts(default_records, layer, args.formula_verdicts),
         "text_review": text_review_counts(args.conversion, args.explanations),
         "candidates": _round(results),

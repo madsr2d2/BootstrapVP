@@ -2,17 +2,21 @@
 
 import json
 
+import pymupdf
 import pytest
 from pydantic import ValidationError
 
 from canary.conversion.clause_gate import (
+    MisnumberedClauses,
     UntracedClauses,
     UnverifiedTables,
     load_mining_clauses,
     write_formula_review,
+    write_numbering,
     write_table_review,
     write_traceability,
 )
+from canary.conversion.clause_numbering import NumberingFault, check_numbering
 from canary.conversion.export import write_records
 from canary.conversion.records import ClauseRecord
 from canary.conversion.table_registry import build_table_registry
@@ -61,11 +65,12 @@ RECORDS = [
 def converted(tmp_path):
     """Write records and their traceability report as ``canary-convert`` does."""
 
-    def write(*misses: Miss, records=RECORDS):
+    def write(*misses: Miss, records=RECORDS, faults=()):
         write_records(records, tmp_path / "records")
         write_traceability(report(*misses), tmp_path / "traceability.json", tmp_path / "records")
         write_table_review([], {}, tmp_path / "tables.json", tmp_path / "records")
         write_formula_review([], {}, tmp_path / "formulas.json", tmp_path / "records")
+        write_numbering(list(faults), tmp_path / "numbering.json", tmp_path / "records")
         return tmp_path
 
     return write
@@ -80,6 +85,7 @@ def load(out, ids=None):
         out / "table-review.json",
         out / "formulas.json",
         out / "formula-review.json",
+        out / "numbering.json",
         clause_ids=ids,
     )
 
@@ -179,6 +185,51 @@ def test_a_report_written_for_other_records_is_refused(converted):
         load(out)
 
 
+# -- Numbering ------------------------------------------------------------------
+
+FAULT = NumberingFault(clause_id="2", reason="holds the text of 2.1, which has no record")
+
+
+def test_a_clause_that_fails_the_numbering_check_is_refused_with_the_reason(converted):
+    out = converted(faults=[FAULT])
+
+    with pytest.raises(MisnumberedClauses, match="2 holds the text of 2.1, which has no record"):
+        load(out)
+    assert [r.clause_id for r in load(out, ids=["1"])] == ["1"]
+
+
+def test_a_clause_holding_a_sub_clause_the_parser_missed_is_refused(tmp_path):
+    document = pymupdf.open()
+    page = document.new_page(width=595, height=842)
+    for top, line in {100: "1 Scope", 120: "1.1 First", 160: "2 Bits"}.items():
+        page.insert_text((72, top + 10), line, fontsize=10, fontname="hebo")
+    document.save(tmp_path / "s.pdf")
+    records = [clause("1", 100, table_text("1.1 First", 120)), clause("2", 160)]
+    write_records(records, tmp_path / "records")
+    write_traceability(report(), tmp_path / "traceability.json", tmp_path / "records")
+    write_table_review([], {}, tmp_path / "tables.json", tmp_path / "records")
+    write_formula_review([], {}, tmp_path / "formulas.json", tmp_path / "records")
+    faults = check_numbering(records, load_text_layer(tmp_path / "s.pdf"))
+    write_numbering(faults, tmp_path / "numbering.json", tmp_path / "records")
+
+    with pytest.raises(MisnumberedClauses, match="1 holds the text of 1.1"):
+        load(tmp_path)
+    assert [r.clause_id for r in load(tmp_path, ids=["2"])] == ["2"]
+
+
+def test_a_numbering_check_missing_or_made_for_other_records_refuses_every_clause(converted):
+    out = converted()
+    earlier = (out / "numbering.json").read_text()
+    converted(records=RECORDS[:1])
+    (out / "numbering.json").write_text(earlier)
+    with pytest.raises(MisnumberedClauses, match="rerun canary-convert"):
+        load(out)
+
+    (out / "numbering.json").unlink()
+    with pytest.raises(MisnumberedClauses, match="rerun canary-convert"):
+        load(out)
+
+
 # -- Tables ---------------------------------------------------------------------
 
 BROKEN = [["SOF 1"], [""]]
@@ -208,6 +259,7 @@ def convert(tmp_path):
         write_traceability(found, tmp_path / "traceability.json", tmp_path / "records")
         write_table_review(registry, verdicts, tmp_path / "tables.json", tmp_path / "records")
         write_formula_review([], {}, tmp_path / "formulas.json", tmp_path / "records")
+        write_numbering([], tmp_path / "numbering.json", tmp_path / "records")
         return registry[0]
 
     return run

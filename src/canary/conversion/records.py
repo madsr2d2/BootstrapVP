@@ -53,6 +53,15 @@ def lies_in(provenance: list[Span], outer: Span) -> bool:
     )
 
 
+def centre_in(inner: BBox, outer: BBox, tolerance: float = 1.0) -> bool:
+    """Whether the centre of ``inner`` lies in ``outer``."""
+    x, y = (inner[0] + inner[2]) / 2, (inner[1] + inner[3]) / 2
+    return (
+        outer[0] - tolerance <= x <= outer[2] + tolerance
+        and outer[1] - tolerance <= y <= outer[3] + tolerance
+    )
+
+
 def _share_inside(box: BBox, outer: BBox) -> float:
     width = max(0.0, min(box[2], outer[2]) - max(box[0], outer[0]))
     height = max(0.0, min(box[3], outer[3]) - max(box[1], outer[1]))
@@ -75,6 +84,8 @@ class Element(BaseModel):
     """Markdown for headings, text and tables; the caption (if any) for pictures."""
     page: int
     """1-based PDF page number."""
+    clause_id: str | None = None
+    """For headings the PDF prints as a Clause's (``clause_headings``): its Clause ID."""
     crop_path: str | None = None
     """For pictures: the image file the parser cropped."""
     provenance: list[Span] = []

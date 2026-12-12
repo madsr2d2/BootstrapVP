@@ -16,7 +16,7 @@ from itertools import groupby
 from pathlib import Path
 from typing import Literal
 
-from canary.conversion.records import BBox, Span
+from canary.conversion.records import BBox, Span, centre_in
 
 Script = Literal["", "sub", "sup"]
 
@@ -26,11 +26,20 @@ _SCRIPT_SHIFT = 0.1
 """... and its baseline is moved by at least this share of that size."""
 _SCRIPT_TAG = re.compile(r"</?su[bp]>")
 
+_BOLD_FLAG = 16
+"""pymupdf's flag for a bold font."""
+
 _STRAIGHT = 0.5
 """A line whose ends differ by less than this, in points, is horizontal or vertical."""
 
 INSIDE = 0.5
 """A line falls inside a box when at least this share of its characters do."""
+
+MARGIN = 0.08
+"""Share of the page height, at top and at bottom, where running headers and footers sit."""
+
+RUNNING_PAGES = 3
+"""A margin line printed on at least this many pages (digits aside) is a running header or footer."""
 
 # Dot leader and page number closing a contents entry.
 LEADER = re.compile(r"\.{4,}\s*(?P<page>[ivxlcdm]+|\d+)\s*$")
@@ -84,6 +93,11 @@ def normalise(text: str, *, markdown: bool = False) -> tuple[str, Counter[str]]:
     sub(_DOUBLE_QUOTES, '"', "quote variant")
     sub(_BULLET, "-", "list marker")
     return re.sub(r"\s+", "", text), used
+
+
+def masked(text: str) -> str:
+    """``text`` with its digits masked, as running headers and footers are compared."""
+    return re.sub(r"\d+", "#", text)
 
 
 def script_tags(script: str) -> tuple[str, str]:
@@ -152,13 +166,25 @@ class TextLine:
     """For each character, whether it is printed as a subscript or superscript."""
     prints: tuple[tuple[float, float], ...] = field(repr=False)
     """For each character, its font size and baseline."""
+    bolds: tuple[bool, ...] = field(default=(), repr=False)
+    """For each character, whether it is printed in bold."""
+
+    @property
+    def bold(self) -> bool:
+        """Whether all of its visible characters are printed in bold."""
+        return self.bold_start(len(self.bolds))
+
+    def bold_start(self, length: int) -> bool:
+        """Whether its first ``length`` visible characters are all printed in bold."""
+        visible = [b for (c, _), b in zip(self.chars, self.bolds, strict=True) if not c.isspace()]
+        return bool(visible) and all(visible[:length])
 
     def outside(self, boxes: list[BBox], tolerance: float = 1.0) -> list[tuple[str, BBox]]:
         """This line's visible characters whose centre lies in none of ``boxes``."""
         return [
             (c, b)
             for c, b in self.chars
-            if not c.isspace() and not any(_centre_in(b, box, tolerance) for box in boxes)
+            if not c.isspace() and not any(centre_in(b, box, tolerance) for box in boxes)
         ]
 
     def share_inside(self, boxes: list[BBox], tolerance: float = 1.0) -> float:
@@ -167,14 +193,6 @@ class TextLine:
         if not visible or not boxes:
             return 0.0
         return 1 - len(self.outside(boxes, tolerance)) / visible
-
-
-def _centre_in(char: BBox, box: BBox, tolerance: float) -> bool:
-    x, y = (char[0] + char[2]) / 2, (char[1] + char[3]) / 2
-    return (
-        box[0] - tolerance <= x <= box[2] + tolerance
-        and box[1] - tolerance <= y <= box[3] + tolerance
-    )
 
 
 def _overlaps(a: BBox, b: BBox, tolerance: float) -> bool:
@@ -217,7 +235,7 @@ class TextLayer:
             row = [
                 (c, script)
                 for (c, b), script in zip(line.chars, line.scripts, strict=True)
-                if _centre_in(b, box, tolerance)
+                if centre_in(b, box, tolerance)
             ]
             if any(not c.isspace() for c, _ in row):
                 rows.append(row)
@@ -230,6 +248,21 @@ class TextLayer:
     def text_in_spans(self, spans: list[Span]) -> str:
         """The text printed inside each span, in span order."""
         return "\n".join(self.text_in(s.page, s.bbox) for s in spans)
+
+    def in_margin(self, line: TextLine) -> bool:
+        """Whether the line is printed where running headers and footers are."""
+        height = self.sizes[line.page][1]
+        centre = (line.bbox[1] + line.bbox[3]) / 2
+        return centre <= MARGIN * height or centre >= (1 - MARGIN) * height
+
+    def running_lines(self) -> set[str]:
+        """Margin texts, digits masked, printed on at least ``RUNNING_PAGES`` pages."""
+        pages: dict[str, set[int]] = {}
+        for page in self.pages:
+            for line in self.lines(page):
+                if self.in_margin(line):
+                    pages.setdefault(masked(line.text), set()).add(page)
+        return {text for text, seen in pages.items() if len(seen) >= RUNNING_PAGES}
 
     def is_contents_page(self, page: int) -> bool:
         """A page of the printed contents list: at least three dot-leader lines."""
@@ -250,6 +283,15 @@ def _scripts(spans: list[dict]) -> list[Script]:
             script = "sub" if shift > 0 else "sup"
         scripts.extend(script for _ in span["chars"])
     return scripts
+
+
+def _bolds(spans: list[dict]) -> tuple[bool, ...]:
+    """Whether each character of a line is bold, by its font's flag or its name."""
+    return tuple(
+        bool(span["flags"] & _BOLD_FLAG) or "bold" in span["font"].lower()
+        for span in spans
+        for _ in span["chars"]
+    )
 
 
 def _rules(page) -> list[Rule]:
@@ -292,6 +334,7 @@ def load_text_layer(pdf: Path) -> TextLayer:
                         )
                         scripts = tuple(_scripts(line["spans"]))
                         box: BBox = tuple(line["bbox"])  # type: ignore[assignment]
-                        lines.append(TextLine(index, text, box, chars, scripts, prints))  # type: ignore[arg-type]
+                        bolds = _bolds(line["spans"])
+                        lines.append(TextLine(index, text, box, chars, scripts, prints, bolds))  # type: ignore[arg-type]
             pages[index] = lines
     return TextLayer(pages, sizes, rules)

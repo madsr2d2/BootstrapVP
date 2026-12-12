@@ -9,7 +9,7 @@ A published standard (e.g. ISO 11898-1) that is the normative source of truth fo
 _Avoid_: Spec PDF, standard document, source doc
 
 **Clause**:
-A numbered section of a Specification, identified by its Clause ID (e.g. `10.4.2.3`).
+A numbered section of a Specification, identified by its Clause ID (e.g. `10.4.2.3`). A numbered term (e.g. `3.34`) is a Clause too.
 _Avoid_: Section, chapter, chunk
 
 **Leaf clause**:
@@ -101,6 +101,10 @@ The human decision on each Traceability miss: either explaining it, or marking i
 
 **Text explanation**:
 A human's reason why a Traceability miss is acceptable (header or footer, formula layout, artefact, or other with a note), tied to the miss by fingerprint; it lapses when the miss changes. Only Clauses whose every miss is explained go to Mining.
+
+**Numbering fault**:
+A disagreement about Clause numbering between the converted Clauses, the Clause headings printed in the PDF and its contents list: a Clause missing, misplaced, duplicated, skipped or out of order, or text held by another Clause than the one it is printed under. It is charged to the Clause whose converted text it makes wrong, which does not go to Mining, and it cannot be explained away.
+_Avoid_: Numbering miss, numbering error
 
 **Repair**:
 A mechanical correction of a Traceability miss, taken from the PDF's text layer under an exact condition and recorded on what it corrected.
