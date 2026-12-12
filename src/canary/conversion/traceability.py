@@ -4,11 +4,12 @@ Two checks trace converted text back to the Specification PDF's own text layer:
 
 - **Nothing invented.** Each block's text, each table cell and each table caption must
   occur exactly in the characters printed inside its own box, under the fixed
-  normalisation of ``text_layer.normalise``. A Figure caption must match the caption
+  normalisation of ``text_layer.normalise``, subscripts and superscripts included
+  (``scripts``). A Figure caption must match the caption
   printed in the PDF. Formula LaTeX cannot be compared with the text layer: it is
   counted as unchecked, and marked machine-transcribed on its block.
 - **Nothing lost.** Every printed line must fall inside some block's box. Inside a table
-  it must fall inside some cell's box: a cell the parser dropped, or read as loose text
+  every character must fall inside some cell's box: a cell the parser dropped, or read as loose text
   beside the grid, is lost. The exclusions are explicit and counted: running headers and
   footers (in the page margin, repeated on several pages), page numbers, the contents
   list, text inside a Verified Figure's region (it belongs to the Figure crop), lines
@@ -35,7 +36,7 @@ from canary.conversion.figure_regions import FigureRegion
 from canary.conversion.records import FRONT_MATTER, BBox, Block, ClauseRecord, Span
 from canary.conversion.table_registry import TABLE_CAPTION, directly_below
 from canary.conversion.table_registry import inside as _inside
-from canary.conversion.text_layer import TextLayer, TextLine, normalise
+from canary.conversion.text_layer import TextLayer, TextLine, normalise, without_scripts
 
 MissKind = Literal["invented", "lost"]
 MissCategory = Literal[
@@ -45,6 +46,7 @@ MissCategory = Literal[
     "informative block read as list item",
     "list marker",
     "minus sign changed",
+    "flattened script",
     "box misses its text",
     "genuinely invented",
     # lost
@@ -204,6 +206,9 @@ class _Checker:
         if wanted in found:
             return None
         # Classifying a miss: these comparisons are not counted as substitutions.
+        flat = normalise(without_scripts(printed))[0]
+        if normalise(without_scripts(text), markdown=True)[0] in flat:
+            return "flattened script"
         page_text = normalise(
             "\n".join(self.layer.text_in(s.page, (0, 0, *self.layer.sizes[s.page])) for s in spans)
         )[0]
@@ -266,7 +271,9 @@ class _Checker:
             captions = entries.get(printed.number)
             if not captions:
                 self.miss(printed.page, printed.bbox, "lost", "figure caption", clause, printed.caption)
-            elif self.norm(printed.caption) not in {self.norm(c, markdown=True) for c in captions}:
+            elif self.norm(printed.caption) not in {
+                self.norm(without_scripts(c), markdown=True) for c in captions
+            }:
                 text = captions[0]
                 self.miss(printed.page, printed.bbox, "invented", "figure caption", clause, text)
 
@@ -356,7 +363,13 @@ class _Checker:
                     covered += self.check_table_caption(line, covering_on.get(page, []), tables)
                     continue
                 in_table = _inside(line, self.table_spans)
-                inside = _inside(line, (in_tables_on if in_table else covering_on).get(page, []))
+                if in_table:
+                    # Character by character: half a line in a cell is no reason to lose the rest.
+                    dropped = line.outside([s.bbox for s in in_tables_on.get(page, [])])
+                    inside = not dropped
+                else:
+                    dropped = []
+                    inside = _inside(line, covering_on.get(page, []))
                 if excluded is not None:
                     self.excluded[excluded] += 1
                     self.found += not inside
@@ -364,7 +377,10 @@ class _Checker:
                     covered += 1
                 else:
                     clause = self.clause_at(page, line.bbox[1])
-                    self.miss(page, line.bbox, "lost", self.lost_category(line), clause, line.text)
+                    box, text = line.bbox, line.text
+                    if dropped and len(dropped) < sum(not c.isspace() for c, _ in line.chars):
+                        box, text = _around([b for _, b in dropped]), "".join(c for c, _ in dropped)
+                    self.miss(page, box, "lost", self.lost_category(line), clause, text)
         return lines, covered
 
     def run(self) -> TraceabilityReport:
@@ -393,6 +409,11 @@ def _by_page(spans: list[Span]) -> dict[int, list[Span]]:
     for span in spans:
         pages.setdefault(span.page, []).append(span)
     return pages
+
+
+def _around(boxes: list[BBox]) -> BBox:
+    x0, y0, x1, y1 = zip(*boxes, strict=True)
+    return min(x0), min(y0), max(x1), max(y1)
 
 
 def _masked(text: str) -> str:

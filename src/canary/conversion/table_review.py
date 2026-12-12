@@ -32,6 +32,8 @@ class TableVerdict(BaseModel):
     cells: Grid | None = None
     """The right cells, written by the reviewer; None when the grid is correct, or when
     it was marked wrong and its cells are still to be written."""
+    note: str = ""
+    """What the reviewer says is wrong, for whoever writes the cells."""
     reviewed_at: str
     """ISO 8601 time of the verdict."""
 
@@ -43,6 +45,34 @@ class TableVerdict(BaseModel):
             if found := problem(self.cells):
                 raise ValueError(found)
         return self
+
+
+class TableProposal(BaseModel):
+    """Cells prepared for a Table known to be converted wrong, for the reviewer to accept.
+
+    Never used downstream: only accepting them, which makes a verdict, verifies the Table.
+    """
+
+    key: str
+    fingerprint: str
+    """Of the converted grid the proposal corrects: it lapses with it, as a verdict does."""
+    cells: Grid
+    note: str
+    """What was wrong, and where the right cells come from."""
+
+    @model_validator(mode="after")
+    def _well_formed(self) -> TableProposal:
+        if found := problem(self.cells):
+            raise ValueError(found)
+        return self
+
+
+def load_table_proposals(path: Path) -> dict[str, TableProposal]:
+    if not path.exists():
+        return {}
+    return {
+        p.key: p for p in (TableProposal.model_validate(d) for d in json.loads(path.read_text()))
+    }
 
 
 def fingerprint(table: RegisteredTable) -> str:

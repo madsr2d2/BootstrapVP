@@ -11,6 +11,7 @@ from canary.evaluation.reference import ReferenceFigure, TocEntry
 from canary.conversion.figure_regions import iou
 from canary.conversion.grid import SPAN_LEFT, SPAN_UP, cell_key, parse_markdown_table, span_origin
 from canary.conversion.records import FRONT_MATTER, BBox, ClauseRecord
+from canary.conversion.text_layer import without_scripts
 
 
 def _title_key(title: str) -> str:
@@ -167,7 +168,7 @@ _LOOSE_FRAGMENT_MAX_WORDS = 12
 
 
 def _words(markdown: str) -> list[str]:
-    tokens = re.split(r"[\s|*_#`]+", markdown.replace("\xa0", " "))
+    tokens = re.split(r"[\s|*_#`]+", without_scripts(markdown).replace("\xa0", " "))
     return [t.strip(".,;:()[]{}") for t in tokens if t.strip(".,;:()[]{}-—")]
 
 

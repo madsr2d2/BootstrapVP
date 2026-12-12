@@ -15,15 +15,15 @@ from pathlib import Path
 from canary.conversion.adapters import docling
 from canary.conversion.runner import CONVERSION_CACHE
 from canary.conversion.clause_gate import converted_misses
-from canary.conversion.clauses import build_clause_records
 from canary.conversion.records import ClauseRecord
 from canary.conversion.figure_registry import build_registry
 from canary.conversion.figure_regions import load_figure_regions
 from canary.conversion.figure_review import load_verdicts, review_status
 from canary.conversion.profiles import DEFAULT_PROFILE
+from canary.conversion.scripts import traced_records
 from canary.conversion.table_registry import RegisteredTable, build_table_registry
-from canary.conversion.table_review import load_table_verdicts, table_status
-from canary.conversion.text_layer import load_text_layer
+from canary.conversion.table_review import load_table_proposals, load_table_verdicts, table_status
+from canary.conversion.text_layer import TextLayer, load_text_layer
 from canary.conversion.text_review import load_miss_verdicts, miss_status
 from canary.review.page import figure_cards, miss_cards, table_cards, write_review_page
 from canary.review.tabs import ReviewTab, figure_tab, miss_tab, table_tab
@@ -33,20 +33,21 @@ DEFAULT_DOCLING = CONVERSION_CACHE / DEFAULT_PROFILE
 DEFAULT_OUT = Path("out/review")
 DEFAULT_VERDICTS = Path("specs/local/gold/figure-review.json")
 DEFAULT_TABLE_VERDICTS = Path("specs/local/gold/table-review.json")
+DEFAULT_TABLE_PROPOSALS = Path("specs/local/gold/table-proposals.json")
 DEFAULT_EXPLANATIONS = Path("specs/local/gold/text-explanations.json")
 DEFAULT_CONVERSION = Path("out/conversion")
 
 
-def cached_records(docling_workdir: Path) -> list[ClauseRecord]:
+def cached_records(docling_workdir: Path, layer: TextLayer) -> list[ClauseRecord]:
     """docling's clause records, or none if the Specification is not converted yet."""
     if not (docling_workdir / docling.DOCLING_JSON).exists():
         return []
-    return build_clause_records(docling.load_elements(docling_workdir))
+    return traced_records(docling.load_elements(docling_workdir), layer)
 
 
-def table_registry_for(pdf: Path, records: list[ClauseRecord]) -> list[RegisteredTable]:
+def table_registry_for(records: list[ClauseRecord], layer: TextLayer) -> list[RegisteredTable]:
     """The Table registry; empty until there are converted grids to review."""
-    return build_table_registry(records, load_text_layer(pdf)) if records else []
+    return build_table_registry(records, layer) if records else []
 
 
 def import_saved(saved: Path, tabs: list[ReviewTab]) -> None:
@@ -67,6 +68,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--out", type=Path, default=DEFAULT_OUT)
     parser.add_argument("--verdicts", type=Path, default=DEFAULT_VERDICTS)
     parser.add_argument("--table-verdicts", type=Path, default=DEFAULT_TABLE_VERDICTS)
+    parser.add_argument(
+        "--table-proposals", type=Path, default=DEFAULT_TABLE_PROPOSALS,
+        help="cells prepared for the reviewer to accept",
+    )
     parser.add_argument("--explanations", type=Path, default=DEFAULT_EXPLANATIONS)
     parser.add_argument(
         "--conversion", type=Path, default=DEFAULT_CONVERSION, help="what canary-convert wrote"
@@ -81,9 +86,10 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Specification PDF not found: {args.pdf} (see ADR 0001)", file=sys.stderr)
         return 2
 
-    records = cached_records(args.docling)
+    layer = load_text_layer(args.pdf)
+    records = cached_records(args.docling, layer)
     registry = build_registry(load_figure_regions(args.pdf), records)
-    tables = table_registry_for(args.pdf, records)
+    tables = table_registry_for(records, layer)
     converted = converted_misses(args.conversion)
     misses = converted or []
     tabs = [
@@ -107,7 +113,9 @@ def main(argv: list[str] | None = None) -> int:
         args.out,
         {
             "figures": figure_cards(args.pdf, registry, verdicts, args.out),
-            "tables": table_cards(args.pdf, tables, table_verdicts, args.out),
+            "tables": table_cards(
+                args.pdf, tables, table_verdicts, args.out, load_table_proposals(args.table_proposals)
+            ),
             "texts": miss_cards(args.pdf, misses, miss_verdicts, args.out),
         },
     )

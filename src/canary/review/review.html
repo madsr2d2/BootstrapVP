@@ -70,7 +70,9 @@
   .reasons label { display: flex; gap: 10px; align-items: center; padding: 12px; background: #fff; border: 1px solid var(--line); border-radius: 8px; }
   .reasons label:has(:checked) { border-color: var(--ok); outline: 1px solid var(--ok); }
   .reasons input { width: 20px; height: 20px; margin: 0; }
-  #note { min-height: 80px; margin-top: 8px; padding: 8px; font: inherit; white-space: pre-wrap; }
+  #note, #tablenote { min-height: 80px; margin-top: 8px; padding: 8px; font: inherit; white-space: pre-wrap; }
+  .proposal { border-left: 4px solid var(--edit); padding: 6px 10px; background: #fff; margin: 8px 0; }
+  sub, sup { line-height: 0; font-size: 75%; }
   .done { text-align: center; padding: 48px 12px; }
 </style>
 </head>
@@ -109,6 +111,11 @@ function flash(text) {
 
 function escapeHtml(text) {
   return text.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+}
+
+// Converted text for display: only its subscripts and superscripts are markup.
+function textHtml(text) {
+  return escapeHtml(text).replace(/&lt;(\/?su[bp])&gt;/g, "<$1>");
 }
 
 // ---------------------------------------------------------------------------
@@ -380,6 +387,7 @@ const FIGURES = {
 // Grids use the form of canary.conversion.grid: "^" is merged with the cell above, "<" with
 // the cell to the left, and a cell that prints just one of those has a backslash before it.
 let cellsText = null;  // the cells being written, one pipe row per line; null when not editing
+let tableNote = "";    // what the reviewer says is wrong, while editing
 
 const isMark = (cell) => cell === "^" || cell === "<";
 const sameGrid = (a, b) => JSON.stringify(a) === JSON.stringify(b);
@@ -417,7 +425,7 @@ function gridHtml(grid) {
     while (merges(r + down)) down += 1;
     for (let i = 0; i < down; i += 1) for (let j = 0; j < across; j += 1) covered.add(`${r + i},${c + j}`);
     const shown = cell.replace(/^\\([<^])$/, "$1");
-    return `<td rowspan="${down}" colspan="${across}"${shown.trim() ? "" : ' class="blank"'}>${escapeHtml(shown)}</td>`;
+    return `<td rowspan="${down}" colspan="${across}"${shown.trim() ? "" : ' class="blank"'}>${textHtml(shown)}</td>`;
   }).join("") + "</tr>");
   return `<div class="gridwrap"><table>${rows.join("")}</table></div>`;
 }
@@ -435,15 +443,22 @@ const TABLES = {
     if (v.fingerprint !== card.fingerprint || (v.correct && !card.grid.length)) return "stale";
     return v.correct || v.cells ? "verified" : "wrong";
   },
-  enter() { cellsText = null; },
+  // Cells prepared for this grid, until the reviewer has settled it.
+  proposed: (card) => (tab.status(card) !== "verified" ? card.proposal : null),
+  enter(card, v) { cellsText = null; tableNote = (v && v.note) || ""; },
   html(card, v, s, place) {
     const written = v && v.cells;
     const mine = written && s !== "stale";
     const name = card.caption ? card.key : `Uncaptioned table ${card.key.split("#").pop()} in ${card.clause_id}`;
-    const grid = mine ? v.cells : card.grid;
+    const proposal = this.proposed(card);
+    const grid = mine ? v.cells : proposal ? proposal.cells : card.grid;
+    const note = v && v.note ? `<h3>Your note</h3><p>${escapeHtml(v.note)}</p>` : "";
     const converted = grid.length ? gridHtml(grid)
       : '<div class="none">No grid was converted for this Table: write its cells.</div>';
     const editor = `
+      <h3>What is wrong?</h3>
+      <textarea id="tablenote" aria-label="What is wrong" placeholder="Describe it here, or fix the cells below, or both."></textarea>
+      <div class="tools"><button id="later" type="button">Save the note only</button></div>
       <h3>The right cells</h3>
       <textarea id="cells" spellcheck="false" autocapitalize="off" aria-label="The right cells"></textarea>
       <p class="problem" id="problem"></p>
@@ -451,10 +466,10 @@ const TABLES = {
         ${card.grid.length ? '<button id="fromgrid" type="button">Reset to converted grid</button>' : ""}
         ${written ? '<button id="fromverdict" type="button">Use the cells you wrote before</button>' : ""}
         <button id="cancel" type="button">Cancel</button>
-        <button id="later" type="button">Wrong, write the cells later</button>
       </div>
       <p class="hint">One row per line: | cell | cell |. Merged cells: the text goes in the top-left cell,
         then ^ in each cell it spans below and &lt; in each it spans to the right.
+        Subscripts and superscripts: t&lt;sub>q&lt;/sub>, x&lt;sup>13&lt;/sup>.
         Write \\| for a printed |, and \\^ or \\&lt; for a cell that prints only that.</p>
       <h3>Your cells, as a table</h3><div id="written"></div>`;
     return `
@@ -467,8 +482,11 @@ const TABLES = {
         <div><h3>As printed</h3>
           <a class="crop" href="${card.crop_image}" target="_blank"><img src="${card.crop_image}" alt="${escapeHtml(name)} as printed"></a>
           <div class="tools"><a href="${card.page_image}" target="_blank">Open page full size</a></div></div>
-        <div>${cellsText === null ? `<h3>${mine ? "Your cells" : "Converted grid"}</h3>${converted}
+        <div>${cellsText === null ? `<h3>${mine ? "Your cells" : proposal ? "Proposed cells" : "Converted grid"}</h3>
+          ${proposal && !mine ? `<div class="proposal">${escapeHtml(proposal.note)}</div>` : ""}${converted}${note}
+          ${proposal && !mine ? `<details><summary>The converted grid they replace</summary>${card.grid.length ? gridHtml(card.grid) : "none"}</details>` : ""}
           <p class="hint">Correct means: the rows and columns as printed, and each cell's text as printed.
+            Subscripts and superscripts count as text.
             A merged cell's text may be repeated across its span or left blank. Which rows are headers does not matter.</p>` : editor}</div>
       </div>`;
   },
@@ -482,41 +500,49 @@ const TABLES = {
       $("written").innerHTML = grid.length ? gridHtml(grid) : "";
     };
     const fill = (grid) => { area.value = gridToText(grid); show(); };
+    $("tablenote").value = tableNote;
+    $("tablenote").oninput = () => { tableNote = $("tablenote").value; };
     area.value = cellsText;
     area.oninput = show;
     show();
     if ($("fromgrid")) $("fromgrid").onclick = () => fill(card.grid);
     if ($("fromverdict")) $("fromverdict").onclick = () => fill(tab.verdict(card).cells);
     $("cancel").onclick = () => { cellsText = null; render(); };
-    $("later").onclick = () => commit({ key: card.key, fingerprint: card.fingerprint, correct: false, cells: null });
+    $("later").onclick = () => {
+      if (tableNote.trim()) commit({ key: card.key, fingerprint: card.fingerprint, correct: false, cells: null, note: tableNote.trim() });
+      else flash("Write what is wrong first.");
+    };
   },
   wrongLabel: () => (cellsText === null ? "✗ Wrong" : "✗ Save cells"),
-  correctLabel: () => "✓ Correct",
+  correctLabel: () => (tab.card() && TABLES.proposed(tab.card()) ? "✓ Accept" : "✓ Correct"),
   decide(card, correct) {
+    const proposal = this.proposed(card);
     if (correct) {
+      if (proposal && cellsText === null)
+        return { key: card.key, fingerprint: card.fingerprint, correct: false, cells: proposal.cells, note: "" };
       if (!card.grid.length) flash("There is no grid to confirm: write its cells with ✗ Wrong.");
       else if (cellsText !== null) flash("You are writing cells: save them, or cancel first.");
-      else return { key: card.key, fingerprint: card.fingerprint, correct: true, cells: null };
+      else return { key: card.key, fingerprint: card.fingerprint, correct: true, cells: null, note: "" };
       return null;
     }
     if (cellsText === null) {
       const v = tab.verdict(card);
-      const start = v && v.cells && tab.status(card) !== "stale" ? v.cells : card.grid;
+      const start = v && v.cells && tab.status(card) !== "stale" ? v.cells : proposal ? proposal.cells : card.grid;
       cellsText = gridToText(start);
       render();
-      $("cells").scrollIntoView({ block: "center" });
+      $("tablenote").scrollIntoView({ block: "center" });
       return null;
     }
     const cells = textToGrid(cellsText);
     const problem = gridProblem(cells)
-      || (sameGrid(cells, textToGrid(gridToText(card.grid))) ? "These are the converted cells: cancel and press ✓ Correct if they are right." : "");
+      || (sameGrid(cells, textToGrid(gridToText(card.grid))) ? "These are the converted cells: fix them, save only the note, or cancel and press ✓ Correct." : "");
     if (problem) {
       flash(problem);
       return null;
     }
-    return { key: card.key, fingerprint: card.fingerprint, correct: false, cells };
+    return { key: card.key, fingerprint: card.fingerprint, correct: false, cells, note: tableNote.trim() };
   },
-  said: (v) => `${v.key}: ${v.correct ? "correct" : v.cells ? "saved with your cells" : "wrong, cells to be written"}`,
+  said: (v) => `${v.key}: ${v.correct ? "correct" : v.cells ? "saved with your cells" : "wrong, note saved"}`,
 };
 
 // ---------------------------------------------------------------------------
@@ -568,7 +594,7 @@ const TEXTS = {
         <span class="pill ${s}">${tab.word(s)}</span></div>
       <div class="hint">${place}</div>
       <h3>${invented ? "Converted text, not printed like this in the box" : "Printed text, missing from the conversion"}</h3>
-      <pre class="text">${escapeHtml(card.text)}</pre>
+      <pre class="text">${textHtml(card.text)}</pre>
       ${closeUp}
       <h3>Why this is acceptable</h3>
       <fieldset class="reasons" aria-label="Why this is acceptable">${reasons}</fieldset>

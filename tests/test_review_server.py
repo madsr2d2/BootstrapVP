@@ -149,6 +149,9 @@ def test_a_tables_right_cells_are_saved_and_listed_apart_from_the_figures(server
     assert post(f"{url}/api/verdicts/unknown", judged) == 404
 
     assert load_table_verdicts(path.with_name("table-review.json"))["Table 4"].cells == [["SOF", "<"]]
+    described = {**judged, "cells": None, "note": "the last column is missing"}
+    assert post(f"{url}/api/verdicts/tables", described) == 200
+    assert load_table_verdicts(path.with_name("table-review.json"))["Table 4"].note == described["note"]
     assert load_verdicts(path) == {}
     with urllib.request.urlopen(f"{url}/api/verdicts/tables") as response:
         assert [v["key"] for v in json.load(response)] == ["Table 4"]

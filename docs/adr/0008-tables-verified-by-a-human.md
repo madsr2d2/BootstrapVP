@@ -43,6 +43,15 @@ TableFormer v1 with cell matching stays unless an alternative gets at least 3 mo
 - **A table the parser missed has no box.** The reviewer's cells take the place of its caption, which then counts as attached although there is no box to be directly below. Rows the parser emitted there as loose text are not recognised as the table's, so they stay beside the cells. No Table in ISO 11898-1 is in this state; `canary-convert` names any that is.
 - **The gate compares verdicts with the records.** `canary-convert` writes `tables.json`, the verdict each grid was converted under. A Clause is refused if that verdict was made or changed since, until `canary-convert` runs again.
 
+## After the first review
+
+The maintainer's first Table review marked 5 grids wrong and led to these changes:
+
+- **Scripts count as text**, and are restored from the PDF (ADR 0006). This lapsed the verdicts on the 9 reviewed Tables that print any, 4 of them marked correct.
+- **Inside a table, every character must fall inside some cell's box**, not half of each line. Table 8's last row had lost the subscript b after all 8 values without a miss. The default profile goes from 3 `dropped table cell` misses to 13: those 8, and 2 characters in Table 4 that stick out of a cell whose text is already reported.
+- **A wrong Table can carry a note** saying what is wrong, instead of its cells.
+- **Table proposals.** Cells prepared for a Table known to be wrong (`specs/local/gold/table-proposals.json`, gitignored) are shown in place of the converted grid. Accepting them makes an ordinary verdict with the reviewer's cells. A proposal has the fingerprint of the grid it corrects, lapses with it, and is never used downstream.
+
 ## Considered options
 
 - **Hand-filled gold for 5 tables, engine trusted elsewhere** (#7 as first written): rejected. It measures the engine but does not protect Mining from the tables it gets wrong.

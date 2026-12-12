@@ -24,13 +24,13 @@ from canary.conversion.clause_gate import (
     write_table_review,
     write_traceability,
 )
-from canary.conversion.clauses import build_clause_records
 from canary.conversion.export import write_records
 from canary.conversion.figure_crops import cut_figure_crops, pin_figure_crops, write_figure_crops
 from canary.conversion.figure_registry import build_registry
 from canary.conversion.figure_regions import load_figure_regions
 from canary.conversion.figure_review import load_verdicts, verified_regions
 from canary.conversion.profiles import DEFAULT_PROFILE, profile_named
+from canary.conversion.scripts import traced_records
 from canary.conversion.table_registry import attach_table_captions, build_table_registry
 from canary.conversion.table_review import (
     apply_table_review,
@@ -69,7 +69,7 @@ def main(argv: list[str] | None = None) -> int:
     run_docling(args.pdf, args.docling, profile_named(DEFAULT_PROFILE).profile)
     layer = load_text_layer(args.pdf)
     records = attach_table_captions(
-        build_clause_records(docling.load_elements(args.docling)), layer
+        traced_records(docling.load_elements(args.docling), layer), layer
     )
     regions = load_figure_regions(args.pdf)
     registry = build_registry(regions, records)

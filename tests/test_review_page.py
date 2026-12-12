@@ -9,7 +9,7 @@ import pymupdf
 from canary.conversion.figure_registry import RegisteredFigure
 from canary.conversion.figure_review import Verdict, fingerprint, pairing_fingerprint
 from canary.conversion.table_registry import RegisteredTable
-from canary.conversion.table_review import TableVerdict
+from canary.conversion.table_review import TableProposal, TableVerdict
 from canary.conversion.table_review import fingerprint as table_fingerprint
 from canary.conversion.text_review import MissVerdict
 from canary.conversion.traceability import Miss
@@ -163,6 +163,20 @@ def test_table_cards_show_lapsed_and_wrong_verdicts_first_and_verified_ones_last
     assert shown[-1]["verdict"]["cells"] == [["SOF", "2"]]
     assert shown[-1]["grid"] == [["SOF", "1"]]
     assert all((out / c["crop_image"]).is_file() and (out / c["page_image"]).is_file() for c in shown)
+
+
+def test_a_table_card_shows_the_cells_proposed_for_its_current_grid(tmp_path):
+    pdf = make_pdf(tmp_path / "spec.pdf")
+    registry = [table_part("Table 1"), table_part("Table 2")]
+    proposals = {
+        t.key: TableProposal(key=t.key, fingerprint=mark, cells=[["SOF", "1 b"]], note="b was lost")
+        for t, mark in zip(registry, [table_fingerprint(registry[0]), "lapsed"])
+    }
+
+    shown = table_cards(pdf, registry, {}, tmp_path, proposals)
+
+    assert [c["proposal"] and c["proposal"]["cells"] for c in shown] == [[["SOF", "1 b"]], None]
+    assert [c["status"] for c in shown] == ["unreviewed", "unreviewed"]  # a human still decides
 
 
 def test_a_cell_cannot_break_out_of_the_pages_data(tmp_path):

@@ -25,7 +25,7 @@ from canary.conversion.figure_review import (
 )
 from canary.conversion.records import BBox
 from canary.conversion.table_registry import RegisteredTable
-from canary.conversion.table_review import TableVerdict, table_status
+from canary.conversion.table_review import TableProposal, TableVerdict, table_status
 from canary.conversion.table_review import fingerprint as table_fingerprint
 from canary.conversion.text_review import MissVerdict, miss_status
 from canary.conversion.traceability import Miss
@@ -126,18 +126,28 @@ def _printed_area(table: RegisteredTable, page_rect) -> BBox:
 
 
 def table_cards(
-    pdf: Path, registry: list[RegisteredTable], verdicts: dict[str, TableVerdict], out_dir: Path
+    pdf: Path,
+    registry: list[RegisteredTable],
+    verdicts: dict[str, TableVerdict],
+    out_dir: Path,
+    proposals: dict[str, TableProposal] | None = None,
 ) -> list[dict]:
     """One card per Table part, its page image and crop rendered into ``out_dir``.
+
+    A card carries the cells proposed for its grid, if any, unless the grid has changed.
 
     Lapsed or wrong verdicts come first, then Tables with no grid, verified ones last.
     """
     import pymupdf
 
+    proposals = proposals or {}
     (out_dir / "crops").mkdir(parents=True, exist_ok=True)
     cards = []
     with pymupdf.open(pdf) as document:
         for table in registry:
+            proposal = proposals.get(table.key)
+            if proposal and proposal.fingerprint != table_fingerprint(table):
+                proposal = None
             page = document[table.page - 1]
             crop_image = f"crops/{re.sub(r'[^A-Za-z0-9.]+', '-', table.key).strip('-')}.png"
             render_crop(page, _printed_area(table, page.rect), out_dir / crop_image)
@@ -153,6 +163,7 @@ def table_cards(
                     "crop_image": crop_image,
                     "status": table_status(table, verdicts),
                     "fingerprint": table_fingerprint(table),
+                    "proposal": proposal.model_dump() if proposal else None,
                     "verdict": verdict.model_dump() if verdict else None,
                 }
             )

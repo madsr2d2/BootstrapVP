@@ -20,6 +20,7 @@ from canary.conversion.figure_crops import cut_figure_crops
 from canary.conversion.figure_registry import build_registry
 from canary.conversion.figure_review import load_verdicts, verified_region
 from canary.conversion.profiles import DEFAULT_PROFILE
+from canary.conversion.scripts import traced_records
 
 REPO = Path(__file__).resolve().parents[1]
 PDF = REPO / DEFAULT_PDF
@@ -172,9 +173,10 @@ def test_traceability_on_the_default_profile_finds_the_known_gaps():
     if recorded_wall_seconds(workdir) is None:
         pytest.skip("default profile not converted yet: run canary-score")
     regions = load_figure_regions(PDF)
+    layer = load_text_layer(PDF)
     report = check_traceability(
-        build_clause_records(docling.load_elements(workdir)),
-        load_text_layer(PDF),
+        traced_records(docling.load_elements(workdir), layer),
+        layer,
         figure_captions=printed_captions(regions),
         figure_regions=verified_regions(
             build_registry(regions, []), load_verdicts(REPO / DEFAULT_VERDICTS)
@@ -190,9 +192,14 @@ def test_traceability_on_the_default_profile_finds_the_known_gaps():
     assert [page for page, _ in by_category["mislabelled caption"]] == [61, 61, 74]
     # Figure 28's caption, which docling drops (ADR 0005).
     assert by_category["figure caption"] == [(53, "6.6.21.3.1")]
-    # An abbreviation row (2 lines) docling reads as loose text, and a one-character cell
-    # of a CRC polynomial it drops (ADR 0008).
-    assert by_category["dropped table cell"] == [(12, "4"), (12, "4"), (32, "6.6.4.4")]
+    # An abbreviation row (2 lines) docling reads as loose text, 2 characters sticking out of
+    # Table 4's cells, a one-character cell of a CRC polynomial, and the subscript docling
+    # drops from each of 8 values in Table 8 (ADR 0008).
+    assert by_category["dropped table cell"] == [
+        (12, "4"), (12, "4"), (22, "6.4.3"), (22, "6.4.3"), (32, "6.6.4.4"), *[(42, "6.6.11.5")] * 8,
+    ]
+    # Every subscript and superscript docling flattened is restored (ADR 0006).
+    assert "flattened script" not in by_category
     # 23 captioned Table parts; "Table 4 (continued)" is printed twice in the same place.
     assert report.checked["table caption lines"] == 24
     assert report.coverage > 0.99

@@ -12,9 +12,19 @@ import re
 import unicodedata
 from collections import Counter
 from dataclasses import dataclass, field
+from itertools import groupby
 from pathlib import Path
+from typing import Literal
 
 from canary.conversion.records import BBox, Span
+
+Script = Literal["", "sub", "sup"]
+
+_SCRIPT_SIZE = 0.85
+"""A subscript or superscript is printed at most this large, against its line's largest print."""
+_SCRIPT_SHIFT = 0.1
+"""... and its baseline is moved by at least this share of that size."""
+_SCRIPT_TAG = re.compile(r"</?su[bp]>")
 
 INSIDE = 0.5
 """A line falls inside a box when at least this share of its characters do."""
@@ -73,6 +83,31 @@ def normalise(text: str, *, markdown: bool = False) -> tuple[str, Counter[str]]:
     return re.sub(r"\s+", "", text), used
 
 
+def script_tags(script: str) -> tuple[str, str]:
+    """What opens and closes a ``Script`` in converted text."""
+    return (f"<{script}>", f"</{script}>") if script else ("", "")
+
+
+def without_scripts(text: str) -> str:
+    """``text`` with its subscripts and superscripts flattened."""
+    return _SCRIPT_TAG.sub("", text)
+
+
+def _tagged(row: list[tuple[str, Script]]) -> str:
+    """A printed row with its scripts marked, the spaces around one left outside its tags."""
+    parts: list[str] = []
+    # A space has no visible script: it belongs to a run only between two of its characters.
+    visible = [i for i, (c, _) in enumerate(row) if not c.isspace()]
+    position = 0
+    for script, members in groupby(visible, key=lambda i: row[i][1]):
+        indices = list(members)
+        opened, closed = script_tags(script)
+        parts.append("".join(c for c, _ in row[position : indices[0]]))
+        parts.append(opened + "".join(c for c, _ in row[indices[0] : indices[-1] + 1]) + closed)
+        position = indices[-1] + 1
+    return "".join(parts) + "".join(c for c, _ in row[position:])
+
+
 @dataclass(frozen=True)
 class TextLine:
     """One printed line: its text and box, and each character with its box."""
@@ -81,14 +116,23 @@ class TextLine:
     text: str
     bbox: BBox
     chars: tuple[tuple[str, BBox], ...] = field(repr=False)
+    scripts: tuple[Script, ...] = field(repr=False)
+    """For each character, whether it is printed as a subscript or superscript."""
+
+    def outside(self, boxes: list[BBox], tolerance: float = 1.0) -> list[tuple[str, BBox]]:
+        """This line's visible characters whose centre lies in none of ``boxes``."""
+        return [
+            (c, b)
+            for c, b in self.chars
+            if not c.isspace() and not any(_centre_in(b, box, tolerance) for box in boxes)
+        ]
 
     def share_inside(self, boxes: list[BBox], tolerance: float = 1.0) -> float:
         """Share of this line's visible characters whose centre lies inside any of ``boxes``."""
-        visible = [b for c, b in self.chars if not c.isspace()]
+        visible = sum(not c.isspace() for c, _ in self.chars)
         if not visible or not boxes:
             return 0.0
-        inside = sum(any(_centre_in(b, box, tolerance) for box in boxes) for b in visible)
-        return inside / len(visible)
+        return 1 - len(self.outside(boxes, tolerance)) / visible
 
 
 def _centre_in(char: BBox, box: BBox, tolerance: float) -> bool:
@@ -119,16 +163,26 @@ class TextLayer:
     def lines(self, page: int) -> list[TextLine]:
         return self.pages.get(page, [])
 
-    def text_in(self, page: int, box: BBox, tolerance: float = 1.0) -> str:
-        """The characters whose centre lies inside ``box``, one printed line per row."""
+    def rows_in(
+        self, page: int, box: BBox, tolerance: float = 1.0
+    ) -> list[list[tuple[str, Script]]]:
+        """The characters whose centre lies inside ``box``, with their scripts, line by line."""
         rows = []
         for line in self.lines(page):
             if not _overlaps(line.bbox, box, tolerance):
                 continue
-            row = "".join(c for c, b in line.chars if _centre_in(b, box, tolerance))
-            if row.strip():
-                rows.append(row.rstrip())
-        return "\n".join(rows)
+            row = [
+                (c, script)
+                for (c, b), script in zip(line.chars, line.scripts, strict=True)
+                if _centre_in(b, box, tolerance)
+            ]
+            if any(not c.isspace() for c, _ in row):
+                rows.append(row)
+        return rows
+
+    def text_in(self, page: int, box: BBox, tolerance: float = 1.0) -> str:
+        """The text printed inside ``box``, one printed line per row, its scripts marked."""
+        return "\n".join(_tagged(row).rstrip() for row in self.rows_in(page, box, tolerance))
 
     def text_in_spans(self, spans: list[Span]) -> str:
         """The text printed inside each span, in span order."""
@@ -137,6 +191,22 @@ class TextLayer:
     def is_contents_page(self, page: int) -> bool:
         """A page of the printed contents list: at least three dot-leader lines."""
         return sum(bool(LEADER.search(line.text)) for line in self.lines(page)) >= 3
+
+
+def _scripts(spans: list[dict]) -> list[Script]:
+    """The script of each character of a line, from its spans' sizes and baselines."""
+    printed = [s for s in spans if any(not c["c"].isspace() for c in s["chars"])]
+    if not printed:
+        return []
+    main = max(printed, key=lambda s: s["size"])
+    scripts: list[Script] = []
+    for span in spans:
+        script: Script = ""
+        shift = span["origin"][1] - main["origin"][1]
+        if span["size"] <= _SCRIPT_SIZE * main["size"] and abs(shift) >= _SCRIPT_SHIFT * main["size"]:
+            script = "sub" if shift > 0 else "sup"
+        scripts.extend(script for _ in span["chars"])
+    return scripts
 
 
 def load_text_layer(pdf: Path) -> TextLayer:
@@ -157,6 +227,6 @@ def load_text_layer(pdf: Path) -> TextLayer:
                     )
                     text = "".join(c for c, _ in chars).replace("\xa0", " ").strip()
                     if text:
-                        lines.append(TextLine(index, text, tuple(line["bbox"]), chars))  # type: ignore[arg-type]
+                        lines.append(TextLine(index, text, tuple(line["bbox"]), chars, tuple(_scripts(line["spans"]))))  # type: ignore[arg-type]
             pages[index] = lines
     return TextLayer(pages, sizes)

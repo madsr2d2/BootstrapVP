@@ -42,6 +42,15 @@ A tab of the review page (`canary-review`) shows each miss `canary-convert` foun
 - The page reads the misses from `out/conversion/traceability.json` instead of checking again, so the reviewer decides on exactly the misses the gate reads. It shows none if that report was written for other clause records.
 - `canary-score` counts explained, unexplained and Must-fix misses (`text_review` in the metrics). It takes the misses from `canary-convert` too, since only those are reviewed, and writes `null` when there is no current conversion.
 
+## Subscripts and superscripts
+
+Table review showed that docling flattens them, which changes values: 39E7 in base 16 came out as `39E7 16`, and the 13th power of x as `x 13`. ISO 11898-1 has 167 in Tables and 59 in running text, mostly `t q` and `t q.min`.
+
+- **Read, not recognised.** The text layer holds each character's size and baseline. A character is a script when it is at most 85 % of its line's largest print and its baseline is shifted by at least 10 % of that size. Converted text that occurs exactly in the characters of its own box takes their scripts (`canary.conversion.scripts`), written `t<sub>q</sub>` and `x<sup>13</sup>`. A text of 20 characters or more that its box cuts off is matched against its whole page instead, and is still reported as `box misses its text`. All 59 in running text are restored.
+- **Never in silence.** The "nothing invented" check compares scripts too. Text whose script could not be restored is a `flattened script` miss; the default profile has none.
+- Running docling's formula model over table cells was the alternative. It transcribes from an image, so each result would need a human check, where the PDF already says what is printed.
+- Formula LaTeX is not touched (#8). Every command builds its records through `traced_records`, so a verdict holds for review, conversion and scoring alike.
+
 ## Where this departs from #6's wording
 
 - The issue lists list markers among the normalised forms. Here a Markdown `- ` is equivalent only to a list glyph the PDF prints, so a list marker docling invents is a miss. That is what finds the 4 NOTE blocks.

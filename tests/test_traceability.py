@@ -342,3 +342,35 @@ def test_a_table_row_read_as_loose_text_is_still_dropped_from_its_table(tmp_path
     )
 
     assert [(m.category, m.text) for m in report.misses] == [("dropped table cell", "ACK")]
+
+
+def test_characters_a_cell_dropped_from_its_line_are_lost(tmp_path):
+    """Half a line in a cell used to count as all of it (Table 8's values lost their "b")."""
+    half = Cell(text="SOF is sent", provenance=[Span(page=1, bbox=(70, 139, 124, 155))])
+
+    report = check(
+        tmp_path,
+        [{100: "1 Scope", 140: "SOF is sent twice"}],
+        [record("1", 100, table_of(half, top=140, lines=1))],
+    )
+
+    [miss] = [m for m in report.misses if m.kind == "lost"]
+    assert (miss.category, miss.text) == ("dropped table cell", "twice")
+    assert miss.box[0] > 120
+
+
+def test_a_flattened_subscript_is_a_miss(tmp_path):
+    import pymupdf
+
+    document = pymupdf.open()
+    page = document.new_page(width=595, height=842)
+    page.insert_text((72, 110), "39E7", fontsize=10)
+    page.insert_text((72 + pymupdf.get_text_length("39E7", fontsize=10), 112.5), "16", fontsize=7)
+    document.save(tmp_path / "s.pdf")
+    layer = load_text_layer(tmp_path / "s.pdf")
+
+    flat = check_traceability([record("1", 600, text("39E7 16", 100))], layer)
+    kept = check_traceability([record("1", 600, text("39E7<sub>16</sub>", 100))], layer)
+
+    assert [m.category for m in flat.misses if "39E7" in m.text] == ["flattened script"]
+    assert [m for m in kept.misses if "39E7" in m.text] == []

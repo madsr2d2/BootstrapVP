@@ -73,6 +73,12 @@ The human check of each Table part's converted grid against the page: either con
 A Table part whose current converted grid a human has confirmed in Table review, or whose cells the reviewer wrote instead. Only Verified Tables go downstream, and a Verified Table's grid is table gold.
 _Avoid_: Checked table, approved table
 
+**Table proposal**:
+Cells prepared for a Table known to be converted wrong, shown in Table review for the reviewer to accept. It verifies nothing until accepted.
+
+**Script**:
+A subscript or superscript in a Specification, written `t<sub>q</sub>` or `x<sup>13</sup>` in converted text. It is read from the PDF's text layer, never guessed, and counts as part of the text.
+
 **Traceability miss**:
 A place where converted text departs from the Specification's text layer: text not printed inside its own box (*invented*), or a printed line that no converted block holds (*lost*). Each is located by page and box, classified, and attributed to a Clause.
 _Avoid_: Diff, error, mismatch

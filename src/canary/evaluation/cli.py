@@ -42,12 +42,12 @@ from canary.conversion.runner import (
 )
 from canary.evaluation.adapters import marker, pymupdf4llm
 from canary.conversion.clause_gate import converted_misses
-from canary.conversion.clauses import build_clause_records
 from canary.conversion.export import write_records
 from canary.conversion.figure_registry import build_registry
 from canary.conversion.figure_review import load_verdicts, review_status, verified_regions
 from canary.conversion.profiles import DEFAULT_PROFILE, PROFILES, NamedProfile, lever
 from canary.conversion.records import ClauseRecord, Element, Span
+from canary.conversion.scripts import traced_records
 from canary.conversion.table_registry import RegisteredTable, build_table_registry
 from canary.conversion.table_review import load_table_verdicts, table_status
 from canary.conversion.text_layer import TextLayer, load_text_layer
@@ -197,7 +197,7 @@ def _default_tables(workdir: Path, layer: TextLayer) -> list[RegisteredTable]:
     """The Table parts Table review shows: the default profile's grids, once converted."""
     if recorded_wall_seconds(workdir) is None:
         return []
-    return build_table_registry(build_clause_records(docling.load_elements(workdir)), layer)
+    return build_table_registry(traced_records(docling.load_elements(workdir), layer), layer)
 
 
 def _table_review(registry: list[RegisteredTable], verdicts_path: Path) -> dict:
@@ -286,7 +286,7 @@ def main(argv: list[str] | None = None) -> int:
         workdir = args.out / candidate.name
         if candidate not in candidates and recorded_wall_seconds(workdir) is None:
             continue  # not selected and never finished converting
-        records = build_clause_records(candidate.load(workdir))
+        records = traced_records(candidate.load(workdir), layer)
         write_records(records, workdir / "records")
         crop_paths[candidate.name] = {
             crop.figure: _crop_for_checklist(records, crop.figure, crop.page) for crop in gold.crops

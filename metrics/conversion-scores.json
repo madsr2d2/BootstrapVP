@@ -14,17 +14,17 @@
     "of": 43
   },
   "table_review": {
-    "verified": 0,
+    "verified": 17,
     "written_by_hand": 0,
     "wrong": 0,
-    "stale": 0,
+    "stale": 9,
     "of": 27
   },
   "text_review": {
     "explained": 0,
-    "unexplained": 27,
+    "unexplained": 37,
     "must_fix": 0,
-    "of": 27
+    "of": 37
   },
   "candidates": {
     "docling": {
@@ -89,7 +89,7 @@
         "page_anchor_accuracy": 1.0,
         "unlisted_clauses": 0
       },
-      "word_ratio": 0.948,
+      "word_ratio": 0.9402,
       "informative_recall": 0.9333,
       "figures": {
         "recall": 0.5814,
@@ -106,16 +106,16 @@
       "tables": {
         "cell_accuracy": {
           "4 #1, p. 12": null,
-          "4 #2, p. 13": null,
+          "4 #2, p. 13": 1.0,
           "4 #3, p. 14": null,
-          "Table 1, p. 19": null,
-          "Table 2, p. 22": null,
-          "Table 3, p. 22": null,
+          "Table 1, p. 19": 1.0,
+          "Table 2, p. 22": 1.0,
+          "Table 3, p. 22": 1.0,
           "Table 4, p. 22": null,
-          "Table 4 (continued), p. 23": null,
-          "Table 5, p. 23": null,
-          "Table 6, p. 25": null,
-          "Table 7, p. 25": null,
+          "Table 4 (continued), p. 23": 1.0,
+          "Table 5, p. 23": 1.0,
+          "Table 6, p. 25": 1.0,
+          "Table 7, p. 25": 1.0,
           "6.6.4.4 #1, p. 32": null,
           "Table 8, p. 42": null,
           "Table 9, p. 45": null,
@@ -123,17 +123,17 @@
           "Table 11, p. 61": null,
           "Table 12, p. 61": null,
           "Table 13, p. 62": null,
-          "Table 14, p. 74": null,
-          "Table 15, p. 74": null,
-          "Table 16, p. 74": null,
-          "Table 17, p. 74": null,
-          "Table 18, p. 74": null,
-          "Table 19, p. 75": null,
-          "Table A.1, p. 79": null,
-          "Table A.2, p. 84": null,
-          "Table C.1, p. 87": null
+          "Table 14, p. 74": 1.0,
+          "Table 15, p. 74": 1.0,
+          "Table 16, p. 74": 1.0,
+          "Table 17, p. 74": 1.0,
+          "Table 18, p. 74": 1.0,
+          "Table 19, p. 75": 1.0,
+          "Table A.1, p. 79": 1.0,
+          "Table A.2, p. 84": 1.0,
+          "Table C.1, p. 87": 1.0
         },
-        "mean_cell_accuracy": null
+        "mean_cell_accuracy": 1.0
       },
       "figure_crops": {
         "checked": 0,
@@ -141,16 +141,16 @@
         "of": 3
       },
       "traceability": {
-        "misses_found": 607,
-        "misses": 323,
-        "coverage": 0.9114,
+        "misses_found": 617,
+        "misses": 333,
+        "coverage": 0.9085,
         "by_kind": {
           "invented": 17,
-          "lost": 306
+          "lost": 316
         },
         "by_category": {
           "box misses its text": 2,
-          "dropped table cell": 3,
+          "dropped table cell": 13,
           "figure caption": 1,
           "formula layout": 10,
           "genuinely invented": 3,
@@ -230,7 +230,7 @@
         "page_anchor_accuracy": 1.0,
         "unlisted_clauses": 0
       },
-      "word_ratio": 0.9623,
+      "word_ratio": 0.9545,
       "informative_recall": 0.9333,
       "figures": {
         "recall": 0.5814,
@@ -247,16 +247,16 @@
       "tables": {
         "cell_accuracy": {
           "4 #1, p. 12": null,
-          "4 #2, p. 13": null,
+          "4 #2, p. 13": 1.0,
           "4 #3, p. 14": null,
-          "Table 1, p. 19": null,
-          "Table 2, p. 22": null,
-          "Table 3, p. 22": null,
+          "Table 1, p. 19": 1.0,
+          "Table 2, p. 22": 1.0,
+          "Table 3, p. 22": 1.0,
           "Table 4, p. 22": null,
-          "Table 4 (continued), p. 23": null,
-          "Table 5, p. 23": null,
-          "Table 6, p. 25": null,
-          "Table 7, p. 25": null,
+          "Table 4 (continued), p. 23": 1.0,
+          "Table 5, p. 23": 1.0,
+          "Table 6, p. 25": 1.0,
+          "Table 7, p. 25": 1.0,
           "6.6.4.4 #1, p. 32": null,
           "Table 8, p. 42": null,
           "Table 9, p. 45": null,
@@ -264,17 +264,17 @@
           "Table 11, p. 61": null,
           "Table 12, p. 61": null,
           "Table 13, p. 62": null,
-          "Table 14, p. 74": null,
-          "Table 15, p. 74": null,
-          "Table 16, p. 74": null,
-          "Table 17, p. 74": null,
-          "Table 18, p. 74": null,
-          "Table 19, p. 75": null,
-          "Table A.1, p. 79": null,
-          "Table A.2, p. 84": null,
-          "Table C.1, p. 87": null
+          "Table 14, p. 74": 1.0,
+          "Table 15, p. 74": 1.0,
+          "Table 16, p. 74": 1.0,
+          "Table 17, p. 74": 1.0,
+          "Table 18, p. 74": 1.0,
+          "Table 19, p. 75": 1.0,
+          "Table A.1, p. 79": 1.0,
+          "Table A.2, p. 84": 1.0,
+          "Table C.1, p. 87": 1.0
         },
-        "mean_cell_accuracy": null
+        "mean_cell_accuracy": 1.0
       },
       "figure_crops": {
         "checked": 0,
@@ -282,16 +282,16 @@
         "of": 3
       },
       "traceability": {
-        "misses_found": 314,
-        "misses": 30,
-        "coverage": 0.9965,
+        "misses_found": 324,
+        "misses": 40,
+        "coverage": 0.9936,
         "by_kind": {
           "invented": 17,
-          "lost": 13
+          "lost": 23
         },
         "by_category": {
           "box misses its text": 2,
-          "dropped table cell": 3,
+          "dropped table cell": 13,
           "figure caption": 1,
           "formula layout": 1,
           "genuinely invented": 3,
@@ -319,7 +319,7 @@
         "page_anchor_accuracy": 0.9485,
         "unlisted_clauses": 0
       },
-      "word_ratio": 1.3374,
+      "word_ratio": 1.3372,
       "informative_recall": 0.9667,
       "figures": {
         "recall": 0.5814,
@@ -334,16 +334,16 @@
       "tables": {
         "cell_accuracy": {
           "4 #1, p. 12": null,
-          "4 #2, p. 13": null,
+          "4 #2, p. 13": 0.0,
           "4 #3, p. 14": null,
-          "Table 1, p. 19": null,
-          "Table 2, p. 22": null,
-          "Table 3, p. 22": null,
+          "Table 1, p. 19": 0.25,
+          "Table 2, p. 22": 0.5,
+          "Table 3, p. 22": 0.3333,
           "Table 4, p. 22": null,
-          "Table 4 (continued), p. 23": null,
-          "Table 5, p. 23": null,
-          "Table 6, p. 25": null,
-          "Table 7, p. 25": null,
+          "Table 4 (continued), p. 23": 0.25,
+          "Table 5, p. 23": 0.0588,
+          "Table 6, p. 25": 0.4667,
+          "Table 7, p. 25": 0.2,
           "6.6.4.4 #1, p. 32": null,
           "Table 8, p. 42": null,
           "Table 9, p. 45": null,
@@ -351,17 +351,17 @@
           "Table 11, p. 61": null,
           "Table 12, p. 61": null,
           "Table 13, p. 62": null,
-          "Table 14, p. 74": null,
-          "Table 15, p. 74": null,
-          "Table 16, p. 74": null,
-          "Table 17, p. 74": null,
-          "Table 18, p. 74": null,
-          "Table 19, p. 75": null,
-          "Table A.1, p. 79": null,
-          "Table A.2, p. 84": null,
-          "Table C.1, p. 87": null
+          "Table 14, p. 74": 0.5,
+          "Table 15, p. 74": 0.3333,
+          "Table 16, p. 74": 0.1,
+          "Table 17, p. 74": 0.3333,
+          "Table 18, p. 74": 0.3333,
+          "Table 19, p. 75": 0.3333,
+          "Table A.1, p. 79": 0.2,
+          "Table A.2, p. 84": 0.1667,
+          "Table C.1, p. 87": 0.1429
         },
-        "mean_cell_accuracy": null
+        "mean_cell_accuracy": 0.2648
       },
       "figure_crops": {
         "checked": 0,
@@ -415,16 +415,16 @@
       "tables": {
         "cell_accuracy": {
           "4 #1, p. 12": null,
-          "4 #2, p. 13": null,
+          "4 #2, p. 13": 0.0,
           "4 #3, p. 14": null,
-          "Table 1, p. 19": null,
-          "Table 2, p. 22": null,
-          "Table 3, p. 22": null,
+          "Table 1, p. 19": 0.0,
+          "Table 2, p. 22": 0.0,
+          "Table 3, p. 22": 0.0,
           "Table 4, p. 22": null,
-          "Table 4 (continued), p. 23": null,
-          "Table 5, p. 23": null,
-          "Table 6, p. 25": null,
-          "Table 7, p. 25": null,
+          "Table 4 (continued), p. 23": 0.0,
+          "Table 5, p. 23": 0.0,
+          "Table 6, p. 25": 0.0278,
+          "Table 7, p. 25": 0.0,
           "6.6.4.4 #1, p. 32": null,
           "Table 8, p. 42": null,
           "Table 9, p. 45": null,
@@ -432,17 +432,17 @@
           "Table 11, p. 61": null,
           "Table 12, p. 61": null,
           "Table 13, p. 62": null,
-          "Table 14, p. 74": null,
-          "Table 15, p. 74": null,
-          "Table 16, p. 74": null,
-          "Table 17, p. 74": null,
-          "Table 18, p. 74": null,
-          "Table 19, p. 75": null,
-          "Table A.1, p. 79": null,
-          "Table A.2, p. 84": null,
-          "Table C.1, p. 87": null
+          "Table 14, p. 74": 0.0,
+          "Table 15, p. 74": 0.0,
+          "Table 16, p. 74": 0.0,
+          "Table 17, p. 74": 0.0,
+          "Table 18, p. 74": 0.0,
+          "Table 19, p. 75": 0.0,
+          "Table A.1, p. 79": 0.0,
+          "Table A.2, p. 84": 0.0,
+          "Table C.1, p. 87": 0.0714
         },
-        "mean_cell_accuracy": null
+        "mean_cell_accuracy": 0.0058
       },
       "figure_crops": {
         "checked": 0,
@@ -531,7 +531,7 @@
         "page_anchor_accuracy": 1.0,
         "unlisted_clauses": 0
       },
-      "word_ratio": 0.9623,
+      "word_ratio": 0.9545,
       "informative_recall": 0.9333,
       "figures": {
         "recall": 0.5814,
@@ -548,16 +548,16 @@
       "tables": {
         "cell_accuracy": {
           "4 #1, p. 12": null,
-          "4 #2, p. 13": null,
+          "4 #2, p. 13": 1.0,
           "4 #3, p. 14": null,
-          "Table 1, p. 19": null,
-          "Table 2, p. 22": null,
-          "Table 3, p. 22": null,
+          "Table 1, p. 19": 1.0,
+          "Table 2, p. 22": 1.0,
+          "Table 3, p. 22": 1.0,
           "Table 4, p. 22": null,
-          "Table 4 (continued), p. 23": null,
-          "Table 5, p. 23": null,
-          "Table 6, p. 25": null,
-          "Table 7, p. 25": null,
+          "Table 4 (continued), p. 23": 1.0,
+          "Table 5, p. 23": 1.0,
+          "Table 6, p. 25": 1.0,
+          "Table 7, p. 25": 1.0,
           "6.6.4.4 #1, p. 32": null,
           "Table 8, p. 42": null,
           "Table 9, p. 45": null,
@@ -565,17 +565,17 @@
           "Table 11, p. 61": null,
           "Table 12, p. 61": null,
           "Table 13, p. 62": null,
-          "Table 14, p. 74": null,
-          "Table 15, p. 74": null,
-          "Table 16, p. 74": null,
-          "Table 17, p. 74": null,
-          "Table 18, p. 74": null,
-          "Table 19, p. 75": null,
-          "Table A.1, p. 79": null,
-          "Table A.2, p. 84": null,
-          "Table C.1, p. 87": null
+          "Table 14, p. 74": 1.0,
+          "Table 15, p. 74": 1.0,
+          "Table 16, p. 74": 1.0,
+          "Table 17, p. 74": 1.0,
+          "Table 18, p. 74": 1.0,
+          "Table 19, p. 75": 1.0,
+          "Table A.1, p. 79": 1.0,
+          "Table A.2, p. 84": 1.0,
+          "Table C.1, p. 87": 1.0
         },
-        "mean_cell_accuracy": null
+        "mean_cell_accuracy": 1.0
       },
       "figure_crops": {
         "checked": 0,
@@ -583,16 +583,16 @@
         "of": 3
       },
       "traceability": {
-        "misses_found": 314,
-        "misses": 30,
-        "coverage": 0.9965,
+        "misses_found": 324,
+        "misses": 40,
+        "coverage": 0.9936,
         "by_kind": {
           "invented": 17,
-          "lost": 13
+          "lost": 23
         },
         "by_category": {
           "box misses its text": 2,
-          "dropped table cell": 3,
+          "dropped table cell": 13,
           "figure caption": 1,
           "formula layout": 1,
           "genuinely invented": 3,
@@ -672,7 +672,7 @@
         "page_anchor_accuracy": 1.0,
         "unlisted_clauses": 0
       },
-      "word_ratio": 0.9623,
+      "word_ratio": 0.9545,
       "informative_recall": 0.9333,
       "figures": {
         "recall": 0.9302,
@@ -689,16 +689,16 @@
       "tables": {
         "cell_accuracy": {
           "4 #1, p. 12": null,
-          "4 #2, p. 13": null,
+          "4 #2, p. 13": 1.0,
           "4 #3, p. 14": null,
-          "Table 1, p. 19": null,
-          "Table 2, p. 22": null,
-          "Table 3, p. 22": null,
+          "Table 1, p. 19": 1.0,
+          "Table 2, p. 22": 1.0,
+          "Table 3, p. 22": 1.0,
           "Table 4, p. 22": null,
-          "Table 4 (continued), p. 23": null,
-          "Table 5, p. 23": null,
-          "Table 6, p. 25": null,
-          "Table 7, p. 25": null,
+          "Table 4 (continued), p. 23": 1.0,
+          "Table 5, p. 23": 1.0,
+          "Table 6, p. 25": 1.0,
+          "Table 7, p. 25": 1.0,
           "6.6.4.4 #1, p. 32": null,
           "Table 8, p. 42": null,
           "Table 9, p. 45": null,
@@ -706,17 +706,17 @@
           "Table 11, p. 61": null,
           "Table 12, p. 61": null,
           "Table 13, p. 62": null,
-          "Table 14, p. 74": null,
-          "Table 15, p. 74": null,
-          "Table 16, p. 74": null,
-          "Table 17, p. 74": null,
-          "Table 18, p. 74": null,
-          "Table 19, p. 75": null,
-          "Table A.1, p. 79": null,
-          "Table A.2, p. 84": null,
-          "Table C.1, p. 87": null
+          "Table 14, p. 74": 1.0,
+          "Table 15, p. 74": 1.0,
+          "Table 16, p. 74": 1.0,
+          "Table 17, p. 74": 1.0,
+          "Table 18, p. 74": 1.0,
+          "Table 19, p. 75": 1.0,
+          "Table A.1, p. 79": 1.0,
+          "Table A.2, p. 84": 1.0,
+          "Table C.1, p. 87": 1.0
         },
-        "mean_cell_accuracy": null
+        "mean_cell_accuracy": 1.0
       },
       "figure_crops": {
         "checked": 0,
@@ -724,16 +724,16 @@
         "of": 3
       },
       "traceability": {
-        "misses_found": 314,
-        "misses": 30,
-        "coverage": 0.9965,
+        "misses_found": 324,
+        "misses": 40,
+        "coverage": 0.9936,
         "by_kind": {
           "invented": 17,
-          "lost": 13
+          "lost": 23
         },
         "by_category": {
           "box misses its text": 2,
-          "dropped table cell": 3,
+          "dropped table cell": 13,
           "figure caption": 1,
           "formula layout": 1,
           "genuinely invented": 3,
@@ -813,7 +813,7 @@
         "page_anchor_accuracy": 1.0,
         "unlisted_clauses": 0
       },
-      "word_ratio": 0.9541,
+      "word_ratio": 0.9448,
       "informative_recall": 0.9333,
       "figures": {
         "recall": 0.9302,
@@ -830,16 +830,16 @@
       "tables": {
         "cell_accuracy": {
           "4 #1, p. 12": null,
-          "4 #2, p. 13": null,
+          "4 #2, p. 13": 1.0,
           "4 #3, p. 14": null,
-          "Table 1, p. 19": null,
-          "Table 2, p. 22": null,
-          "Table 3, p. 22": null,
+          "Table 1, p. 19": 1.0,
+          "Table 2, p. 22": 1.0,
+          "Table 3, p. 22": 1.0,
           "Table 4, p. 22": null,
-          "Table 4 (continued), p. 23": null,
-          "Table 5, p. 23": null,
-          "Table 6, p. 25": null,
-          "Table 7, p. 25": null,
+          "Table 4 (continued), p. 23": 0.75,
+          "Table 5, p. 23": 1.0,
+          "Table 6, p. 25": 1.0,
+          "Table 7, p. 25": 1.0,
           "6.6.4.4 #1, p. 32": null,
           "Table 8, p. 42": null,
           "Table 9, p. 45": null,
@@ -847,17 +847,17 @@
           "Table 11, p. 61": null,
           "Table 12, p. 61": null,
           "Table 13, p. 62": null,
-          "Table 14, p. 74": null,
-          "Table 15, p. 74": null,
-          "Table 16, p. 74": null,
-          "Table 17, p. 74": null,
-          "Table 18, p. 74": null,
-          "Table 19, p. 75": null,
-          "Table A.1, p. 79": null,
-          "Table A.2, p. 84": null,
-          "Table C.1, p. 87": null
+          "Table 14, p. 74": 1.0,
+          "Table 15, p. 74": 0.6667,
+          "Table 16, p. 74": 1.0,
+          "Table 17, p. 74": 1.0,
+          "Table 18, p. 74": 0.6667,
+          "Table 19, p. 75": 0.6667,
+          "Table A.1, p. 79": 0.5,
+          "Table A.2, p. 84": 1.0,
+          "Table C.1, p. 87": 1.0
         },
-        "mean_cell_accuracy": null
+        "mean_cell_accuracy": 0.8971
       },
       "figure_crops": {
         "checked": 0,
@@ -865,19 +865,19 @@
         "of": 3
       },
       "traceability": {
-        "misses_found": 495,
-        "misses": 80,
-        "coverage": 0.9863,
+        "misses_found": 554,
+        "misses": 93,
+        "coverage": 0.9826,
         "by_kind": {
           "invented": 32,
-          "lost": 48
+          "lost": 61
         },
         "by_category": {
-          "box misses its text": 18,
-          "dropped table cell": 38,
+          "box misses its text": 17,
+          "dropped table cell": 51,
           "figure caption": 1,
           "formula layout": 1,
-          "genuinely invented": 2,
+          "genuinely invented": 3,
           "header or footer the rules missed": 6,
           "informative block read as list item": 4,
           "list marker": 7,
@@ -950,7 +950,7 @@
         "page_anchor_accuracy": 0.0,
         "unlisted_clauses": 0
       },
-      "word_ratio": 1.6485,
+      "word_ratio": 1.6395,
       "informative_recall": 0.0,
       "figures": {
         "recall": 0.0,
@@ -1009,16 +1009,16 @@
       "tables": {
         "cell_accuracy": {
           "4 #1, p. 12": null,
-          "4 #2, p. 13": null,
+          "4 #2, p. 13": 0.9531,
           "4 #3, p. 14": null,
-          "Table 1, p. 19": null,
-          "Table 2, p. 22": null,
-          "Table 3, p. 22": null,
+          "Table 1, p. 19": 0.1053,
+          "Table 2, p. 22": 0.0,
+          "Table 3, p. 22": 0.0,
           "Table 4, p. 22": null,
-          "Table 4 (continued), p. 23": null,
-          "Table 5, p. 23": null,
-          "Table 6, p. 25": null,
-          "Table 7, p. 25": null,
+          "Table 4 (continued), p. 23": 0.0,
+          "Table 5, p. 23": 0.0,
+          "Table 6, p. 25": 0.0,
+          "Table 7, p. 25": 0.0,
           "6.6.4.4 #1, p. 32": null,
           "Table 8, p. 42": null,
           "Table 9, p. 45": null,
@@ -1026,17 +1026,17 @@
           "Table 11, p. 61": null,
           "Table 12, p. 61": null,
           "Table 13, p. 62": null,
-          "Table 14, p. 74": null,
-          "Table 15, p. 74": null,
-          "Table 16, p. 74": null,
-          "Table 17, p. 74": null,
-          "Table 18, p. 74": null,
-          "Table 19, p. 75": null,
-          "Table A.1, p. 79": null,
-          "Table A.2, p. 84": null,
-          "Table C.1, p. 87": null
+          "Table 14, p. 74": 0.0345,
+          "Table 15, p. 74": 0.1034,
+          "Table 16, p. 74": 0.1379,
+          "Table 17, p. 74": 0.1034,
+          "Table 18, p. 74": 0.0862,
+          "Table 19, p. 75": 0.0,
+          "Table A.1, p. 79": 0.1481,
+          "Table A.2, p. 84": 0.0,
+          "Table C.1, p. 87": 0.0
         },
-        "mean_cell_accuracy": null
+        "mean_cell_accuracy": 0.0983
       },
       "figure_crops": {
         "checked": 0,
@@ -1044,19 +1044,19 @@
         "of": 3
       },
       "traceability": {
-        "misses_found": 1003,
-        "misses": 904,
-        "coverage": 0.8457,
+        "misses_found": 1321,
+        "misses": 1205,
+        "coverage": 0.7583,
         "by_kind": {
           "invented": 330,
-          "lost": 574
+          "lost": 875
         },
         "by_category": {
-          "box misses its text": 238,
-          "dropped table cell": 507,
+          "box misses its text": 234,
+          "dropped table cell": 808,
           "figure caption": 43,
           "formula layout": 4,
-          "genuinely invented": 83,
+          "genuinely invented": 87,
           "list marker": 2,
           "minus sign changed": 3,
           "mislabelled caption": 24
@@ -1132,7 +1132,7 @@
         "page_anchor_accuracy": 1.0,
         "unlisted_clauses": 0
       },
-      "word_ratio": 0.9623,
+      "word_ratio": 0.9545,
       "informative_recall": 0.9333,
       "figures": {
         "recall": 0.9302,
@@ -1149,16 +1149,16 @@
       "tables": {
         "cell_accuracy": {
           "4 #1, p. 12": null,
-          "4 #2, p. 13": null,
+          "4 #2, p. 13": 1.0,
           "4 #3, p. 14": null,
-          "Table 1, p. 19": null,
-          "Table 2, p. 22": null,
-          "Table 3, p. 22": null,
+          "Table 1, p. 19": 1.0,
+          "Table 2, p. 22": 1.0,
+          "Table 3, p. 22": 1.0,
           "Table 4, p. 22": null,
-          "Table 4 (continued), p. 23": null,
-          "Table 5, p. 23": null,
-          "Table 6, p. 25": null,
-          "Table 7, p. 25": null,
+          "Table 4 (continued), p. 23": 1.0,
+          "Table 5, p. 23": 1.0,
+          "Table 6, p. 25": 1.0,
+          "Table 7, p. 25": 1.0,
           "6.6.4.4 #1, p. 32": null,
           "Table 8, p. 42": null,
           "Table 9, p. 45": null,
@@ -1166,17 +1166,17 @@
           "Table 11, p. 61": null,
           "Table 12, p. 61": null,
           "Table 13, p. 62": null,
-          "Table 14, p. 74": null,
-          "Table 15, p. 74": null,
-          "Table 16, p. 74": null,
-          "Table 17, p. 74": null,
-          "Table 18, p. 74": null,
-          "Table 19, p. 75": null,
-          "Table A.1, p. 79": null,
-          "Table A.2, p. 84": null,
-          "Table C.1, p. 87": null
+          "Table 14, p. 74": 1.0,
+          "Table 15, p. 74": 1.0,
+          "Table 16, p. 74": 1.0,
+          "Table 17, p. 74": 1.0,
+          "Table 18, p. 74": 1.0,
+          "Table 19, p. 75": 1.0,
+          "Table A.1, p. 79": 1.0,
+          "Table A.2, p. 84": 1.0,
+          "Table C.1, p. 87": 1.0
         },
-        "mean_cell_accuracy": null
+        "mean_cell_accuracy": 1.0
       },
       "figure_crops": {
         "checked": 0,
@@ -1184,16 +1184,16 @@
         "of": 3
       },
       "traceability": {
-        "misses_found": 314,
-        "misses": 30,
-        "coverage": 0.9965,
+        "misses_found": 324,
+        "misses": 40,
+        "coverage": 0.9936,
         "by_kind": {
           "invented": 17,
-          "lost": 13
+          "lost": 23
         },
         "by_category": {
           "box misses its text": 2,
-          "dropped table cell": 3,
+          "dropped table cell": 13,
           "figure caption": 1,
           "formula layout": 1,
           "genuinely invented": 3,
@@ -1273,7 +1273,7 @@
         "page_anchor_accuracy": 1.0,
         "unlisted_clauses": 0
       },
-      "word_ratio": 0.9623,
+      "word_ratio": 0.9545,
       "informative_recall": 0.9333,
       "figures": {
         "recall": 0.9302,
@@ -1290,16 +1290,16 @@
       "tables": {
         "cell_accuracy": {
           "4 #1, p. 12": null,
-          "4 #2, p. 13": null,
+          "4 #2, p. 13": 1.0,
           "4 #3, p. 14": null,
-          "Table 1, p. 19": null,
-          "Table 2, p. 22": null,
-          "Table 3, p. 22": null,
+          "Table 1, p. 19": 1.0,
+          "Table 2, p. 22": 1.0,
+          "Table 3, p. 22": 1.0,
           "Table 4, p. 22": null,
-          "Table 4 (continued), p. 23": null,
-          "Table 5, p. 23": null,
-          "Table 6, p. 25": null,
-          "Table 7, p. 25": null,
+          "Table 4 (continued), p. 23": 1.0,
+          "Table 5, p. 23": 1.0,
+          "Table 6, p. 25": 1.0,
+          "Table 7, p. 25": 1.0,
           "6.6.4.4 #1, p. 32": null,
           "Table 8, p. 42": null,
           "Table 9, p. 45": null,
@@ -1307,17 +1307,17 @@
           "Table 11, p. 61": null,
           "Table 12, p. 61": null,
           "Table 13, p. 62": null,
-          "Table 14, p. 74": null,
-          "Table 15, p. 74": null,
-          "Table 16, p. 74": null,
-          "Table 17, p. 74": null,
-          "Table 18, p. 74": null,
-          "Table 19, p. 75": null,
-          "Table A.1, p. 79": null,
-          "Table A.2, p. 84": null,
-          "Table C.1, p. 87": null
+          "Table 14, p. 74": 1.0,
+          "Table 15, p. 74": 1.0,
+          "Table 16, p. 74": 1.0,
+          "Table 17, p. 74": 1.0,
+          "Table 18, p. 74": 1.0,
+          "Table 19, p. 75": 1.0,
+          "Table A.1, p. 79": 1.0,
+          "Table A.2, p. 84": 1.0,
+          "Table C.1, p. 87": 1.0
         },
-        "mean_cell_accuracy": null
+        "mean_cell_accuracy": 1.0
       },
       "figure_crops": {
         "checked": 0,
@@ -1325,16 +1325,16 @@
         "of": 3
       },
       "traceability": {
-        "misses_found": 314,
-        "misses": 30,
-        "coverage": 0.9965,
+        "misses_found": 324,
+        "misses": 40,
+        "coverage": 0.9936,
         "by_kind": {
           "invented": 17,
-          "lost": 13
+          "lost": 23
         },
         "by_category": {
           "box misses its text": 2,
-          "dropped table cell": 3,
+          "dropped table cell": 13,
           "figure caption": 1,
           "formula layout": 1,
           "genuinely invented": 3,
@@ -1414,7 +1414,7 @@
         "page_anchor_accuracy": 1.0,
         "unlisted_clauses": 0
       },
-      "word_ratio": 0.9656,
+      "word_ratio": 0.9564,
       "informative_recall": 0.9333,
       "figures": {
         "recall": 0.9302,
@@ -1431,16 +1431,16 @@
       "tables": {
         "cell_accuracy": {
           "4 #1, p. 12": null,
-          "4 #2, p. 13": null,
+          "4 #2, p. 13": 0.9677,
           "4 #3, p. 14": null,
-          "Table 1, p. 19": null,
-          "Table 2, p. 22": null,
-          "Table 3, p. 22": null,
+          "Table 1, p. 19": 1.0,
+          "Table 2, p. 22": 1.0,
+          "Table 3, p. 22": 0.3333,
           "Table 4, p. 22": null,
-          "Table 4 (continued), p. 23": null,
-          "Table 5, p. 23": null,
-          "Table 6, p. 25": null,
-          "Table 7, p. 25": null,
+          "Table 4 (continued), p. 23": 0.75,
+          "Table 5, p. 23": 1.0,
+          "Table 6, p. 25": 0.2667,
+          "Table 7, p. 25": 1.0,
           "6.6.4.4 #1, p. 32": null,
           "Table 8, p. 42": null,
           "Table 9, p. 45": null,
@@ -1448,17 +1448,17 @@
           "Table 11, p. 61": null,
           "Table 12, p. 61": null,
           "Table 13, p. 62": null,
-          "Table 14, p. 74": null,
-          "Table 15, p. 74": null,
-          "Table 16, p. 74": null,
-          "Table 17, p. 74": null,
-          "Table 18, p. 74": null,
-          "Table 19, p. 75": null,
-          "Table A.1, p. 79": null,
-          "Table A.2, p. 84": null,
-          "Table C.1, p. 87": null
+          "Table 14, p. 74": 1.0,
+          "Table 15, p. 74": 0.6667,
+          "Table 16, p. 74": 0.85,
+          "Table 17, p. 74": 1.0,
+          "Table 18, p. 74": 0.6667,
+          "Table 19, p. 75": 0.6667,
+          "Table A.1, p. 79": 0.5,
+          "Table A.2, p. 84": 1.0,
+          "Table C.1, p. 87": 1.0
         },
-        "mean_cell_accuracy": null
+        "mean_cell_accuracy": 0.804
       },
       "figure_crops": {
         "checked": 0,
@@ -1466,19 +1466,19 @@
         "of": 3
       },
       "traceability": {
-        "misses_found": 501,
-        "misses": 129,
-        "coverage": 0.9872,
+        "misses_found": 591,
+        "misses": 172,
+        "coverage": 0.9747,
         "by_kind": {
           "invented": 84,
-          "lost": 45
+          "lost": 88
         },
         "by_category": {
-          "box misses its text": 49,
-          "dropped table cell": 35,
+          "box misses its text": 48,
+          "dropped table cell": 78,
           "figure caption": 1,
           "formula layout": 1,
-          "genuinely invented": 23,
+          "genuinely invented": 24,
           "header or footer the rules missed": 6,
           "informative block read as list item": 4,
           "list marker": 7,
