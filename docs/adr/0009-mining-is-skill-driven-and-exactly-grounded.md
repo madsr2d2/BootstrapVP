@@ -27,6 +27,20 @@ Three points depart from the project charter, which planned a cross-family ensem
 - **The gates work per Clause and per Figure.** ADRs 0006 and 0008 made `load_mining_clauses`, which refuses all or nothing, the one entry point. `canary-bundle` uses the same gate through `open_gate`, so one refused Clause does not stop the others. Likewise ADR 0005 refuses every crop if one is unverified, which still holds for the vision step, while a bundle omits and names only the unverified Figure. The conditions are the same code in both cases, and Mining's only way in is now the bundles.
 - **Measured on ISO 11898-1:** all 311 Clauses, the 56 terms included, have a bundle. The only omitted references are one into ISO 11898-2 and three uncaptioned pictures.
 
+## As built: Grounding and `requirements.toml` (#15)
+
+`canary-ground batch.json` validates, grounds and merges a JSON list of mined Requirements. What fails is returned with its reason. The skill runs the corrected batch with `--retry`, and what fails then goes to the rejected log (`rejected-requirements.jsonl`, one line each), never into `requirements.toml`.
+
+- **The quote is looked up in the Clause bundle**, in its own Clause's normative prose. A quote found only in an Informative block, a Table or a context Clause is returned, and the reason says where it was found.
+- **A quote may not be cut inside a word or number.** "Shall be 1" is a run of characters in "shall be 15", "1,5", "1 000" and "1<sup>5</sup>", so occurring exactly is not enough to catch a changed value.
+- **A quote may run over neighbouring blocks** (a list's opening line and an item), but not over an Informative block or a Table between them. A formula counts as part of the prose around it: its LaTeX is a Verified Formula's. `page` is where it starts. The command sets it, along with `id` and `status`; a batch that gives them is refused.
+- **A mined Requirement is a known one if Clause, quote and text are the same under the normalisation.** The known one is kept as the reviewer left it. A differing level, form or `out_of_scope` is reported, not applied. A reworded text is a new Requirement, reported as sharing its quote, because only a human can tell a rewording from a second obligation.
+- **Only a new critic note changes a known Requirement**: it is added, and an accepted Requirement goes back to `needs_review`.
+- **Every run grounds the kept Requirements again.** Their `page` follows a new conversion, and one whose quote no longer occurs is reported for the reviewer, not removed.
+- **Only a second failure is counted.** A quote corrected on the retry is not in the metrics; what is in the rejected log is, split into not grounded and invalid.
+- **Nothing is removed on re-mining**, since a batch may be a retry or the Critic pass's additions. `requirements.toml` also keeps the highest number each Clause has given out (`last_number`), so the number of a Requirement deleted by hand is not reused.
+- **`metrics/requirements.json` holds counts only**, so it can be committed (ADR 0001).
+
 ## Considered options
 
 - **LLM calls from canary through the Claude API**: rejected. The charter avoids making engineers manage another set of API keys, and ADR 0004 already routes model work through Claude Code.

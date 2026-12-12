@@ -36,7 +36,8 @@ class NumberingFault(BaseModel):
     reason: str
 
 
-def _number(clause_id: str) -> Number:
+def clause_number(clause_id: str) -> Number:
+    """The Clause ID as numbers, which sort in the order the Specification prints."""
     first, *rest = clause_id.removeprefix("Annex ").split(".")
     top = (1, ord(first) - ord("A") + 1) if first.isalpha() else (0, int(first))
     return (*top, *map(int, rest))
@@ -94,8 +95,8 @@ def _holder(records: list[ClauseRecord], heading: PrintedHeading) -> str:
 
 def _last_before(clauses: list[ClauseRecord], number: Number) -> str:
     """The Clause numbered last before this one: the likeliest to hold its text."""
-    earlier = [r.clause_id for r in clauses if _number(r.clause_id) < number]
-    return max(earlier, key=_number, default=FRONT_MATTER)
+    earlier = [r.clause_id for r in clauses if clause_number(r.clause_id) < number]
+    return max(earlier, key=clause_number, default=FRONT_MATTER)
 
 
 def _fault(clause_id: str, reason: str) -> NumberingFault:
@@ -109,13 +110,13 @@ def _wrong_records(
 
     One that is no Clause has cut off the text of the Clause before it, so both are at fault.
     """
-    parents = {_number(clause_id)[:-1] for clause_id in listed}
+    parents = {clause_number(clause_id)[:-1] for clause_id in listed}
     previous = FRONT_MATTER
     for record in clauses:
         page, reason = record.page_start, None
         if not any(_is_at(record, heading) for heading in headings):
             reason = f"has a heading on p. {page} that is not printed as one"
-        elif record.clause_id not in listed and _number(record.clause_id)[:-1] in parents:
+        elif record.clause_id not in listed and clause_number(record.clause_id)[:-1] in parents:
             reason = "is not in the contents list, which lists the Clauses beside it"
         elif not is_bold(record.heading_provenance[:1], layer):
             yield _fault(
@@ -133,7 +134,7 @@ def _wrong_records(
 def _wrong_order(clauses: list[ClauseRecord]) -> Iterator[NumberingFault]:
     ids = [r.clause_id for r in clauses]
     for previous, clause_id in pairwise(ids):
-        if _number(clause_id) <= _number(previous):
+        if clause_number(clause_id) <= clause_number(previous):
             yield _fault(previous, f"is out of order: {clause_id} comes after it")
             yield _fault(clause_id, f"is out of order: it comes after {previous}")
     for clause_id, count in Counter(ids).items():
@@ -157,13 +158,13 @@ def _missing(
     for clause_id in listed:
         if clause_id not in known:
             yield _fault(
-                _last_before(clauses, _number(clause_id)),
+                _last_before(clauses, clause_number(clause_id)),
                 f"may hold the text of {clause_id}, which is in the contents list but has no record",
             )
             known.add(clause_id)
-    numbers = {_number(clause_id) for clause_id in known}
+    numbers = {clause_number(clause_id) for clause_id in known}
     for near in near_headings(layer):
-        number = _number(near.clause_id)
+        number = clause_number(near.clause_id)
         before = number[:-1] if number[-1] == 1 else (*number[:-1], number[-1] - 1)
         if number not in numbers and before in numbers:
             yield _fault(

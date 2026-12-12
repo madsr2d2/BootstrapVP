@@ -60,11 +60,21 @@ _MARKDOWN_EMPHASIS = re.compile(r"\*\*|__")
 def normalise(text: str, *, markdown: bool = False) -> tuple[str, Counter[str]]:
     """``text`` under the fixed equivalences, and how often each substitution was used.
 
+    The equivalences are those of ``normalise_spaced``, and finally all whitespace is
+    dropped (not counted).
+    """
+    spaced, used = normalise_spaced(text, markdown=markdown)
+    return re.sub(r"\s+", "", spaced), used
+
+
+def normalise_spaced(text: str, *, markdown: bool = False) -> tuple[str, Counter[str]]:
+    """``normalise`` before it drops the whitespace, so that words can still be told apart.
+
     In order: Markdown heading and emphasis marks (converted text only, ``markdown``);
     Unicode compatibility forms such as ligatures; zero-width characters; soft hyphens;
     line-end hyphenation; dash variants (docling writes ``Table N —`` as ``Table N -``);
-    quote variants; a bullet opening a line, which Markdown writes as ``-``; and finally
-    all whitespace, which is dropped (not counted). The minus sign is *not* a hyphen.
+    quote variants; and a bullet opening a line, which Markdown writes as ``-``. The minus
+    sign is *not* a hyphen.
     """
     used: Counter[str] = Counter()
 
@@ -92,7 +102,7 @@ def normalise(text: str, *, markdown: bool = False) -> tuple[str, Counter[str]]:
     sub(_SINGLE_QUOTES, "'", "quote variant")
     sub(_DOUBLE_QUOTES, '"', "quote variant")
     sub(_BULLET, "-", "list marker")
-    return re.sub(r"\s+", "", text), used
+    return text, used
 
 
 def masked(text: str) -> str:
