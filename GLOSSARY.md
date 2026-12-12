@@ -28,7 +28,7 @@ Text in a Specification that imposes obligations on a conforming design.
 _Avoid_: Mandatory text
 
 **Informative block**:
-A `NOTE` or `EXAMPLE` in a Specification that explains but imposes no obligation.
+A block a Specification marks as non-binding, such as an ISO `NOTE` or `EXAMPLE` or a Wishbone `OBSERVATION`. It explains but imposes no obligation.
 _Avoid_: Note text, non-normative text
 
 ## Pipeline stages
@@ -76,19 +76,38 @@ _Avoid_: Diff, error, mismatch
 **Text explanation**:
 A human's reason why a Traceability miss is acceptable, tied to the miss by fingerprint; it lapses when the miss changes. Only Clauses whose every miss is explained go to Mining.
 
+**Clause bundle**:
+What Mining reads for one Clause: its converted text, plus the Clauses, Tables and Figures it refers to, as context.
+
 **Mining**:
-Deriving Requirements from converted Normative text.
+Deriving Requirements from converted Normative text, one Clause bundle at a time.
 _Avoid_: Extraction, digestion
+
+**Critic pass**:
+A fresh read of a Clause bundle and the Requirements mined from it, without the miner's reasoning, that flags the Requirements that drop a "not", soften a mandate or misread a value. It may add the Requirements Mining missed, but never deletes or edits one.
+
+**Mining gold**:
+Requirements a human wrote by hand for a few Clauses, against which Mining's recall is measured.
 
 ## Requirements
 
 **Requirement**:
-A single atomic, testable obligation derived from Normative text, carrying a stable ID tied to its Clause.
+A single atomic, testable obligation derived from Normative text, carrying a stable ID tied to its Clause (e.g. `10.4.2.3/R2`). Its ID is kept for as long as the Requirement exists, and never reused. Several Requirements may quote the same sentence.
 _Avoid_: Rule, spec item, check
 
 **Normative level**:
-The strength of a Requirement's obligation: `SHALL`, `SHOULD` or `MAY`.
+The strength of a Requirement's obligation: `SHALL` (shall, shall not), `SHOULD` (should, should not) or `MAY` (may, need not). "Can" and "cannot" state possibility or capability, not an obligation, and are never mined.
+
+**Normative vocabulary**:
+A Specification's own rules for which statements bind and at what Normative level. For ISO these are the verbal forms (shall, should, may) plus declarative statements; for Wishbone, its RULE, RECOMMENDATION and PERMISSION tags.
+
+**Declarative requirement**:
+A Requirement read from a statement in Normative text that has no modal verb ("The SOF consists of a single dominant bit"). Its Normative level is `SHALL`.
+_Avoid_: Implicit requirement
+
+**Out-of-scope requirement**:
+A Requirement a digital testbench cannot check, such as one on the physical layer. It is kept, but marked.
 
 **Grounding**:
-Confirming that a Requirement's verbatim quote actually occurs in its Specification's text.
+Confirming that a Requirement's verbatim quote occurs exactly in its own Clause's converted text, which is itself traced to the Specification's printed text. There is no similarity threshold.
 _Avoid_: Validation, verification (overloaded with RTL verification)
