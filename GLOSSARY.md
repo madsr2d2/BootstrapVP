@@ -19,6 +19,10 @@ A Clause with no sub-clauses; the smallest unit a Specification is divided into.
 A captioned diagram in a Specification, such as a timing diagram, frame layout or state machine, often carrying Normative content not repeated in prose. Its `Figure N —` caption is what makes it a Figure, even where it is laid out like a table.
 _Avoid_: Image, picture, graph
 
+**Table**:
+A grid of cells printed in a Specification, outside its cover and contents list. A `Table N —` caption, where printed, gives it its number, whatever a parser labels it; an uncaptioned Table (e.g. the CRC polynomials in 6.6.4.4) is known by its Clause and its order there. A Table split across pages is one Table in as many parts, each part on its own page (e.g. "Table 4 (continued)").
+_Avoid_: Grid, matrix
+
 **Normative text**:
 Text in a Specification that imposes obligations on a conforming design.
 _Avoid_: Mandatory text
@@ -54,6 +58,16 @@ The human check of each Figure in the registry: either confirming its region and
 **Verified Figure**:
 A Figure whose current region and caption pairing a human has confirmed in Figure review. Only Verified Figures go downstream.
 _Avoid_: Checked figure, approved figure
+
+**Table registry**:
+Every Table part of a Specification with its number (if captioned), caption, Clause and page, each caption located in the PDF and paired with the grid printed below it.
+
+**Table review**:
+The human check of each Table part's converted grid against the page: either confirming the grid, or marking it wrong and writing the right cells.
+
+**Verified Table**:
+A Table part whose current converted grid a human has confirmed in Table review, or whose cells the reviewer wrote instead. Only Verified Tables go downstream, and a Verified Table's grid is table gold.
+_Avoid_: Checked table, approved table
 
 **Traceability miss**:
 A place where converted text departs from the Specification's text layer: text not printed inside its own box (*invented*), or a printed line that no converted block holds (*lost*). Each is located by page and box, classified, and attributed to a Clause.

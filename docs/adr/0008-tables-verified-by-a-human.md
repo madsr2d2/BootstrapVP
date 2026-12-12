@@ -1,0 +1,35 @@
+# Tables are verified by a human, like Figures
+
+A Table's grid goes to Mining only once a human has confirmed it in Table review, or written its cells instead. The grids reviewed this way are the table gold that ADRs 0002 and 0003 have been waiting for. Decided in a grilling session on #7 (2026-12-12).
+
+#6's checks trace each table cell's text to its own box, but they cannot see structure. A merged or split column passes when every word is still printed somewhere in the table. The second table on p. 61 is an example: docling joins the headers of several columns into one. Tables carry Normative content that the prose does not repeat, such as the CRC polynomials in 6.6.4.4 and the bit-timing ranges in Tables 11 to 13. So, as with Figures (ADR 0005), every grid must be right, not most of them.
+
+## What a Table is
+
+A Table is any grid printed in a Specification, outside its cover and contents list, whether or not it has a caption. ISO 11898-1 has 27 Table parts: 23 under a `Table N —` caption, and 4 without one (the abbreviations list on pp. 12 to 14, and the CRC polynomials on p. 32). Each page of a split Table is its own part ("Table 4 (continued)"). The Table registry locates each caption in the PDF and pairs it with the grid printed directly below it, using ADR 0006's attach rule. So docling's labels cannot hide a Table: the captions of Tables 11, 12 and 14, which docling reads as headings, are attached to their grids and the bogus headings dropped. An uncaptioned Table is known by its Clause and its order in it.
+
+The docling adapter now decides Figure or Table by caption kind: a `Figure N —` caption makes a table block a Figure. ADR 0003's rule, under which a captioned table with no cells was a Figure, held only for TableFormer v1. It was the reason TableFormer v2 and cell-matching-off were ruled out without being measured.
+
+## Review, verdicts, gold
+
+- A card shows the PDF crop beside the converted grid. The reviewer marks it correct, or wrong and writes the right cells: one pipe row per line, `^` and `<` for merged cells, prefilled from docling's grid.
+- **Correct** means the rows and columns as printed and each cell's text as printed. A merged cell's text may be repeated across its span or left blank. Header-row detection is not judged. This is what `table_cell_accuracy` measures, so "verified" and "gold" mean the same thing.
+- The reviewer's cells replace docling's grid in the clause records, with source `reviewer`, as a reviewer-drawn box replaces docling's crop for a Figure.
+- Verdicts are kept in `specs/local/gold/table-review.json`, gitignored (ADR 0001). Each verdict's fingerprint is the page, the table box to 0.1 pt and a hash of the normalised grid, so it lapses whenever the grid changes. That includes switching the table engine.
+- `canary-score` reads table gold from these verdicts. The hand-filled table entries in `scoring-gold.json` are dropped.
+
+## The gate
+
+`load_mining_clauses` refuses any Clause that holds an unverified Table, as well as any Clause with an unexplained miss. Mining keeps one entry point.
+
+Inside a table, every printed line must fall inside some cell's box, not just the table's. Otherwise it is a `dropped table cell` miss. Once a Table is verified, its lines are excluded and counted, as lines inside a Verified Figure's region are.
+
+## Choosing the table engine (#7)
+
+TableFormer v1 with cell matching stays unless an alternative gets at least 3 more of the 27 Tables entirely right *and* has higher mean cell accuracy, with Figure recall unchanged under the caption rule. Switching lapses every verdict and costs a full re-review, and the margin pays for that. Once the gold exists, pymupdf4llm and marker are scored once for the record and then removed (ADR 0007). They give no boxes, so whatever their table score, their text cannot be traced.
+
+## Considered options
+
+- **Hand-filled gold for 5 tables, engine trusted elsewhere** (#7 as first written): rejected. It measures the engine but does not protect Mining from the tables it gets wrong.
+- **Review only captioned tables**: rejected. The CRC polynomials have no caption.
+- **Gold only from grids marked correct**: rejected. Every such grid scores 1.0 for the engine that produced it, so only corrected grids tell engines apart.
