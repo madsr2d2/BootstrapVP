@@ -25,4 +25,4 @@ ADRs 0002, 0003 and 0006 keep the old names, as written at the time.
 ## Consequences
 
 - A cache can now be moved. docling and pymupdf4llm saved picture paths as absolute paths, so both adapters now also look for a picture in the cache's own `pictures/` folder. After the move, every score in `metrics/conversion-scores.json` is unchanged.
-- The pymupdf4llm and marker code goes when ADR 0002's provisional choice is settled (#7). Removing it touches only `canary.evaluation`.
+- The pymupdf4llm and marker code goes when ADR 0002's provisional choice is settled (#7). Removing it touches only `canary.evaluation`. *(Done 2026-12-12: the runners, the adapters and the `evaluation` group are gone, and `canary-score` compares docling profiles only.)*

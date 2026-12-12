@@ -11,10 +11,8 @@ import pytest
 from canary.evaluation.cli import CANDIDATES, DEFAULT_OUT, DEFAULT_PDF
 from canary.evaluation.reference import load_figure_regions, load_reference
 from canary.conversion.runner import recorded_wall_seconds
-from canary.evaluation.runners import run_pymupdf4llm
 from canary.evaluation.scoring import clause_structure
 from canary.conversion.adapters import docling
-from canary.evaluation.adapters import pymupdf4llm
 from canary.conversion.clauses import build_clause_records
 from canary.conversion.figure_crops import cut_figure_crops
 from canary.conversion.figure_registry import build_registry
@@ -82,14 +80,6 @@ def test_a_figure_with_a_key_spans_its_drawing_and_its_key(number):
     # The drawing starts well above the caption and the key ends just above it.
     assert region.caption_top - y1 < 20
     assert region.caption_top - y0 > 250
-
-
-def test_pymupdf4llm_converts_into_clause_records_end_to_end(tmp_path):
-    run_pymupdf4llm(PDF, tmp_path)
-
-    records = build_clause_records(pymupdf4llm.load_elements(tmp_path))
-
-    assert clause_structure(records, load_reference(PDF).toc).id_recall > 0.9
 
 
 # Its layout model emits every page as one table, so no Clause headings survive (ADR 0003).

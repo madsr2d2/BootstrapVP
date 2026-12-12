@@ -1,6 +1,6 @@
-"""``canary-score``: convert the Specification with each candidate, score it, write metrics.
+"""``canary-score``: convert the Specification under each profile, score it, write metrics.
 
-Raw parser output is cached under ``--out``; delete a candidate's directory there to
+Raw docling output is cached under ``--out``; delete a profile's directory there to
 reconvert it. Only the metrics file is meant to be committed (ADR 0001).
 """
 
@@ -13,7 +13,6 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
-from canary.evaluation import runners
 from canary.evaluation.gold import (
     Gold,
     GoldTable,
@@ -40,7 +39,6 @@ from canary.conversion.runner import (
     recorded_wall_seconds,
     run_docling,
 )
-from canary.evaluation.adapters import marker, pymupdf4llm
 from canary.conversion.clause_gate import converted_misses
 from canary.conversion.export import write_records
 from canary.conversion.figure_registry import build_registry
@@ -67,7 +65,7 @@ DEFAULT_CONVERSION = Path("out/conversion")
 @dataclass(frozen=True)
 class Candidate:
     name: str
-    settings: str | dict
+    settings: dict
     run: Callable[[Path, Path], object]
     load: Callable[[Path], list[Element]]
 
@@ -81,21 +79,7 @@ def _docling_candidate(named: NamedProfile) -> Candidate:
     )
 
 
-CANDIDATES = [
-    *(_docling_candidate(named) for named in PROFILES),
-    Candidate(
-        "pymupdf4llm",
-        "legacy rule-based path (no layout model, no OCR)",
-        runners.run_pymupdf4llm,
-        pymupdf4llm.load_elements,
-    ),
-    Candidate(
-        "marker",
-        "marker-pdf 2.2.1, --mode no_ocr, CPU",
-        runners.run_marker,
-        marker.load_elements,
-    ),
-]
+CANDIDATES = [_docling_candidate(named) for named in PROFILES]
 
 
 def traceability_scores(
@@ -274,7 +258,8 @@ def main(argv: list[str] | None = None) -> int:
     gold = load_or_create_gold(args.gold, [c.name for c in CANDIDATES])
 
     previous = json.loads(args.metrics.read_text()) if args.metrics.exists() else {}
-    results: dict = dict(previous.get("candidates", {}))
+    names = {c.name for c in CANDIDATES}
+    results: dict = {k: v for k, v in previous.get("candidates", {}).items() if k in names}
     crop_paths: dict[str, dict[int, str | None]] = {}
     for candidate in candidates:
         print(f"[{candidate.name}] converting (cached if already done)...", flush=True)

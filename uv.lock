@@ -84,7 +84,6 @@ wheels = [
 name = "canary"
 version = "0.1.0"
 source = { editable = "." }
-default-groups = ["dev", "evaluation"]
 dependencies = [
     { name = "docling" },
     { name = "pydantic" },
@@ -99,9 +98,6 @@ dependencies = [
 dev = [
     { name = "pyright" },
     { name = "pytest" },
-]
-evaluation = [
-    { name = "pymupdf4llm" },
 ]
 
 [package.metadata]
@@ -118,7 +114,6 @@ dev = [
     { name = "pyright", specifier = ">=1.1.380" },
     { name = "pytest", specifier = ">=8" },
 ]
-evaluation = [{ name = "pymupdf4llm", specifier = ">=2.2" }]
 
 [[package]]
 name = "certifi"

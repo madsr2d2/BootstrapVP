@@ -42,6 +42,16 @@ One profiling run per profile (`settings.debug.profile_pipeline_timings`, saved 
 
 The table engine stays TableFormer v1 with cell matching, **provisionally**. Table cell accuracy reads `null` until the table gold in `specs/local/gold/` is filled in, so no table engine has a measured table score yet. TableFormer v2 and cell-matching-off both cost 15 Figures. Even if they read tables better, they would need the Figure rule rebuilt on something other than "no cells". Rerun `docling-tableformer-v2` and `docling-no-cell-matching` once the gold exists, then confirm or replace this choice. `granite_vision_table` was dropped from the sweep after more than an hour on CPU (ADR 0004).
 
+**Confirmed (2026-12-12, #7).** With all 27 Table parts verified, the provisional choice stands. An alternative needed at least 3 more Tables entirely right and a higher mean (ADR 0008). Both alternatives have fewer and a lower one, at the same Figure recall under the caption rule:
+
+| Table engine | Tables entirely right | Mean cell accuracy |
+| :-- | --: | --: |
+| **TableFormer v1, cell matching on** | **23 of 27** | **0.933** |
+| TableFormer v1, cell matching off | 15 of 27 | 0.836 |
+| TableFormer v2 | 10 of 27 | 0.766 |
+
+The gold leans towards v1: 23 of its grids are v1's own, confirmed by a human, so an equally valid reading by another engine counts against it. But the lead is far past that doubt, and v2 also leaves 78 `dropped table cell` misses against v1's 13. v2 does read Table 12 and the abbreviations on p. 12 better; v1's 4 wrong grids are corrected by hand.
+
 ## Known gaps
 
 No setting in the sweep changed any of these. The Figure ones are scored per profile as `figure_gaps` (uncaptioned crops, Figure numbers whose caption is never found).
