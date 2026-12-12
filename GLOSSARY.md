@@ -41,6 +41,10 @@ _Avoid_: Extraction, digestion, parsing (parsing is one step inside Conversion)
 A named set of Conversion settings, recorded with each converted Specification so the output can be reproduced.
 _Avoid_: Config, preset, settings
 
+**Specification profile**:
+A Specification's house style: how it writes Figure and Table captions, how it marks Informative blocks, its list glyphs, and its Normative vocabulary. It describes the document, where a Conversion profile tunes the parser; each Specification has its own.
+_Avoid_: Spec config
+
 **Conversion scoring**:
 Measuring Conversion against what the Specification PDF says about itself (contents, captions, NOTE/EXAMPLE lines, text layer) and against hand-checked gold, for each Conversion profile and candidate parser (`canary-score`). It judges Conversion; it is not a pipeline stage.
 _Avoid_: Bake-off, benchmark
@@ -106,7 +110,7 @@ _Avoid_: Rule, spec item, check
 The strength of a Requirement's obligation: `SHALL` (shall, shall not), `SHOULD` (should, should not) or `MAY` (may, need not). "Can" and "cannot" state possibility or capability, not an obligation, and are never mined.
 
 **Normative vocabulary**:
-A Specification's own rules for which statements bind and at what Normative level. For ISO these are the verbal forms (shall, should, may) plus declarative statements; for Wishbone, its RULE, RECOMMENDATION and PERMISSION tags.
+A Specification's own rules for which statements bind and at what Normative level, part of its Specification profile. For ISO these are the verbal forms (shall, should, may) plus declarative statements; for Wishbone, its RULE, RECOMMENDATION and PERMISSION tags.
 
 **Declarative requirement**:
 A Requirement read from a statement in Normative text that has no modal verb ("The SOF consists of a single dominant bit"). Its Normative level is `SHALL`.
