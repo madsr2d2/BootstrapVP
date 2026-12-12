@@ -193,5 +193,29 @@ def test_traceability_on_the_default_profile_finds_the_known_gaps():
     # An abbreviation row (2 lines) docling reads as loose text, and a one-character cell
     # of a CRC polynomial it drops (ADR 0008).
     assert by_category["dropped table cell"] == [(12, "4"), (12, "4"), (32, "6.6.4.4")]
-    assert report.checked["table caption lines"] == 19
+    # 23 captioned Table parts; "Table 4 (continued)" is printed twice in the same place.
+    assert report.checked["table caption lines"] == 24
     assert report.coverage > 0.99
+
+
+def test_the_table_registry_holds_every_table_part_and_attaches_the_captions_read_as_headings():
+    from canary.conversion.table_registry import attach_table_captions, build_table_registry
+    from canary.conversion.text_layer import load_text_layer
+    from canary.conversion.traceability import check_traceability
+
+    workdir = REPO / DEFAULT_OUT / DEFAULT_PROFILE
+    if recorded_wall_seconds(workdir) is None:
+        pytest.skip("default profile not converted yet: run canary-score")
+    layer = load_text_layer(PDF)
+    records = build_clause_records(docling.load_elements(workdir))
+
+    registry = build_table_registry(records, layer)
+
+    uncaptioned = [(t.key, t.page) for t in registry if not t.caption]
+    assert uncaptioned == [("4 #1", 12), ("4 #2", 13), ("4 #3", 14), ("6.6.4.4 #1", 32)]
+    assert len(registry) - len(uncaptioned) == 23
+    assert all(t.grid for t in registry)
+    attached = attach_table_captions(records, layer)
+    assert build_table_registry(attached, layer) == registry
+    categories = {m.category for m in check_traceability(attached, layer).misses}
+    assert "mislabelled caption" not in categories

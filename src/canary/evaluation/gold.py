@@ -1,6 +1,7 @@
-"""Hand-labelled gold data for Conversion scoring, and the checklist that asks for it.
+"""Gold data for Conversion scoring: Table review's grids, and hand-labelled Figure crops.
 
-The gold file is derived from the licensed Specification, so it lives under the
+Table gold is read from the Table review verdicts (ADR 0008). The Figure crop verdicts are
+filled in by hand, in a gold file with a checklist that asks for them. The gold file is derived from the licensed Specification, so it lives under the
 gitignored ``specs/local/`` (ADR 0001). The harness creates it as a template and
 never overwrites what the maintainer has filled in.
 """
@@ -13,15 +14,16 @@ from pathlib import Path
 from pydantic import BaseModel
 
 from canary.evaluation.reference import FigureRegion
-from canary.evaluation.scoring import SPAN_LEFT, SPAN_UP
+from canary.conversion.grid import Grid
+from canary.conversion.table_registry import RegisteredTable
+from canary.conversion.table_review import TableVerdict, verified_grid
 
 
 class GoldTable(BaseModel):
     name: str
     page: int
-    why: str
-    cells: list[list[str]] | None = None
-    """Row-major cell text, header row included; None until labelled."""
+    cells: Grid | None
+    """The Verified Table's grid; None until the Table is verified."""
 
 
 class GoldCrop(BaseModel):
@@ -33,18 +35,17 @@ class GoldCrop(BaseModel):
 
 
 class Gold(BaseModel):
-    tables: list[GoldTable]
     crops: list[GoldCrop]
 
 
+def table_gold(
+    registry: list[RegisteredTable], verdicts: dict[str, TableVerdict]
+) -> list[GoldTable]:
+    """Every Table part with the grid a human confirmed or wrote, if there is one."""
+    return [GoldTable(name=t.key, page=t.page, cells=verified_grid(t, verdicts)) for t in registry]
+
+
 # Chosen by location only (ADR 0001). Edit the gold file to change the selection.
-DEFAULT_TABLES = [
-    GoldTable(name="Table 4", page=22, why="bit-field layout; first part of a split table"),
-    GoldTable(name="Table 4 (continued)", page=23, why="continuation of the split table"),
-    GoldTable(name="Table 8", page=42, why="wide bit-coding table"),
-    GoldTable(name="Table 11", page=61, why="configuration ranges with merged cells"),
-    GoldTable(name="Table 13", page=62, why="configuration ranges with merged cells"),
-]
 DEFAULT_CROPS = [
     GoldCrop(figure=32, page=59, why="bit-timing diagram"),
     GoldCrop(figure=24, page=43, why="frame layout"),
@@ -53,14 +54,17 @@ DEFAULT_CROPS = [
 
 
 def load_or_create_gold(path: Path, candidates: list[str]) -> Gold:
-    """Load the gold file, adding a template entry for any new candidate."""
+    """Load the gold file, adding a template entry for any new candidate.
+
+    Its table entries, from before Table review, are dropped if they were never filled in.
+    """
     if path.exists():
-        gold = Gold.model_validate_json(path.read_text())
+        saved = json.loads(path.read_text())
+        if filled := [t["name"] for t in saved.get("tables", []) if t.get("cells")]:
+            raise ValueError(f"{path} holds cells for {filled}: enter them in Table review, then remove them")
+        gold = Gold.model_validate(saved)
     else:
-        gold = Gold(
-            tables=[t.model_copy(deep=True) for t in DEFAULT_TABLES],
-            crops=[c.model_copy(deep=True) for c in DEFAULT_CROPS],
-        )
+        gold = Gold(crops=[c.model_copy(deep=True) for c in DEFAULT_CROPS])
     for crop in gold.crops:
         for name in candidates:
             crop.verdicts.setdefault(name, None)
@@ -85,19 +89,7 @@ def write_checklist(
         "",
         f"Fill in `{gold_path}`, then rerun `uv run canary-score`.",
         "Pages are 1-based PDF page numbers (not the printed page labels).",
-        "",
-        "## Tables",
-        "",
-        "For each table, set `cells` to its rows, top to bottom, header row first,",
-        "one string per grid cell, text as printed. For a merged cell, write the text",
-        f'in its top-left grid cell, then `"{SPAN_UP}"` in each cell it spans below and',
-        f'`"{SPAN_LEFT}"` in each cell it spans to the right.',
-        "",
-    ]
-    for table in gold.tables:
-        done = "x" if table.cells else " "
-        lines.append(f"- [{done}] {table.name}, p. {table.page}: {table.why}")
-    lines += [
+        "Table gold comes from Table review (`uv run canary-review`), not from this file.",
         "",
         "## Figure crops",
         "",

@@ -25,7 +25,7 @@ class ConversionProfile(BaseModel, frozen=True):
 
     formula_enrichment: bool = True
     table_images: bool = False
-    """Crop an image of every table; a captioned table with no cells is a Figure."""
+    """Crop an image of every table: the crop of a drawing docling reads as one (ADR 0008)."""
     layout_engine: str = "layout_object_detection"
     reading_order_separators: bool = True
     heading_hierarchy: bool = False

@@ -9,6 +9,7 @@ from pydantic import BaseModel
 
 from canary.evaluation.reference import ReferenceFigure, TocEntry
 from canary.conversion.figure_regions import iou
+from canary.conversion.grid import SPAN_LEFT, SPAN_UP, cell_key, parse_markdown_table, span_origin
 from canary.conversion.records import FRONT_MATTER, BBox, ClauseRecord
 
 
@@ -190,40 +191,6 @@ def figure_text_leakage(records: list[ClauseRecord], labels: dict[int, FigureLab
     return len(leaked)
 
 
-# Gold-table marks for a cell merged with the one above / to the left.
-SPAN_UP = "^"
-SPAN_LEFT = "<"
-
-
-def _cell_key(cell: str) -> str:
-    cell = re.sub(r"<br\s*/?>", " ", cell)
-    cell = cell.replace("**", "").replace("__", "").replace("\\", "")
-    return re.sub(r"\s+", " ", cell.replace("\xa0", " ")).strip()
-
-
-def parse_markdown_table(markdown: str) -> list[list[str]]:
-    """Rows of cells from a pipe table, without its alignment row."""
-    rows: list[list[str]] = []
-    for line in markdown.strip().split("\n"):
-        line = line.strip()
-        if not line.startswith("|"):
-            continue
-        cells = [_cell_key(c) for c in line.strip("|").split("|")]
-        if all(re.fullmatch(r":?-{2,}:?", c) for c in cells if c) and any(cells):
-            continue
-        rows.append(cells)
-    return rows
-
-
-def _span_origin(gold: list[list[str]], row: int, col: int) -> str:
-    while gold[row][col] in (SPAN_UP, SPAN_LEFT):
-        if gold[row][col] == SPAN_UP:
-            row -= 1
-        else:
-            col -= 1
-    return _cell_key(gold[row][col])
-
-
 def _row_pairs(gold: list[list[str]], parsed: list[list[str]]) -> list[tuple[int, int]]:
     """Pair gold rows with parsed rows, so an extra or missing row shifts nothing else.
 
@@ -231,7 +198,7 @@ def _row_pairs(gold: list[list[str]], parsed: list[list[str]]) -> list[tuple[int
     stretches between aligned rows are paired in order.
     """
     def key(row: list[str]) -> tuple[str, ...]:
-        return tuple("" if c in (SPAN_UP, SPAN_LEFT) else _cell_key(c) for c in row)
+        return tuple("" if c in (SPAN_UP, SPAN_LEFT) else cell_key(c) for c in row)
 
     matcher = difflib.SequenceMatcher(
         None, [key(r) for r in gold], [key(r) for r in parsed], autojunk=False
@@ -258,9 +225,9 @@ def table_cell_accuracy(gold: list[list[str]], markdown: str) -> float:
                 continue
             cell = parsed[p][c]
             if gold_cell in (SPAN_UP, SPAN_LEFT):
-                matches += cell in ("", _span_origin(gold, r, c))
+                matches += cell in ("", cell_key(span_origin(gold, r, c)))
             else:
-                matches += cell == _cell_key(gold_cell)
+                matches += cell == cell_key(gold_cell)
     size = max(sum(map(len, gold)), sum(map(len, parsed))) or 1
     return matches / size
 

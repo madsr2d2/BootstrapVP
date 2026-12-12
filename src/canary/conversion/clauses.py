@@ -108,13 +108,6 @@ def _with_figures(elements: list[Element]) -> list[Element | FigureEntry]:
             if caption is None and (caption := next_caption(index + 1, element.page)):
                 used.add(index + 1)
             items.append(_figure(element, caption, element.page))
-        elif element.kind == "table" and FIGURE_CAPTION.match(caption := plain(element.caption)):
-            # A drawing read as a table with cells: its Figure caption still names a Figure.
-            items.append(element.model_copy(update={"caption": "", "caption_provenance": []}))
-            picture = next_picture(index + 1, element.page)
-            if picture is not None:
-                used.add(index + 1)
-            items.append(_figure(picture, caption, element.page))
         elif caption := _caption(element):
             picture = next_picture(index + 1, element.page)
             if picture is None:
@@ -154,10 +147,25 @@ def _block(element: Element) -> Block:
         informative=kind == "text" and bool(INFORMATIVE.match(plain(element.text))),
         provenance=element.provenance,
         cells=element.cells,
+        grid=element.grid,
         caption=element.caption,
         caption_provenance=element.caption_provenance,
         machine_transcribed=kind == "formula",
     )
+
+
+def clause_record_at(records: list[ClauseRecord], page: int, top: float) -> ClauseRecord | None:
+    """The record whose Clause's span (its heading to the next heading) holds this position.
+
+    None before the first heading.
+    """
+    before = [
+        (span.page, span.bbox[1], record)
+        for record in records
+        for span in record.heading_provenance[:1]
+        if (span.page, span.bbox[1]) <= (page, top + 1)
+    ]
+    return max(before, key=lambda h: h[:2])[2] if before else None
 
 
 def build_clause_records(elements: list[Element]) -> list[ClauseRecord]:

@@ -1,4 +1,4 @@
-"""A development server for the Figure review page, so it can be reviewed from a phone.
+"""A development server for the review page, so it can be reviewed from a phone.
 
 It serves the generated page and saves each verdict as it is made. It exists only
 because the maintainer reviews remotely: the real tool is the static page opened from
@@ -17,18 +17,20 @@ from pathlib import Path
 
 from pydantic import ValidationError
 
-from canary.conversion.figure_registry import RegisteredFigure
-from canary.conversion.figure_review import Verdict, is_current, load_verdicts, record_verdict
+from canary.review.tabs import ReviewTab
 
-_API = "/api/verdicts"
+_API = "/api/verdicts/"  # followed by the tab's id
 _MAX_BODY = 64 * 1024
 
 
 class _ReviewHandler(SimpleHTTPRequestHandler):
-    def __init__(self, *args, verdicts: Path, figures: dict[int, RegisteredFigure], **kwargs):
-        self.verdicts = verdicts
-        self.figures = figures
+    def __init__(self, *args, tabs: dict[str, ReviewTab], **kwargs):
+        self.tabs = tabs
         super().__init__(*args, **kwargs)
+
+    def _tab(self) -> ReviewTab | None:
+        """The tab whose verdicts this request is about, if any."""
+        return self.tabs.get(self.path.removeprefix(_API)) if self.path.startswith(_API) else None
 
     def _reply(self, status: int, body: str, content_type: str = "text/plain") -> None:
         data = body.encode()
@@ -40,14 +42,14 @@ class _ReviewHandler(SimpleHTTPRequestHandler):
         self.wfile.write(data)
 
     def do_GET(self) -> None:
-        if self.path == _API:
-            listed = [v.model_dump() for _, v in sorted(load_verdicts(self.verdicts).items())]
-            self._reply(200, json.dumps(listed), "application/json")
+        if tab := self._tab():
+            self._reply(200, json.dumps([v.model_dump() for v in tab.load()]), "application/json")
         else:
             super().do_GET()
 
     def do_POST(self) -> None:
-        if self.path != _API:
+        tab = self._tab()
+        if tab is None:
             self._reply(404, "not found")
             return
         length = int(self.headers.get("Content-Length") or 0)
@@ -55,15 +57,15 @@ class _ReviewHandler(SimpleHTTPRequestHandler):
             self._reply(400, "missing or oversized body")
             return
         try:
-            verdict = Verdict.model_validate_json(self.rfile.read(length))
+            verdict = tab.parse(self.rfile.read(length))
         except ValidationError as error:
-            self._reply(400, f"not a verdict: {error.error_count()} problem(s)")
+            problems = "; ".join(e["msg"] for e in error.errors())
+            self._reply(400, f"not a verdict: {problems}")
             return
-        figure = self.figures.get(verdict.number)
-        if figure is None or not is_current(verdict, figure):
-            self._reply(409, f"Figure {verdict.number} changed since this page was made; reload")
+        if not tab.is_current(verdict):
+            self._reply(409, "it changed since this page was made; reload")
             return
-        record_verdict(self.verdicts, verdict)
+        tab.record(verdict)
         self._reply(200, "saved")
 
 
@@ -84,13 +86,13 @@ def is_private_host(host: str) -> bool:
 
 
 def make_server(
-    root: Path, verdicts: Path, *, figures: dict[int, RegisteredFigure], host: str, port: int
+    root: Path, *, tabs: list[ReviewTab], host: str, port: int
 ) -> ThreadingHTTPServer:
-    """A server for ``root`` that records verdicts on the current registry ``figures``.
+    """A server for ``root`` that records the verdicts of each tab.
 
     Refuses any address that is not private: the page shows the licensed Specification.
     """
     if not is_private_host(host):
         raise ValueError(f"{host} is not a private address (loopback, LAN or Tailscale)")
-    handler = partial(_ReviewHandler, directory=str(root), verdicts=verdicts, figures=figures)
+    handler = partial(_ReviewHandler, directory=str(root), tabs={t.id: t for t in tabs})
     return ThreadingHTTPServer((host, port), handler)

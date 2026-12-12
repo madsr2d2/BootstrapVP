@@ -30,9 +30,11 @@ from typing import Literal
 
 from pydantic import BaseModel
 
-from canary.conversion.clauses import INFORMATIVE
+from canary.conversion.clauses import INFORMATIVE, clause_record_at
 from canary.conversion.figure_regions import FigureRegion
 from canary.conversion.records import FRONT_MATTER, BBox, Block, ClauseRecord, Span
+from canary.conversion.table_registry import TABLE_CAPTION, directly_below
+from canary.conversion.table_registry import inside as _inside
 from canary.conversion.text_layer import TextLayer, TextLine, normalise
 
 MissKind = Literal["invented", "lost"]
@@ -59,10 +61,7 @@ MARGIN = 0.08
 """Share of the page height, at top and at bottom, where running headers and footers sit."""
 RUNNING_PAGES = 3
 """A margin line printed on at least this many pages (digits aside) is a running header or footer."""
-INSIDE = 0.5
-"""A line falls inside a box when at least this share of its characters do."""
 
-TABLE_CAPTION = re.compile(r"^Table \d+ [—–-] ")
 _PAGE_NUMBER = re.compile(r"^(?:\d+|[ivxlcdm]+)$", re.I)
 _PRIVATE_USE = re.compile("[-]")  # bracket pieces of typeset formulas
 _LIST_MARKER = re.compile(r"^- ")
@@ -137,10 +136,6 @@ class TraceabilityReport(BaseModel):
         }
 
 
-def _inside(line: TextLine, spans: list[Span]) -> bool:
-    return line.share_inside([s.bbox for s in spans if s.page == line.page]) >= INSIDE
-
-
 class _Checker:
     def __init__(
         self,
@@ -168,11 +163,6 @@ class _Checker:
             span for r in records for b in r.blocks if b.kind == "table" for span in b.provenance
         ]
         self.picture_spans = [span for r in records for f in r.figures for span in f.provenance]
-        self.headings = [
-            (r.heading_provenance[0].page, r.heading_provenance[0].bbox[1], r.clause_id)
-            for r in records
-            if r.heading_provenance
-        ]
 
     # -- helpers ---------------------------------------------------------------
 
@@ -183,8 +173,8 @@ class _Checker:
 
     def clause_at(self, page: int, top: float) -> str:
         """The Clause whose span (its heading to the next heading) holds this position."""
-        before = [h for h in self.headings if (h[0], h[1]) <= (page, top + 1)]
-        return max(before, key=lambda h: (h[0], h[1]))[2] if before else FRONT_MATTER
+        record = clause_record_at(self.records, page, top)
+        return record.clause_id if record else FRONT_MATTER
 
     def miss(
         self, page: int, box: BBox, kind: MissKind, category: MissCategory, clause_id: str, text: str
@@ -251,10 +241,14 @@ class _Checker:
         if block.kind == "formula":
             self.unchecked["formula LaTeX"] += 1
         elif block.kind == "table":
-            if not block.provenance:  # a parser with no boxes gives no cells either
-                self.check_text(block.markdown, [], clause_id, "table cells")
-            for cell in block.cells:
-                self.check_text(cell.text, cell.provenance, clause_id, "table cells")
+            if block.verified:
+                # A human confirmed the grid, and the reviewer's own cells have no boxes.
+                self.unchecked["inside Verified Table"] += len(block.cells)
+            else:
+                if not block.provenance:  # a parser with no boxes gives no cells either
+                    self.check_text(block.markdown, [], clause_id, "table cells")
+                for cell in block.cells:
+                    self.check_text(cell.text, cell.provenance, clause_id, "table cells")
             if block.caption:
                 self.check_text(block.caption, block.caption_provenance, clause_id, "table captions")
         else:
@@ -301,7 +295,8 @@ class _Checker:
             return "contents list"
         if _inside(line, self.figure_regions):
             return "figure region"
-        if _inside(line, self.table_regions):
+        # A caption there must still be attached to its table: the human confirmed the grid.
+        if _inside(line, self.table_regions) and not TABLE_CAPTION.match(line.text):
             return "inside Verified Table"
         if _inside(line, [Span(page=c.page, bbox=c.bbox) for c in self.figure_captions]):
             return "figure caption"
@@ -318,21 +313,13 @@ class _Checker:
             return "inside an unverified picture"
         return "genuinely lost"
 
-    def directly_below(self, line: TextLine, table: Block, covering: list[Span]) -> bool:
-        """Whether ``table`` starts below ``line`` with no other block's box in between."""
-        tops = [s.bbox[1] for s in table.provenance if s.page == line.page and s.bbox[1] >= line.bbox[1]]
-        if not tops:
-            return False
-        own = table.provenance + table.caption_provenance
-        return not any(
-            span not in own and line.bbox[3] <= span.bbox[1] < min(tops) for span in covering
-        )
-
     def check_table_caption(self, line: TextLine, covering: list[Span], tables: list[Block]) -> bool:
         """Whether this ``Table N —`` line is attached to the table printed directly below it."""
         self.checked["table caption lines"] += 1
         attached = any(
-            _inside(line, table.caption_provenance) and self.directly_below(line, table, covering)
+            _inside(line, table.caption_provenance)
+            # A table the reviewer wrote where the parser found no grid has no box to be below.
+            and (directly_below(line, table, covering) or (table.verified and not table.provenance))
             for table in tables
         )
         if not attached:
@@ -429,7 +416,7 @@ def check_traceability(
     ``figure_captions`` are the ``Figure N —`` captions printed in the PDF;
     ``figure_regions`` the regions of the Verified Figures, whose text belongs to their
     Figure crops; ``table_regions`` the boxes of the Verified Tables, whose grids a human
-    has confirmed (none until Table review exists, ADR 0008).
+    has confirmed or rewritten (ADR 0008).
     """
     return _Checker(
         records, layer, figure_captions or [], figure_regions or [], table_regions or []

@@ -1,4 +1,4 @@
-"""``canary-review``: build the Figure registry and write the Figure review page.
+"""``canary-review``: build the Figure and Table registries and write the review page.
 
 Open ``out/review/index.html`` in a browser to review; press Save there, then load
 the downloaded verdicts with ``--import``. For remote review during development,
@@ -15,30 +15,45 @@ from pathlib import Path
 from canary.conversion.adapters import docling
 from canary.conversion.runner import CONVERSION_CACHE
 from canary.conversion.clauses import build_clause_records
-from canary.conversion.figure_registry import RegisteredFigure, build_registry
+from canary.conversion.records import ClauseRecord
+from canary.conversion.figure_registry import build_registry
 from canary.conversion.figure_regions import load_figure_regions
-from canary.conversion.figure_review import (
-    import_verdicts,
-    load_verdicts,
-    review_status,
-)
+from canary.conversion.figure_review import load_verdicts, review_status
 from canary.conversion.profiles import DEFAULT_PROFILE
-from canary.review.page import write_review_page
+from canary.conversion.table_registry import RegisteredTable, build_table_registry
+from canary.conversion.table_review import load_table_verdicts, table_status
+from canary.conversion.text_layer import load_text_layer
+from canary.review.page import figure_cards, table_cards, write_review_page
+from canary.review.tabs import ReviewTab, figure_tab, table_tab
 
 DEFAULT_PDF = Path("specs/local/ISO_11898_1_CAN_bus_link.pdf")
 DEFAULT_DOCLING = CONVERSION_CACHE / DEFAULT_PROFILE
 DEFAULT_OUT = Path("out/review")
 DEFAULT_VERDICTS = Path("specs/local/gold/figure-review.json")
+DEFAULT_TABLE_VERDICTS = Path("specs/local/gold/table-review.json")
 
 
-def registry_for(pdf: Path, docling_workdir: Path) -> list[RegisteredFigure]:
-    """The registry, with docling's agreement if its conversion is cached."""
-    records = (
-        build_clause_records(docling.load_elements(docling_workdir))
-        if (docling_workdir / docling.DOCLING_JSON).exists()
-        else []
-    )
-    return build_registry(load_figure_regions(pdf), records)
+def cached_records(docling_workdir: Path) -> list[ClauseRecord]:
+    """docling's clause records, or none if the Specification is not converted yet."""
+    if not (docling_workdir / docling.DOCLING_JSON).exists():
+        return []
+    return build_clause_records(docling.load_elements(docling_workdir))
+
+
+def table_registry_for(pdf: Path, records: list[ClauseRecord]) -> list[RegisteredTable]:
+    """The Table registry; empty until there are converted grids to review."""
+    return build_table_registry(records, load_text_layer(pdf)) if records else []
+
+
+def import_saved(saved: Path, tabs: list[ReviewTab]) -> None:
+    """Load verdicts saved by the page into the tab they were made on."""
+    entries = json.loads(saved.read_text())
+    for tab in tabs:
+        imported, skipped = tab.import_saved([e for e in entries if tab.key_field in e])
+        if imported:
+            print(f"Imported {len(imported)} verdicts on {tab.id}.")
+        if skipped:
+            print(f"Skipped verdicts on changed {tab.id}, review them again: {skipped}")
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -47,6 +62,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--docling", type=Path, default=DEFAULT_DOCLING)
     parser.add_argument("--out", type=Path, default=DEFAULT_OUT)
     parser.add_argument("--verdicts", type=Path, default=DEFAULT_VERDICTS)
+    parser.add_argument("--table-verdicts", type=Path, default=DEFAULT_TABLE_VERDICTS)
     parser.add_argument("--import", dest="imported", type=Path, help="verdicts saved by the page")
     parser.add_argument("--serve", action="store_true", help="serve for remote review (dev only)")
     parser.add_argument("--host", default="127.0.0.1", help="a private address, never public")
@@ -57,20 +73,28 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Specification PDF not found: {args.pdf} (see ADR 0001)", file=sys.stderr)
         return 2
 
-    registry = registry_for(args.pdf, args.docling)
+    records = cached_records(args.docling)
+    registry = build_registry(load_figure_regions(args.pdf), records)
+    tables = table_registry_for(args.pdf, records)
+    tabs = [figure_tab(args.verdicts, registry), table_tab(args.table_verdicts, tables)]
     if args.imported:
-        imported, skipped = import_verdicts(
-            args.verdicts, json.loads(args.imported.read_text()), registry
-        )
-        print(f"Imported {len(imported)} verdicts.")
-        if skipped:
-            print(f"Skipped verdicts on changed Figures, review them again: {skipped}")
+        import_saved(args.imported, tabs)
     (args.out).mkdir(parents=True, exist_ok=True)
     (args.out / "registry.json").write_text(
         json.dumps([f.model_dump() for f in registry], indent=1) + "\n"
     )
+    (args.out / "table-registry.json").write_text(
+        json.dumps([t.model_dump() for t in tables], indent=1) + "\n"
+    )
     verdicts = load_verdicts(args.verdicts)
-    index = write_review_page(args.pdf, registry, verdicts, args.out)
+    table_verdicts = load_table_verdicts(args.table_verdicts)
+    index = write_review_page(
+        args.out,
+        {
+            "figures": figure_cards(args.pdf, registry, verdicts, args.out),
+            "tables": table_cards(args.pdf, tables, table_verdicts, args.out),
+        },
+    )
     statuses = [review_status(f, verdicts) for f in registry]
     print(
         f"{len(registry)} Figures: {statuses.count('verified')} verified, "
@@ -78,6 +102,16 @@ def main(argv: list[str] | None = None) -> int:
         f"{statuses.count('unreviewed')} unreviewed; "
         f"{sum(not f.docling_agrees for f in registry)} flagged by docling disagreement."
     )
+    if tables:
+        found = [table_status(t, table_verdicts) for t in tables]
+        print(
+            f"{len(tables)} Tables: {found.count('verified')} verified, "
+            f"{found.count('wrong')} wrong, {found.count('stale')} to recheck, "
+            f"{found.count('unreviewed')} unreviewed; "
+            f"{sum(not t.grid for t in tables)} with no converted grid."
+        )
+    else:
+        print("No Tables to review yet: run canary-convert first.")
     print(f"Review page: {index.resolve()}")
 
     if args.serve:
@@ -85,8 +119,7 @@ def main(argv: list[str] | None = None) -> int:
 
         server = make_server(
             args.out,
-            args.verdicts,
-            figures={f.number: f for f in registry},
+            tabs=tabs,
             host=args.host,
             port=args.port,
         )

@@ -14,7 +14,13 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from canary.evaluation import runners
-from canary.evaluation.gold import Gold, load_or_create_gold, write_checklist
+from canary.evaluation.gold import (
+    Gold,
+    GoldTable,
+    load_or_create_gold,
+    table_gold,
+    write_checklist,
+)
 from canary.evaluation.reference import FigureRegion, Reference, load_figure_regions, load_reference
 from canary.evaluation.scoring import (
     FigureLabels,
@@ -39,8 +45,10 @@ from canary.conversion.clauses import build_clause_records
 from canary.conversion.export import write_records
 from canary.conversion.figure_registry import build_registry
 from canary.conversion.figure_review import load_verdicts, review_status, verified_regions
-from canary.conversion.profiles import PROFILES, NamedProfile, lever
+from canary.conversion.profiles import DEFAULT_PROFILE, PROFILES, NamedProfile, lever
 from canary.conversion.records import ClauseRecord, Element, Span
+from canary.conversion.table_registry import RegisteredTable, build_table_registry
+from canary.conversion.table_review import load_table_verdicts, table_status
 from canary.conversion.text_layer import TextLayer, load_text_layer
 from canary.conversion.traceability import check_traceability, printed_captions
 
@@ -49,6 +57,7 @@ DEFAULT_OUT = CONVERSION_CACHE
 DEFAULT_GOLD = Path("specs/local/gold/scoring-gold.json")
 DEFAULT_METRICS = Path("metrics/conversion-scores.json")
 DEFAULT_VERDICTS = Path("specs/local/gold/figure-review.json")
+DEFAULT_TABLE_VERDICTS = Path("specs/local/gold/table-review.json")
 
 
 @dataclass(frozen=True)
@@ -99,11 +108,27 @@ def traceability_scores(
     return {key: counts[key] for key in keep}
 
 
+def table_scores(records: list[ClauseRecord], gold: list[GoldTable]) -> dict:
+    """Cell accuracy on each Table part with gold, and its mean over those."""
+    accuracy = {
+        f"{t.name}, p. {t.page}": (
+            round(best_table_accuracy(records, t.cells, page=t.page), 4) if t.cells else None
+        )
+        for t in gold
+    }
+    scored = [v for v in accuracy.values() if v is not None]
+    return {
+        "cell_accuracy": accuracy,
+        "mean_cell_accuracy": round(sum(scored) / len(scored), 4) if scored else None,
+    }
+
+
 def score_candidate(
     records: list[ClauseRecord],
     reference: Reference,
     regions: dict[int, FigureRegion],
     gold: Gold,
+    tables: list[GoldTable],
     name: str,
     traceability: dict | None = None,
 ) -> dict:
@@ -112,13 +137,6 @@ def score_candidate(
         for n, r in regions.items()
         if r.label_words
     }
-    tables = {
-        f"{t.name}, p. {t.page}": (
-            round(best_table_accuracy(records, t.cells, page=t.page), 4) if t.cells else None
-        )
-        for t in gold.tables
-    }
-    labelled = [v for v in tables.values() if v is not None]
     verdicts = [c.verdicts.get(name) for c in gold.crops]
     return {
         "clauses": clause_structure(records, reference.toc).model_dump(),
@@ -134,10 +152,7 @@ def score_candidate(
         ),
         # Not measurable when no Figure has label text in the PDF's text layer.
         "figure_text_leakage": figure_text_leakage(records, labels) if labels else None,
-        "tables": {
-            "cell_accuracy": tables,
-            "mean_cell_accuracy": round(sum(labelled) / len(labelled), 4) if labelled else None,
-        },
+        "tables": table_scores(records, tables),
         "figure_crops": {
             "checked": sum(v is not None for v in verdicts),
             "complete": sum(v is True for v in verdicts),
@@ -174,6 +189,30 @@ def _figure_review(regions: dict[int, FigureRegion], verdicts_path: Path) -> dic
     }
 
 
+def _default_tables(workdir: Path, layer: TextLayer) -> list[RegisteredTable]:
+    """The Table parts Table review shows: the default profile's grids, once converted."""
+    if recorded_wall_seconds(workdir) is None:
+        return []
+    return build_table_registry(build_clause_records(docling.load_elements(workdir)), layer)
+
+
+def _table_review(registry: list[RegisteredTable], verdicts_path: Path) -> dict:
+    """How many Table parts a human has verified (``canary-review``), out of all of them."""
+    verdicts = load_table_verdicts(verdicts_path)
+    statuses = {t.key: table_status(t, verdicts) for t in registry}
+    counts = list(statuses.values())
+    return {
+        "verified": counts.count("verified"),
+        "written_by_hand": sum(
+            status == "verified" and verdicts[key].cells is not None
+            for key, status in statuses.items()
+        ),
+        "wrong": counts.count("wrong"),
+        "stale": counts.count("stale"),
+        "of": len(counts),
+    }
+
+
 def _round(value):
     if isinstance(value, float):
         return round(value, 4)
@@ -189,6 +228,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--gold", type=Path, default=DEFAULT_GOLD)
     parser.add_argument("--metrics", type=Path, default=DEFAULT_METRICS)
     parser.add_argument("--verdicts", type=Path, default=DEFAULT_VERDICTS)
+    parser.add_argument("--table-verdicts", type=Path, default=DEFAULT_TABLE_VERDICTS)
     parser.add_argument(
         "--only", nargs="+", choices=[c.name for c in CANDIDATES], help="run only these"
     )
@@ -208,12 +248,15 @@ def main(argv: list[str] | None = None) -> int:
     previous = json.loads(args.metrics.read_text()) if args.metrics.exists() else {}
     results: dict = dict(previous.get("candidates", {}))
     crop_paths: dict[str, dict[int, str | None]] = {}
+    for candidate in candidates:
+        print(f"[{candidate.name}] converting (cached if already done)...", flush=True)
+        candidate.run(args.pdf, args.out / candidate.name)
+    # Table gold is the default profile's grids as reviewed, so it waits for that conversion.
+    tables = _default_tables(args.out / DEFAULT_PROFILE, layer)
+    gold_tables = table_gold(tables, load_table_verdicts(args.table_verdicts))
     for candidate in CANDIDATES:
         workdir = args.out / candidate.name
-        if candidate in candidates:
-            print(f"[{candidate.name}] converting (cached if already done)...", flush=True)
-            candidate.run(args.pdf, workdir)
-        elif recorded_wall_seconds(workdir) is None:
+        if candidate not in candidates and recorded_wall_seconds(workdir) is None:
             continue  # not selected and never finished converting
         records = build_clause_records(candidate.load(workdir))
         write_records(records, workdir / "records")
@@ -229,6 +272,7 @@ def main(argv: list[str] | None = None) -> int:
                 reference,
                 regions,
                 gold,
+                gold_tables,
                 candidate.name,
                 traceability_scores(records, layer, regions, figure_regions),
             ),
@@ -244,6 +288,7 @@ def main(argv: list[str] | None = None) -> int:
             "figure_label_words_in_text_layer": sum(len(r.label_words) for r in regions.values()),
         },
         "figure_review": _figure_review(regions, args.verdicts),
+        "table_review": _table_review(tables, args.table_verdicts),
         "candidates": _round(results),
     }
     args.metrics.parent.mkdir(parents=True, exist_ok=True)

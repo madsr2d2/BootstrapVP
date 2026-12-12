@@ -11,6 +11,8 @@ from typing import Literal
 
 from pydantic import BaseModel
 
+from canary.conversion.grid import Grid
+
 # The clause_id of the record holding content before the first Clause heading.
 FRONT_MATTER = "front-matter"
 
@@ -49,6 +51,8 @@ class Element(BaseModel):
     """Every (page, box) the parser read this element from, in order."""
     cells: list[Cell] = []
     """For tables: each non-empty cell."""
+    grid: Grid = []
+    """For tables: its rows, with merged cells marked (``canary.conversion.grid``)."""
     caption: str = ""
     """For tables: the caption attached to it."""
     caption_provenance: list[Span] = []
@@ -64,6 +68,12 @@ class Block(BaseModel):
     provenance: list[Span] = []
     """Every (page, box) the block was read from; empty when the parser gives none."""
     cells: list[Cell] = []
+    grid: Grid = []
+    """For tables: its rows, with merged cells marked (``canary.conversion.grid``)."""
+    source: Literal["parser", "reviewer"] = "parser"
+    """For tables: who the grid comes from; ``reviewer`` once Table review replaced it."""
+    verified: bool = False
+    """For tables: True once the grid is a Verified Table's."""
     caption: str = ""
     caption_provenance: list[Span] = []
     text_layer: str | None = None

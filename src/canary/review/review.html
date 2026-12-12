@@ -3,14 +3,16 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Figure review</title>
+<title>Review</title>
 <style>
   :root { --ok: #1a7f37; --bad: #cf222e; --warn: #9a6700; --edit: #0969da; --muted: #57606a; --line: #d0d7de; }
   * { box-sizing: border-box; }
   body { margin: 0; font: 16px/1.4 system-ui, sans-serif; color: #1f2328; background: #f6f8fa; }
   header { position: sticky; top: 0; z-index: 3; background: #fff; border-bottom: 1px solid var(--line);
            padding: 8px 12px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-  header h1 { font-size: 17px; margin: 0; flex: 1 0 auto; }
+  nav { display: flex; gap: 6px; flex: 1 0 auto; }
+  nav button { padding: 6px 12px; border-radius: 6px; border: 1px solid var(--line); background: #fff; }
+  nav button.on { background: #1f2328; color: #fff; border-color: #1f2328; }
   #progress { font-size: 14px; color: var(--muted); width: 100%; }
   #bar { height: 4px; background: var(--line); border-radius: 2px; width: 100%; overflow: hidden; }
   #bar div { height: 100%; background: var(--ok); width: 0; }
@@ -43,6 +45,16 @@
   .none { padding: 16px; color: var(--bad); background: #fff; border: 1px dashed var(--bad); }
   .hint { font-size: 13px; color: var(--muted); }
   .hint.edit { color: var(--edit); }
+  .sides { display: grid; gap: 0 16px; }
+  .sides > div { min-width: 0; }
+  @media (min-width: 1100px) { main.wide { max-width: 1700px; } .sides { grid-template-columns: 1fr 1fr; } }
+  .gridwrap { overflow-x: auto; background: #fff; border: 1px solid var(--line); padding: 6px; }
+  .gridwrap table { border-collapse: collapse; font-size: 14px; }
+  .gridwrap td { border: 1px solid #8c959f; padding: 3px 7px; vertical-align: top; }
+  .gridwrap td.blank { background: #f6f8fa; }
+  .gridwrap td.badmark { color: var(--bad); font-weight: 700; }
+  textarea { width: 100%; min-height: 220px; font: 13px/1.5 ui-monospace, monospace; white-space: pre; overflow-x: auto; }
+  .problem { color: var(--bad); font-size: 14px; min-height: 1.4em; margin: 4px 0; }
   footer { position: fixed; bottom: 0; left: 0; right: 0; z-index: 3; background: #fff; border-top: 1px solid var(--line);
            display: grid; grid-template-columns: 1fr 2fr 2fr 1fr; gap: 8px; padding: 10px 12px calc(10px + env(safe-area-inset-bottom)); }
   footer button { padding: 14px 0; border-radius: 8px; border: 1px solid var(--line); background: #fff; font-size: 17px; }
@@ -57,12 +69,8 @@
 </head>
 <body>
 <header>
-  <h1>Figure review</h1>
-  <select id="filter" aria-label="Which Figures to show">
-    <option value="todo">Needs review</option>
-    <option value="flagged">Flagged by docling</option>
-    <option value="all">All Figures</option>
-  </select>
+  <nav id="tabs" aria-label="What to review"></nav>
+  <select id="filter" aria-label="Which ones to show"></select>
   <button id="save" type="button">Save verdicts</button>
   <div id="progress"></div>
   <div id="bar"><div></div></div>
@@ -71,54 +79,17 @@
 <main id="card"></main>
 <div id="msg"></div>
 <footer>
-  <button id="prev" type="button" aria-label="Previous Figure">◀</button>
+  <button id="prev" type="button" aria-label="Previous">◀</button>
   <button id="wrong" type="button">✗ Wrong</button>
   <button id="correct" type="button">✓ Correct</button>
-  <button id="next" type="button" aria-label="Next Figure">▶</button>
+  <button id="next" type="button" aria-label="Next">▶</button>
 </footer>
 <script type="application/json" id="figures">/*FIGURES*/[]</script>
+<script type="application/json" id="tables">/*TABLES*/[]</script>
 <script>
 "use strict";
-const cards = JSON.parse(document.getElementById("figures").textContent);
-const storeKey = "canary-figure-review:" + location.pathname;
 const MIN_SIZE = 0.01;  // smallest box side, as a fraction of the page
-let served = false;     // true when a review server saves verdicts for us
-let unsaved = false;    // opened from disk: verdicts not yet downloaded
-let verdicts = {};      // Figure number -> verdict
-let position = 0;
-let editing = false;
-let box = null;         // the box on screen, as page fractions [x0, y0, x1, y1]
-let boxFor = null;      // the Figure number that box belongs to
 const $ = (id) => document.getElementById(id);
-
-function status(card) {
-  const v = verdicts[card.number];
-  if (!v) return "unreviewed";
-  const expected = v.region ? card.pairing_fingerprint : card.fingerprint;
-  if (v.fingerprint !== expected) return "stale";
-  return v.correct ? "verified" : "wrong";
-}
-
-// The box to show: a drawn box from a current verdict, else the heuristic's.
-function startingBox(card) {
-  const v = verdicts[card.number];
-  if (v && v.region && status(card) !== "stale") {
-    const [w, h] = card.page_size;
-    return [v.region[0] / w, v.region[1] / h, v.region[2] / w, v.region[3] / h];
-  }
-  return card.heuristic_region ? card.heuristic_region.slice() : null;
-}
-
-function same(a, b) {
-  return !!a && !!b && a.every((v, i) => Math.abs(v - b[i]) < 1e-4);
-}
-
-function shown() {
-  const filter = $("filter").value;
-  if (filter === "all") return cards;
-  if (filter === "flagged") return cards.filter((c) => c.flagged);
-  return cards.filter((c) => status(c) !== "verified");
-}
 
 function flash(text) {
   const msg = $("msg");
@@ -130,6 +101,100 @@ function flash(text) {
 
 function escapeHtml(text) {
   return text.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+}
+
+// ---------------------------------------------------------------------------
+// A tab holds its cards and verdicts. What it reviews is in `kind`:
+//   id, title, noun, file    the data island and API name, the labels, the saved file
+//   filters                  [value, label, (card, status) => shown]
+//   key(card)                names the card's item; also the key of its verdict
+//   verdictKey(verdict)
+//   status(card, verdict)    "verified", "wrong" or "stale" ("unreviewed" without a verdict)
+//   enter(card, verdict, status)            the card comes on screen: reset what is being edited
+//   html(card, verdict, status, place), bind(card)                draw it
+//   wrongLabel()             what the ✗ button does now
+//   decide(card, correct)    the verdict to store, or null if there is none yet
+//   said(verdict)            how to confirm it
+class Tab {
+  constructor(kind) {
+    this.kind = kind;
+    this.cards = JSON.parse($(kind.id).textContent);
+    this.storeKey = `canary-${kind.file.replace(".json", "")}:${location.pathname}`;
+    this.api = `api/verdicts/${kind.id}`;
+    this.verdicts = {};
+    this.position = 0;
+    this.filter = kind.filters[0][0];
+    this.served = false;   // true when a review server saves verdicts for us
+    this.unsaved = false;  // opened from disk: verdicts not yet downloaded
+    this.entered = null;   // key of the card on screen
+  }
+  verdict(card) { return this.verdicts[this.kind.key(card)]; }
+  status(card) {
+    const v = this.verdict(card);
+    return v ? this.kind.status(card, v) : "unreviewed";
+  }
+  shown() {
+    const keep = this.kind.filters.find(([value]) => value === this.filter)[2];
+    return this.cards.filter((card) => keep(card, this.status(card)));
+  }
+  card() { return this.shown()[this.position]; }
+  count(status) { return this.cards.filter((c) => this.status(c) === status).length; }
+  go(position) { this.position = position; this.entered = null; }
+
+  async start() {
+    for (const card of this.cards) if (card.verdict) this.verdicts[this.kind.key(card)] = card.verdict;
+    try {
+      const response = await fetch(this.api);
+      if (response.ok) {
+        this.served = true;
+        for (const v of await response.json()) this.verdicts[this.kind.verdictKey(v)] = v;
+      }
+    } catch (_) { /* opened from disk */ }
+    if (this.served) return;
+    // Verdicts kept in this browser win only where they are newer than the page's own.
+    for (const v of Object.values(JSON.parse(localStorage.getItem(this.storeKey) || "{}"))) {
+      const known = this.verdicts[this.kind.verdictKey(v)];
+      if (!known || v.reviewed_at > known.reviewed_at) this.verdicts[this.kind.verdictKey(v)] = v;
+    }
+  }
+
+  // Store a verdict; false if the server refused it.
+  async store(verdict) {
+    if (this.served) {
+      const response = await fetch(this.api, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(verdict),
+      }).catch(() => null);
+      if (!response || !response.ok) {
+        flash(`Not saved: ${response ? await response.text() : "server unreachable"}`);
+        return false;
+      }
+    } else {
+      this.unsaved = true;
+    }
+    this.verdicts[this.kind.verdictKey(verdict)] = verdict;
+    if (!this.served) localStorage.setItem(this.storeKey, JSON.stringify(this.verdicts));
+    return true;
+  }
+
+  save() {
+    const list = this.cards.map((card) => this.verdict(card)).filter(Boolean);
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(new Blob([JSON.stringify(list, null, 1)], { type: "application/json" }));
+    link.download = this.kind.file;
+    link.click();
+    this.unsaved = false;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Figures: is the box around the whole drawing, under its caption?
+let editing = false;
+let box = null;  // the box on screen, as page fractions [x0, y0, x1, y1]
+
+function same(a, b) {
+  return !!a && !!b && a.every((v, i) => Math.abs(v - b[i]) < 1e-4);
 }
 
 function placeBox() {
@@ -149,7 +214,7 @@ function placeBox() {
 
 // While the box differs from the saved crop, show a crop cut from the page image.
 function previewCrop() {
-  const card = shown()[position];
+  const card = tab.card();
   const canvas = $("preview");
   const image = document.querySelector(".pagewrap img");
   const saved = $("savedcrop");
@@ -164,80 +229,6 @@ function previewCrop() {
   canvas.width = Math.max(1, Math.round(sw));
   canvas.height = Math.max(1, Math.round(sh));
   canvas.getContext("2d").drawImage(image, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height);
-}
-
-function render() {
-  const list = shown();
-  const verified = cards.filter((c) => status(c) === "verified").length;
-  const wrong = cards.filter((c) => status(c) === "wrong").length;
-  const stale = cards.filter((c) => status(c) === "stale").length;
-  $("progress").textContent = `${verified} of ${cards.length} verified · ${wrong} wrong · ${stale} to recheck`;
-  $("bar").firstElementChild.style.width = `${(100 * verified) / cards.length}%`;
-  $("mode").textContent = served
-    ? "Saving each verdict to the review server."
-    : `Opened from disk: verdicts stay in this browser until you save them.${unsaved ? " Unsaved changes." : ""}`;
-  $("save").style.display = served ? "none" : "inline-block";
-
-  const main = $("card");
-  if (!list.length) {
-    main.innerHTML = $("filter").value === "todo"
-      ? `<div class="done"><h2>Nothing left to review</h2><p>All ${cards.length} Figures are verified.</p></div>`
-      : '<div class="done"><h2>No Figures match this filter</h2></div>';
-    return;
-  }
-  position = Math.max(0, Math.min(position, list.length - 1));
-  const card = list[position];
-  if (boxFor !== card.number) {
-    box = startingBox(card);
-    boxFor = card.number;
-    editing = false;
-  }
-  const s = status(card);
-  const iou = card.docling_iou;
-  const docling = iou === null ? '<span class="pill doubt">no docling crop</span>'
-    : `<span class="pill${card.flagged ? " doubt" : ""}">docling ${card.flagged ? "disagrees" : "agrees"} (IoU ${iou.toFixed(2)})</span>`;
-  const drawn = !same(box, card.heuristic_region);
-  const handles = ["nw", "n", "ne", "e", "se", "s", "sw", "w"]
-    .map((edge) => `<div class="handle" data-edge="${edge}"></div>`).join("");
-  const crop = card.crop_image
-    ? `<a class="crop" id="savedcrop" href="${card.crop_image}" target="_blank"><img src="${card.crop_image}" alt="Crop of Figure ${card.number}"></a>`
-    : "";
-  const noRegion = box ? "" : '<div class="none">No region found for this Figure: tap “Adjust box” to draw it.</div>';
-  const note = (verdicts[card.number] && verdicts[card.number].note) || card.note || "";
-  const noteShown = note && s !== "verified"
-    ? `<h3>Why it was marked wrong</h3><p>${escapeHtml(note)}</p>` : "";
-  main.innerHTML = `
-    <div class="head"><h2>Figure ${card.number}</h2><span class="pill">p. ${card.page}</span>
-      <span class="pill ${s}">${s}</span>${docling}${drawn ? '<span class="pill human">box drawn by hand</span>' : ""}</div>
-    <div class="hint">${position + 1} of ${list.length} shown</div>
-    <div class="caption">${escapeHtml(card.caption)}</div>
-    <h3>Region on its page</h3>
-    <div class="tools">
-      <button id="adjust" type="button" class="${editing ? "on" : ""}">${editing ? "Done adjusting" : "Adjust box"}</button>
-      ${drawn ? '<button id="reset" type="button">Reset to found box</button>' : ""}
-      <a href="${card.page_image}" target="_blank">Open page full size</a>
-    </div>
-    ${editing ? '<p class="hint edit">Drag the edges or corners, or drag inside the box to move it. Pinch outside the box to zoom. Then tap ✓ Correct.</p>' : ""}
-    <div class="pagewrap${editing ? " editing" : ""}" id="pagewrap">
-      <img src="${card.page_image}" alt="Page ${card.page}">
-      ${box ? `<div class="box" data-edge="move"></div>${handles}` : ""}</div>
-    <p class="hint">Correct means: the box holds the whole drawing (labels and Key included), nothing from a neighbour, under this caption.</p>
-    <h3>Crop the vision model will get</h3>${noRegion}${crop}
-    <div class="crop" style="padding:4px"><canvas id="preview" style="display:none"></canvas></div>
-    <p class="hint">A box you adjust is previewed from the page image; the full-resolution crop is re-cut when the page is regenerated.</p>
-    <p class="hint">Use ✗ Wrong only for what a box cannot fix: a wrong caption, a Figure split over two pages, drawings no single box can separate.</p>
-    ${noteShown}`;
-
-  $("adjust").onclick = () => {
-    if (!box) box = [0.2, 0.2, 0.8, 0.5];  // a starting box to drag into place
-    editing = !editing;
-    render();
-  };
-  if ($("reset")) $("reset").onclick = () => { box = card.heuristic_region ? card.heuristic_region.slice() : null; render(); };
-  const image = document.querySelector(".pagewrap img");
-  image.onload = placeBox;
-  placeBox();
-  if (editing) bindDragging();
 }
 
 function bindDragging() {
@@ -273,90 +264,321 @@ function bindDragging() {
   }
 }
 
-async function decide(correct) {
-  const list = shown();
-  if (!list.length) return;
-  const card = list[position];
-  if (correct && !box) {
-    flash("Draw the box first: tap “Adjust box”.");
-    return;
-  }
-  let note = "";
-  if (!correct) {
-    // A box fixes most problems; what is left needs saying.
-    note = (window.prompt("What's wrong that a box cannot fix? (e.g. wrong caption, Figure split over two pages)") || "").trim();
-    if (!note) return;
-  }
-  // A box that differs from the heuristic's is recorded as drawn by hand.
-  const drawn = correct && !same(box, card.heuristic_region);
-  const [w, h] = card.page_size;
-  const verdict = {
-    number: card.number,
-    fingerprint: drawn ? card.pairing_fingerprint : card.fingerprint,
-    correct,
-    region: drawn ? box.map((v, i) => Math.round(v * (i % 2 ? h : w) * 10) / 10) : null,
-    note,
-    reviewed_at: new Date().toISOString(),
-  };
-  if (served) {
-    const response = await fetch("api/verdicts", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(verdict),
-    }).catch(() => null);
-    if (!response || !response.ok) {
-      flash(`Not saved: ${response ? await response.text() : "server unreachable"}`);
-      return;
+const FIGURES = {
+  id: "figures", title: "Figures", noun: "Figure", file: "figure-review.json",
+  filters: [
+    ["todo", "Needs review", (card, status) => status !== "verified"],
+    ["flagged", "Flagged by docling", (card) => card.flagged],
+    ["all", "All Figures", () => true],
+  ],
+  key: (card) => card.number,
+  verdictKey: (verdict) => verdict.number,
+  status(card, v) {
+    const expected = v.region ? card.pairing_fingerprint : card.fingerprint;
+    if (v.fingerprint !== expected) return "stale";
+    return v.correct ? "verified" : "wrong";
+  },
+  // Show a drawn box from a current verdict, else the heuristic's.
+  enter(card, v, status) {
+    editing = false;
+    box = card.heuristic_region ? card.heuristic_region.slice() : null;
+    if (v && v.region && status !== "stale") {
+      const [w, h] = card.page_size;
+      box = [v.region[0] / w, v.region[1] / h, v.region[2] / w, v.region[3] / h];
     }
-  } else {
-    unsaved = true;
-  }
-  verdicts[card.number] = verdict;
-  if (!served) localStorage.setItem(storeKey, JSON.stringify(verdicts));
-  flash(`Figure ${card.number}: ${correct ? (drawn ? "correct, with your box" : "correct") : "wrong"}`);
-  editing = false;
-  // Advance; in "Needs review" a verified card drops out, so stay at this index.
-  if ($("filter").value !== "todo" || !correct) position += 1;
+  },
+  html(card, verdict, s, place) {
+    const iou = card.docling_iou;
+    const docling = iou === null ? '<span class="pill doubt">no docling crop</span>'
+      : `<span class="pill${card.flagged ? " doubt" : ""}">docling ${card.flagged ? "disagrees" : "agrees"} (IoU ${iou.toFixed(2)})</span>`;
+    const drawn = !same(box, card.heuristic_region);
+    const handles = ["nw", "n", "ne", "e", "se", "s", "sw", "w"]
+      .map((edge) => `<div class="handle" data-edge="${edge}"></div>`).join("");
+    const crop = card.crop_image
+      ? `<a class="crop" id="savedcrop" href="${card.crop_image}" target="_blank"><img src="${card.crop_image}" alt="Crop of Figure ${card.number}"></a>`
+      : "";
+    const noRegion = box ? "" : '<div class="none">No region found for this Figure: tap “Adjust box” to draw it.</div>';
+    const note = (verdict && verdict.note) || card.note || "";
+    const noteShown = note && s !== "verified"
+      ? `<h3>Why it was marked wrong</h3><p>${escapeHtml(note)}</p>` : "";
+    return `
+      <div class="head"><h2>Figure ${card.number}</h2><span class="pill">p. ${card.page}</span>
+        <span class="pill ${s}">${s}</span>${docling}${drawn ? '<span class="pill human">box drawn by hand</span>' : ""}</div>
+      <div class="hint">${place}</div>
+      <div class="caption">${escapeHtml(card.caption)}</div>
+      <h3>Region on its page</h3>
+      <div class="tools">
+        <button id="adjust" type="button" class="${editing ? "on" : ""}">${editing ? "Done adjusting" : "Adjust box"}</button>
+        ${drawn ? '<button id="reset" type="button">Reset to found box</button>' : ""}
+        <a href="${card.page_image}" target="_blank">Open page full size</a>
+      </div>
+      ${editing ? '<p class="hint edit">Drag the edges or corners, or drag inside the box to move it. Pinch outside the box to zoom. Then tap ✓ Correct.</p>' : ""}
+      <div class="pagewrap${editing ? " editing" : ""}" id="pagewrap">
+        <img src="${card.page_image}" alt="Page ${card.page}">
+        ${box ? `<div class="box" data-edge="move"></div>${handles}` : ""}</div>
+      <p class="hint">Correct means: the box holds the whole drawing (labels and Key included), nothing from a neighbour, under this caption.</p>
+      <h3>Crop the vision model will get</h3>${noRegion}${crop}
+      <div class="crop" style="padding:4px"><canvas id="preview" style="display:none"></canvas></div>
+      <p class="hint">A box you adjust is previewed from the page image; the full-resolution crop is re-cut when the page is regenerated.</p>
+      <p class="hint">Use ✗ Wrong only for what a box cannot fix: a wrong caption, a Figure split over two pages, drawings no single box can separate.</p>
+      ${noteShown}`;
+  },
+  bind(card) {
+    $("adjust").onclick = () => {
+      if (!box) box = [0.2, 0.2, 0.8, 0.5];  // a starting box to drag into place
+      editing = !editing;
+      render();
+    };
+    if ($("reset")) $("reset").onclick = () => { box = card.heuristic_region ? card.heuristic_region.slice() : null; render(); };
+    const image = document.querySelector(".pagewrap img");
+    image.onload = placeBox;
+    placeBox();
+    if (editing) bindDragging();
+  },
+  wrongLabel: () => "✗ Wrong",
+  decide(card, correct) {
+    if (correct && !box) {
+      flash("Draw the box first: tap “Adjust box”.");
+      return null;
+    }
+    let note = "";
+    if (!correct) {
+      // A box fixes most problems; what is left needs saying.
+      note = (window.prompt("What's wrong that a box cannot fix? (e.g. wrong caption, Figure split over two pages)") || "").trim();
+      if (!note) return null;
+    }
+    // A box that differs from the heuristic's is recorded as drawn by hand.
+    const drawn = correct && !same(box, card.heuristic_region);
+    const [w, h] = card.page_size;
+    return {
+      number: card.number,
+      fingerprint: drawn ? card.pairing_fingerprint : card.fingerprint,
+      correct,
+      region: drawn ? box.map((v, i) => Math.round(v * (i % 2 ? h : w) * 10) / 10) : null,
+      note,
+    };
+  },
+  said: (v) => `Figure ${v.number}: ${v.correct ? (v.region ? "correct, with your box" : "correct") : "wrong"}`,
+};
+
+// ---------------------------------------------------------------------------
+// Tables: are the rows, columns and cell texts as printed? If not, write the right cells.
+// Grids use the form of canary.conversion.grid: "^" is merged with the cell above, "<" with
+// the cell to the left, and a cell that prints just one of those has a backslash before it.
+let cellsText = null;  // the cells being written, one pipe row per line; null when not editing
+
+const isMark = (cell) => cell === "^" || cell === "<";
+const sameGrid = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
+function gridToText(grid) {
+  return grid.map((row) =>
+    `| ${row.map((c) => c.replace(/\s+/g, " ").trim().replace(/\|/g, "\\|")).join(" | ")} |`).join("\n");
+}
+
+function textToGrid(text) {
+  return text.split("\n").map((line) => line.trim()).filter(Boolean).map((line) =>
+    line.replace(/^\|/, "").replace(/(?<!\\)\|$/, "").split(/(?<!\\)\|/)
+      .map((c) => c.trim().replace(/\\\|/g, "|")));
+}
+
+// Why a grid cannot be saved, or "" (the server checks the same).
+function gridProblem(grid) {
+  if (!grid.some((row) => row.some((c) => c && !isMark(c)))) return "Write the cells first.";
+  const uneven = grid.findIndex((row) => row.length !== grid[0].length);
+  if (uneven > 0) return `Row ${uneven + 1} has ${grid[uneven].length} cells, row 1 has ${grid[0].length}.`;
+  if (grid[0].includes("^")) return "The first row has no row above to merge with (^).";
+  if (grid.some((row) => row[0] === "<")) return "The first column has no cell to its left to merge with (<).";
+  return "";
+}
+
+function gridHtml(grid) {
+  const covered = new Set();
+  const at = (r, c) => (grid[r] || [])[c];
+  const rows = grid.map((row, r) => "<tr>" + row.map((cell, c) => {
+    if (covered.has(`${r},${c}`)) return "";
+    if (isMark(cell)) return `<td class="badmark" title="merged with nothing">${escapeHtml(cell)}</td>`;
+    let across = 1, down = 1;
+    while (at(r, c + across) === "<") across += 1;
+    const merges = (k) => at(k, c) === "^" && row.slice(c + 1, c + across).every((_, i) => isMark(at(k, c + 1 + i)));
+    while (merges(r + down)) down += 1;
+    for (let i = 0; i < down; i += 1) for (let j = 0; j < across; j += 1) covered.add(`${r + i},${c + j}`);
+    const shown = cell.replace(/^\\([<^])$/, "$1");
+    return `<td rowspan="${down}" colspan="${across}"${shown.trim() ? "" : ' class="blank"'}>${escapeHtml(shown)}</td>`;
+  }).join("") + "</tr>");
+  return `<div class="gridwrap"><table>${rows.join("")}</table></div>`;
+}
+
+const TABLES = {
+  id: "tables", title: "Tables", noun: "Table", file: "table-review.json", wide: true,
+  filters: [
+    ["todo", "Needs review", (card, status) => status !== "verified"],
+    ["all", "All Tables", () => true],
+  ],
+  key: (card) => card.key,
+  verdictKey: (verdict) => verdict.key,
+  status(card, v) {
+    if (v.fingerprint !== card.fingerprint || (v.correct && !card.grid.length)) return "stale";
+    return v.correct || v.cells ? "verified" : "wrong";
+  },
+  enter() { cellsText = null; },
+  html(card, v, s, place) {
+    const written = v && v.cells;
+    const mine = written && s !== "stale";
+    const name = card.caption ? card.key : `Uncaptioned table ${card.key.split("#").pop()} in ${card.clause_id}`;
+    const grid = mine ? v.cells : card.grid;
+    const converted = grid.length ? gridHtml(grid)
+      : '<div class="none">No grid was converted for this Table: write its cells.</div>';
+    const editor = `
+      <h3>The right cells</h3>
+      <textarea id="cells" spellcheck="false" autocapitalize="off" aria-label="The right cells"></textarea>
+      <p class="problem" id="problem"></p>
+      <div class="tools">
+        ${card.grid.length ? '<button id="fromgrid" type="button">Reset to converted grid</button>' : ""}
+        ${written ? '<button id="fromverdict" type="button">Use the cells you wrote before</button>' : ""}
+        <button id="cancel" type="button">Cancel</button>
+        <button id="later" type="button">Wrong, write the cells later</button>
+      </div>
+      <p class="hint">One row per line: | cell | cell |. Merged cells: the text goes in the top-left cell,
+        then ^ in each cell it spans below and &lt; in each it spans to the right.
+        Write \\| for a printed |, and \\^ or \\&lt; for a cell that prints only that.</p>
+      <h3>Your cells, as a table</h3><div id="written"></div>`;
+    return `
+      <div class="head"><h2>${escapeHtml(name)}</h2><span class="pill">p. ${card.page}</span>
+        <span class="pill">Clause ${escapeHtml(card.clause_id)}</span><span class="pill ${s}">${s}</span>
+        ${mine ? '<span class="pill human">cells written by hand</span>' : ""}</div>
+      <div class="hint">${place}</div>
+      <div class="caption">${escapeHtml(card.caption)}</div>
+      <div class="sides">
+        <div><h3>As printed</h3>
+          <a class="crop" href="${card.crop_image}" target="_blank"><img src="${card.crop_image}" alt="${escapeHtml(name)} as printed"></a>
+          <div class="tools"><a href="${card.page_image}" target="_blank">Open page full size</a></div></div>
+        <div>${cellsText === null ? `<h3>${mine ? "Your cells" : "Converted grid"}</h3>${converted}
+          <p class="hint">Correct means: the rows and columns as printed, and each cell's text as printed.
+            A merged cell's text may be repeated across its span or left blank. Which rows are headers does not matter.</p>` : editor}</div>
+      </div>`;
+  },
+  bind(card) {
+    const area = $("cells");
+    if (!area) return;
+    const show = () => {
+      cellsText = area.value;
+      const grid = textToGrid(cellsText);
+      $("problem").textContent = gridProblem(grid);
+      $("written").innerHTML = grid.length ? gridHtml(grid) : "";
+    };
+    const fill = (grid) => { area.value = gridToText(grid); show(); };
+    area.value = cellsText;
+    area.oninput = show;
+    show();
+    if ($("fromgrid")) $("fromgrid").onclick = () => fill(card.grid);
+    if ($("fromverdict")) $("fromverdict").onclick = () => fill(tab.verdict(card).cells);
+    $("cancel").onclick = () => { cellsText = null; render(); };
+    $("later").onclick = () => commit({ key: card.key, fingerprint: card.fingerprint, correct: false, cells: null });
+  },
+  wrongLabel: () => (cellsText === null ? "✗ Wrong" : "✗ Save cells"),
+  decide(card, correct) {
+    if (correct) {
+      if (!card.grid.length) flash("There is no grid to confirm: write its cells with ✗ Wrong.");
+      else if (cellsText !== null) flash("You are writing cells: save them, or cancel first.");
+      else return { key: card.key, fingerprint: card.fingerprint, correct: true, cells: null };
+      return null;
+    }
+    if (cellsText === null) {
+      const v = tab.verdict(card);
+      const start = v && v.cells && tab.status(card) !== "stale" ? v.cells : card.grid;
+      cellsText = gridToText(start);
+      render();
+      $("cells").scrollIntoView({ block: "center" });
+      return null;
+    }
+    const cells = textToGrid(cellsText);
+    const problem = gridProblem(cells)
+      || (sameGrid(cells, textToGrid(gridToText(card.grid))) ? "These are the converted cells: cancel and press ✓ Correct if they are right." : "");
+    if (problem) {
+      flash(problem);
+      return null;
+    }
+    return { key: card.key, fingerprint: card.fingerprint, correct: false, cells };
+  },
+  said: (v) => `${v.key}: ${v.correct ? "correct" : v.cells ? "saved with your cells" : "wrong, cells to be written"}`,
+};
+
+// ---------------------------------------------------------------------------
+// The page around the tabs.
+const tabs = [FIGURES, TABLES].map((kind) => new Tab(kind));
+let tab = tabs.find((t) => `#${t.kind.id}` === location.hash) || tabs[0];
+
+function show(next) {
+  tab = next;
+  tab.entered = null;
+  history.replaceState(null, "", `#${tab.kind.id}`);
+  $("filter").innerHTML = tab.kind.filters.map(([value, label]) => `<option value="${value}">${label}</option>`).join("");
+  $("filter").value = tab.filter;
   render();
   window.scrollTo(0, 0);
 }
 
-function save() {
-  const list = Object.values(verdicts).sort((a, b) => a.number - b.number);
-  const link = document.createElement("a");
-  link.href = URL.createObjectURL(new Blob([JSON.stringify(list, null, 1)], { type: "application/json" }));
-  link.download = "figure-review.json";
-  link.click();
-  unsaved = false;
-  render();
+function render() {
+  const { kind, cards, served } = tab;
+  $("tabs").innerHTML = tabs.map((t) => `<button type="button" class="${t === tab ? "on" : ""}">${t.kind.title} ${t.count("verified")}/${t.cards.length}</button>`).join("");
+  [...$("tabs").children].forEach((button, i) => (button.onclick = () => show(tabs[i])));
+  const verified = tab.count("verified");
+  $("progress").textContent = `${verified} of ${cards.length} verified · ${tab.count("wrong")} wrong · ${tab.count("stale")} to recheck`;
+  $("bar").firstElementChild.style.width = `${cards.length ? (100 * verified) / cards.length : 0}%`;
+  $("mode").textContent = served
+    ? "Saving each verdict to the review server."
+    : `Opened from disk: verdicts stay in this browser until you save them.${tab.unsaved ? " Unsaved changes." : ""}`;
+  $("save").style.display = served ? "none" : "inline-block";
+
+  const list = tab.shown();
+  const main = $("card");
+  main.className = kind.wide ? "wide" : "";
+  if (!list.length) {
+    main.innerHTML = !cards.length ? `<div class="done"><h2>No ${kind.noun}s to review yet</h2><p>Run canary-convert, then canary-review.</p></div>`
+      : tab.filter === "todo" ? `<div class="done"><h2>Nothing left to review</h2><p>All ${cards.length} ${kind.noun}s are verified.</p></div>`
+      : `<div class="done"><h2>No ${kind.noun}s match this filter</h2></div>`;
+    return;
+  }
+  tab.position = Math.max(0, Math.min(tab.position, list.length - 1));
+  const card = list[tab.position];
+  if (tab.entered !== kind.key(card)) {
+    kind.enter(card, tab.verdict(card), tab.status(card));
+    tab.entered = kind.key(card);
+  }
+  main.innerHTML = kind.html(card, tab.verdict(card), tab.status(card), `${tab.position + 1} of ${list.length} shown`);
+  kind.bind(card);
+  $("wrong").textContent = kind.wrongLabel();
 }
+
+// Store a verdict on the card on screen, then move on.
+async function commit(verdict) {
+  const from = tab;
+  if (!(await from.store({ ...verdict, reviewed_at: new Date().toISOString() }))) return;
+  flash(from.kind.said(verdict));
+  const card = from.card();
+  // Where the verdict drops the card from the list, the next one takes its place.
+  from.go(from.position + (card && from.kind.key(card) === from.kind.verdictKey(verdict) ? 1 : 0));
+  render();
+  window.scrollTo(0, 0);
+}
+
+function decide(correct) {
+  const card = tab.card();
+  const verdict = card && tab.kind.decide(card, correct);
+  if (verdict) commit(verdict);
+}
+
+function step(by) { tab.go(tab.position + by); render(); window.scrollTo(0, 0); }
 
 $("correct").onclick = () => decide(true);
 $("wrong").onclick = () => decide(false);
-$("prev").onclick = () => { position -= 1; boxFor = null; render(); window.scrollTo(0, 0); };
-$("next").onclick = () => { position += 1; boxFor = null; render(); window.scrollTo(0, 0); };
-$("filter").onchange = () => { position = 0; boxFor = null; render(); };
-$("save").onclick = save;
-window.addEventListener("beforeunload", (e) => { if (unsaved) e.preventDefault(); });
+$("prev").onclick = () => step(-1);
+$("next").onclick = () => step(1);
+$("filter").onchange = () => { tab.filter = $("filter").value; tab.go(0); render(); };
+$("save").onclick = () => { tab.save(); render(); };
+window.addEventListener("beforeunload", (e) => { if (tabs.some((t) => t.unsaved)) e.preventDefault(); });
 
-(async function start() {
-  for (const card of cards) if (card.verdict) verdicts[card.number] = card.verdict;
-  try {
-    const response = await fetch("api/verdicts");
-    if (response.ok) {
-      served = true;
-      for (const v of await response.json()) verdicts[v.number] = v;
-    }
-  } catch (_) { /* opened from disk */ }
-  if (!served) {
-    // Verdicts kept in this browser win only where they are newer than the page's own.
-    for (const v of Object.values(JSON.parse(localStorage.getItem(storeKey) || "{}"))) {
-      const known = verdicts[v.number];
-      if (!known || v.reviewed_at > known.reviewed_at) verdicts[v.number] = v;
-    }
-  }
-  render();
-})();
+Promise.all(tabs.map((t) => t.start())).then(() => show(tab));
 </script>
 </body>
 </html>

@@ -34,6 +34,15 @@ Text that docling read as a loose block beside the grid is also dropped from its
 
 TableFormer v1 with cell matching stays unless an alternative gets at least 3 more of the 27 Tables entirely right *and* has higher mean cell accuracy, with Figure recall unchanged under the caption rule. Switching lapses every verdict and costs a full re-review, and the margin pays for that. Once the gold exists, pymupdf4llm and marker are scored once for the record and then removed (ADR 0007). They give no boxes, so whatever their table score, their text cannot be traced.
 
+## As built (#12)
+
+- **The grid is docling's own rows, not its Markdown export.** That export joins every header row into one, because Markdown allows only one. In the second table on p. 61 it folded a body row into the header, on top of the two header rows TableFormer had already joined. The adapter now writes the pipe table from the recognised rows, with merged text repeated, so the reviewer judges the grid Mining reads. Merged cells are kept as `^` and `<` beside it (`canary.conversion.grid`).
+- **Measured.** The registry finds the 27 Table parts, and every one has a grid on the default profile. Attaching the captions of Tables 11, 12 and 14 takes the misses from 30 to 27. Figure recall on the default profile is unchanged (0.9302), and TableFormer v2 and cell matching off now reach the same value, up from 0.5814.
+- **Annex captions (`Table A.1 —`) and `Table N (continued)` lines count as Table captions**, in the registry and in ADR 0006's attachment check.
+- **A Table can be marked wrong with its cells still to be written.** It stays unverified.
+- **A table the parser missed has no box.** The reviewer's cells take the place of its caption, which then counts as attached although there is no box to be directly below. Rows the parser emitted there as loose text are not recognised as the table's, so they stay beside the cells. No Table in ISO 11898-1 is in this state; `canary-convert` names any that is.
+- **The gate compares verdicts with the records.** `canary-convert` writes `tables.json`, the verdict each grid was converted under. A Clause is refused if that verdict was made or changed since, until `canary-convert` runs again.
+
 ## Considered options
 
 - **Hand-filled gold for 5 tables, engine trusted elsewhere** (#7 as first written): rejected. It measures the engine but does not protect Mining from the tables it gets wrong.

@@ -214,17 +214,3 @@ def test_a_bold_run_in_heading_opens_its_clause_and_the_rest_of_the_paragraph_is
     ]
     assert records[1].markdown == "A start mark opens each packet."
     assert records[2].markdown == "The elements follow.\n\n**2** of the bits are **reserved**."
-
-
-def test_a_table_captioned_as_a_figure_names_that_figure():
-    records = build_clause_records(
-        [
-            heading("6.6 Frame layouts", 36),
-            Element(kind="table", page=36, text="| SOF |", caption="Figure 9 — A frame layout"),
-        ]
-    )
-
-    assert [(f.number, f.caption, f.crop_path) for f in records[0].figures] == [
-        (9, "Figure 9 — A frame layout", None)
-    ]
-    assert [(b.kind, b.caption) for b in records[0].blocks] == [("table", "")]

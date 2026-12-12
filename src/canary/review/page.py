@@ -1,7 +1,8 @@
-"""Generate the Figure review page: a static, mobile-first HTML page and its images.
+"""Generate the review page: a static, mobile-first HTML page and its images.
 
-The page works opened from disk, with no server: verdicts are kept in the browser
-and saved as a ``figure-review.json`` download. When served by ``canary.review.server``
+It has one tab per thing reviewed: the Figures' regions and the Tables' grids. The page
+works opened from disk, with no server: verdicts are kept in the browser and saved as one
+download per tab (``figure-review.json``, ``table-review.json``). When served by ``canary.review.server``
 (development only), it saves each verdict to the server instead. Everything it shows
 derives from the licensed Specification, so it lives under the gitignored ``out/``
 (ADR 0001).
@@ -10,6 +11,7 @@ derives from the licensed Specification, so it lives under the gitignored ``out/
 from __future__ import annotations
 
 import json
+import re
 from importlib.resources import files
 from pathlib import Path
 
@@ -22,10 +24,11 @@ from canary.conversion.figure_review import (
     review_status,
 )
 from canary.conversion.records import BBox
+from canary.conversion.table_registry import RegisteredTable
+from canary.conversion.table_review import TableVerdict, table_status
+from canary.conversion.table_review import fingerprint as table_fingerprint
 
 PAGE_DPI = 110
-
-_DATA_MARK = "/*FIGURES*/[]"
 
 
 def _fractions(box: BBox | None, width: float, height: float) -> list[float] | None:
@@ -48,21 +51,27 @@ def _order(card: dict) -> tuple[int, int]:
     return group, card["number"]
 
 
-def write_review_page(
+def _page_image(page, number: int, out_dir: Path) -> str:
+    """The page's image file relative to ``out_dir``, rendered unless it already is."""
+    image = f"pages/page-{number}.png"
+    if not (out_dir / image).exists():
+        (out_dir / "pages").mkdir(parents=True, exist_ok=True)
+        page.get_pixmap(dpi=PAGE_DPI).save(out_dir / image)
+    return image
+
+
+def figure_cards(
     pdf: Path, registry: list[RegisteredFigure], verdicts: dict[int, Verdict], out_dir: Path
-) -> Path:
-    """Render page images and crops into ``out_dir`` and write its ``index.html``."""
+) -> list[dict]:
+    """One card per Figure, its page image and crop rendered into ``out_dir``."""
     import pymupdf
 
-    (out_dir / "pages").mkdir(parents=True, exist_ok=True)
     (out_dir / "crops").mkdir(parents=True, exist_ok=True)
     cards = []
     with pymupdf.open(pdf) as document:
         for figure in registry:
             page = document[figure.page - 1]
-            page_image = f"pages/page-{figure.page}.png"
-            if not (out_dir / page_image).exists():
-                page.get_pixmap(dpi=PAGE_DPI).save(out_dir / page_image)
+            page_image = _page_image(page, figure.page, out_dir)
             width, height = page.rect.width, page.rect.height
             verdict = verdicts.get(figure.number)
             status = review_status(figure, verdicts)
@@ -93,11 +102,68 @@ def write_review_page(
                     "verdict": verdict.model_dump() if verdict else None,
                 }
             )
-    cards.sort(key=_order)
+    return sorted(cards, key=_order)
 
-    template = files("canary.review").joinpath("review.html").read_text()
-    # Escape "</" so no caption can close the data island's script element.
-    data = json.dumps(cards, ensure_ascii=False).replace("</", "<\\/")
+
+def _printed_area(table: RegisteredTable, page_rect) -> BBox:
+    """What to show of the page for a Table: its caption and grid.
+
+    With no grid to bound it, everything from the caption down to the page's end.
+    """
+    if table.box is None:
+        assert table.caption_box is not None  # only a captioned Table can lack a grid
+        return (page_rect.x0, table.caption_box[1], page_rect.x1, page_rect.y1)
+    x0, y0, x1, y1 = table.box
+    cx0, cy0, cx1, cy1 = table.caption_box or table.box
+    return (min(x0, cx0), min(y0, cy0), max(x1, cx1), max(y1, cy1))
+
+
+def table_cards(
+    pdf: Path, registry: list[RegisteredTable], verdicts: dict[str, TableVerdict], out_dir: Path
+) -> list[dict]:
+    """One card per Table part, its page image and crop rendered into ``out_dir``.
+
+    Lapsed or wrong verdicts come first, then Tables with no grid, verified ones last.
+    """
+    import pymupdf
+
+    (out_dir / "crops").mkdir(parents=True, exist_ok=True)
+    cards = []
+    with pymupdf.open(pdf) as document:
+        for table in registry:
+            page = document[table.page - 1]
+            crop_image = f"crops/{re.sub(r'[^A-Za-z0-9.]+', '-', table.key).strip('-')}.png"
+            render_crop(page, _printed_area(table, page.rect), out_dir / crop_image)
+            verdict = verdicts.get(table.key)
+            cards.append(
+                {
+                    "key": table.key,
+                    "page": table.page,
+                    "clause_id": table.clause_id,
+                    "caption": table.caption,
+                    "grid": table.grid,
+                    "page_image": _page_image(page, table.page, out_dir),
+                    "crop_image": crop_image,
+                    "status": table_status(table, verdicts),
+                    "fingerprint": table_fingerprint(table),
+                    "verdict": verdict.model_dump() if verdict else None,
+                }
+            )
+    groups = {"wrong": 0, "stale": 0, "unreviewed": 2, "verified": 3}
+    return sorted(
+        cards, key=lambda c: 1 if c["status"] == "unreviewed" and not c["grid"] else groups[c["status"]]
+    )
+
+
+def write_review_page(out_dir: Path, cards: dict[str, list[dict]]) -> Path:
+    """Write ``index.html`` with each tab's cards, keyed by the tab's id."""
+    page = files("canary.review").joinpath("review.html").read_text()
+    for tab, listed in cards.items():
+        mark = f"/*{tab.upper()}*/[]"
+        assert mark in page, f"the page has no {tab} tab"
+        # Escape "<" so no caption or cell can close the data island's script element.
+        page = page.replace(mark, json.dumps(listed, ensure_ascii=False).replace("<", "\\u003c"))
+    out_dir.mkdir(parents=True, exist_ok=True)
     index = out_dir / "index.html"
-    index.write_text(template.replace(_DATA_MARK, data))
+    index.write_text(page)
     return index

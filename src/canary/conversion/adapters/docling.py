@@ -7,6 +7,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from canary.conversion.clauses import FIGURE_CAPTION, plain
+from canary.conversion.grid import SPAN_LEFT, SPAN_UP, Grid, literal, pipe_table
 from canary.conversion.records import Cell, Element, Span
 
 # File names of docling's raw output in a work directory.
@@ -60,6 +62,33 @@ def _cells(document, table) -> list[Cell]:
     return cells
 
 
+def _grid(table) -> Grid:
+    """The rows docling recognised. Its Markdown export joins several header rows into one."""
+    return [
+        [
+            SPAN_LEFT if col > cell.start_col_offset_idx
+            else SPAN_UP if row > cell.start_row_offset_idx
+            else literal(cell.text.strip())
+            for col, cell in enumerate(cells)
+        ]
+        for row, cells in enumerate(table.data.grid)
+    ]
+
+
+def _table(document, item) -> Element:
+    grid, caption = _grid(item), item.caption_text(document)
+    return Element(
+        kind="table",
+        text="\n\n".join(part for part in (caption, pipe_table(grid)) if part),
+        page=item.prov[0].page_no,
+        provenance=_spans(document, item.prov),
+        cells=_cells(document, item),
+        grid=grid,
+        caption=caption,
+        caption_provenance=_caption_spans(document, item),
+    )
+
+
 def _picture(document, item, workdir: Path) -> Element:
     """A picture element: the item's caption, its saved image as crop, and its boxes."""
     prov = item.prov[0]
@@ -109,23 +138,14 @@ def load_elements(workdir: Path) -> list[Element]:
         page = item.prov[0].page_no  # type: ignore[attr-defined]
         spans = _spans(document, item.prov)  # type: ignore[attr-defined]
         if isinstance(item, PictureItem) or (
-            # A captioned table with no cells is a drawing docling read as a table, e.g. a
-            # frame layout: its caption decides what it is, and its table image is its crop.
-            isinstance(item, TableItem) and not item.data.table_cells and item.captions
+            # A drawing docling read as a table, e.g. a frame layout: its caption decides
+            # what it is (ADR 0008), and its table image is its crop.
+            isinstance(item, TableItem)
+            and FIGURE_CAPTION.match(plain(item.caption_text(document)))
         ):
             elements.append(_picture(document, item, workdir))
         elif isinstance(item, TableItem):
-            elements.append(
-                Element(
-                    kind="table",
-                    text=item.export_to_markdown(document),
-                    page=page,
-                    provenance=spans,
-                    cells=_cells(document, item),
-                    caption=item.caption_text(document),
-                    caption_provenance=_caption_spans(document, item),
-                )
-            )
+            elements.append(_table(document, item))
         elif isinstance(item, (SectionHeaderItem, TitleItem)):
             elements.append(Element(kind="heading", text=item.text, page=page, provenance=spans))
         elif isinstance(item, FormulaItem):

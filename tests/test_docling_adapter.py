@@ -95,6 +95,61 @@ def test_a_captioned_table_with_cells_stays_a_table(tmp_path):
     assert "SOF" in records[0].blocks[0].markdown
 
 
+def _cell(text: str, row: int, col: int, rows: int = 1, cols: int = 1, header: bool = False) -> TableCell:
+    return TableCell(
+        text=text, row_span=rows, col_span=cols, column_header=header,
+        start_row_offset_idx=row, end_row_offset_idx=row + rows,
+        start_col_offset_idx=col, end_col_offset_idx=col + cols,
+    )
+
+
+def test_a_table_captioned_as_a_figure_is_a_figure_even_with_cells(tmp_path):
+    document = _document()
+    data = TableData(num_rows=1, num_cols=1, table_cells=[_cell("SOF", 0, 0)])
+    _captioned_table(document, "Figure 9 — A frame layout", data, image=True)
+    _save(document, tmp_path)
+
+    records = build_clause_records(load_elements(tmp_path))
+
+    [figure] = records[0].figures
+    assert figure.number == 9
+    assert figure.crop_path is not None and Path(figure.crop_path).is_file()
+    assert records[0].blocks == []
+
+
+def test_a_captioned_table_with_no_cells_is_a_table_unless_its_caption_names_a_figure(tmp_path):
+    document = _document()
+    _captioned_table(document, "Table 4 — Bit fields", TableData(), image=True)
+    _save(document, tmp_path)
+
+    records = build_clause_records(load_elements(tmp_path))
+
+    assert records[0].figures == []
+    assert [(b.kind, b.caption, b.grid) for b in records[0].blocks] == [("table", "Table 4 — Bit fields", [])]
+
+
+def test_a_table_keeps_its_rows_as_printed_with_merged_cells_marked(tmp_path):
+    document = _document()
+    cells = [
+        _cell("Field", 0, 0, rows=2, header=True), _cell("Range", 0, 1, cols=2, header=True),
+        _cell("min", 1, 1, header=True), _cell("max", 1, 2, header=True),
+        _cell("a|b", 2, 0), _cell("<", 2, 1), _cell("4", 2, 2),
+    ]
+    document.add_table(data=TableData(num_rows=3, num_cols=3, table_cells=cells), prov=_prov(36))
+    _save(document, tmp_path)
+
+    [block] = build_clause_records(load_elements(tmp_path))[0].blocks
+
+    assert block.grid == [["Field", "Range", "<"], ["^", "min", "max"], ["a|b", "\\<", "4"]]
+    # What Mining reads: two header rows stay two rows, merged text repeated over its span.
+    assert block.markdown.splitlines() == [
+        "| Field | Range | Range |",
+        "| --- | --- | --- |",
+        "| Field | min | max |",
+        "| a\\|b | < | 4 |",
+    ]
+
+
 def _span(page: int, top: float, bottom: float) -> ProvenanceItem:
     """A box from x 50 to 500, ``top`` and ``bottom`` measured from the page's top edge."""
     box = BoundingBox(

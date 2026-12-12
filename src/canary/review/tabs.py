@@ -1,0 +1,60 @@
+"""The tabs of the review page: what each one reviews, and where its verdicts are kept.
+
+The page, the server and ``--import`` handle every tab the same way through
+``ReviewTab``; only the cards (``page``) and how the page draws them differ.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from dataclasses import dataclass
+from pathlib import Path
+
+from pydantic import BaseModel
+
+from canary.conversion import figure_review, table_review
+from canary.conversion.figure_registry import RegisteredFigure
+from canary.conversion.table_registry import RegisteredTable
+
+
+@dataclass(frozen=True)
+class ReviewTab[V: BaseModel]:
+    id: str
+    """Names the tab in the page and its verdicts in the server's API."""
+    parse: Callable[[bytes | str], V]
+    """Reads one verdict as JSON; raises pydantic's ``ValidationError``."""
+    is_current: Callable[[V], bool]
+    """Whether the verdict was made on the item as it stands now."""
+    load: Callable[[], list[V]]
+    record: Callable[[V], None]
+    import_saved: Callable[[list[dict]], tuple[list, list]]
+    """Stores verdicts saved by the page; returns the items imported and skipped."""
+    key_field: str
+    """The verdict field naming its item: tells which tab a saved file came from."""
+
+
+def figure_tab(path: Path, registry: list[RegisteredFigure]) -> ReviewTab[figure_review.Verdict]:
+    figures = {f.number: f for f in registry}
+    return ReviewTab(
+        id="figures",
+        parse=figure_review.Verdict.model_validate_json,
+        is_current=lambda v: v.number in figures
+        and figure_review.is_current(v, figures[v.number]),
+        load=lambda: [v for _, v in sorted(figure_review.load_verdicts(path).items())],
+        record=lambda v: figure_review.record_verdict(path, v),
+        import_saved=lambda entries: figure_review.import_verdicts(path, entries, registry),
+        key_field="number",
+    )
+
+
+def table_tab(path: Path, registry: list[RegisteredTable]) -> ReviewTab[table_review.TableVerdict]:
+    tables = {t.key: t for t in registry}
+    return ReviewTab(
+        id="tables",
+        parse=table_review.TableVerdict.model_validate_json,
+        is_current=lambda v: v.key in tables and table_review.is_current(v, tables[v.key]),
+        load=lambda: [v for _, v in sorted(table_review.load_table_verdicts(path).items())],
+        record=lambda v: table_review.record_table_verdict(path, v),
+        import_saved=lambda entries: table_review.import_table_verdicts(path, entries, registry),
+        key_field="key",
+    )

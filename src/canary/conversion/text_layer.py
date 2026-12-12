@@ -16,6 +16,9 @@ from pathlib import Path
 
 from canary.conversion.records import BBox, Span
 
+INSIDE = 0.5
+"""A line falls inside a box when at least this share of its characters do."""
+
 # Dot leader and page number closing a contents entry.
 LEADER = re.compile(r"\.{4,}\s*(?P<page>[ivxlcdm]+|\d+)\s*$")
 
