@@ -26,6 +26,9 @@ _SCRIPT_SHIFT = 0.1
 """... and its baseline is moved by at least this share of that size."""
 _SCRIPT_TAG = re.compile(r"</?su[bp]>")
 
+_STRAIGHT = 0.5
+"""A line whose ends differ by less than this, in points, is horizontal or vertical."""
+
 INSIDE = 0.5
 """A line falls inside a box when at least this share of its characters do."""
 
@@ -108,6 +111,35 @@ def _tagged(row: list[tuple[str, Script]]) -> str:
     return "".join(parts) + "".join(c for c, _ in row[position:])
 
 
+def is_script_size(size: float, largest: float) -> bool:
+    """Whether print of this size is small enough for a script beside the largest print."""
+    return size <= _SCRIPT_SIZE * largest
+
+
+@dataclass(frozen=True)
+class Glyph:
+    """One printed character, as its font draws it."""
+
+    char: str
+    bbox: BBox
+    size: float
+    baseline: float
+
+
+@dataclass(frozen=True)
+class Rule:
+    """A straight line drawn on the page, along it (``across``) or down it."""
+
+    x0: float
+    y0: float
+    x1: float
+    y1: float
+
+    @property
+    def across(self) -> bool:
+        return self.y0 == self.y1
+
+
 @dataclass(frozen=True)
 class TextLine:
     """One printed line: its text and box, and each character with its box."""
@@ -118,6 +150,8 @@ class TextLine:
     chars: tuple[tuple[str, BBox], ...] = field(repr=False)
     scripts: tuple[Script, ...] = field(repr=False)
     """For each character, whether it is printed as a subscript or superscript."""
+    prints: tuple[tuple[float, float], ...] = field(repr=False)
+    """For each character, its font size and baseline."""
 
     def outside(self, boxes: list[BBox], tolerance: float = 1.0) -> list[tuple[str, BBox]]:
         """This line's visible characters whose centre lies in none of ``boxes``."""
@@ -159,9 +193,18 @@ class TextLayer:
     pages: dict[int, list[TextLine]]
     sizes: dict[int, tuple[float, float]]
     """(width, height) of each page, in points."""
+    rules: dict[int, list[Rule]] = field(default_factory=dict)
+    """The straight horizontal and vertical lines drawn on each page."""
 
     def lines(self, page: int) -> list[TextLine]:
         return self.pages.get(page, [])
+
+    def glyphs(self, page: int) -> list[Glyph]:
+        return [
+            Glyph(char, box, size, baseline)
+            for line in self.lines(page)
+            for (char, box), (size, baseline) in zip(line.chars, line.prints, strict=True)
+        ]
 
     def rows_in(
         self, page: int, box: BBox, tolerance: float = 1.0
@@ -203,10 +246,25 @@ def _scripts(spans: list[dict]) -> list[Script]:
     for span in spans:
         script: Script = ""
         shift = span["origin"][1] - main["origin"][1]
-        if span["size"] <= _SCRIPT_SIZE * main["size"] and abs(shift) >= _SCRIPT_SHIFT * main["size"]:
+        if is_script_size(span["size"], main["size"]) and abs(shift) >= _SCRIPT_SHIFT * main["size"]:
             script = "sub" if shift > 0 else "sup"
         scripts.extend(script for _ in span["chars"])
     return scripts
+
+
+def _rules(page) -> list[Rule]:
+    """The page's lines that run straight along or down it."""
+    rules = []
+    for drawing in page.get_drawings():
+        for item in drawing["items"]:
+            if item[0] != "l":
+                continue
+            (ax, ay), (bx, by) = item[1], item[2]
+            if abs(ay - by) < _STRAIGHT:
+                rules.append(Rule(min(ax, bx), ay, max(ax, bx), ay))
+            elif abs(ax - bx) < _STRAIGHT:
+                rules.append(Rule(ax, min(ay, by), ax, max(ay, by)))
+    return rules
 
 
 def load_text_layer(pdf: Path) -> TextLayer:
@@ -214,10 +272,12 @@ def load_text_layer(pdf: Path) -> TextLayer:
 
     pages: dict[int, list[TextLine]] = {}
     sizes: dict[int, tuple[float, float]] = {}
+    rules: dict[int, list[Rule]] = {}
     with pymupdf.open(pdf) as document:
         for page in document:
             index = (page.number or 0) + 1
             sizes[index] = (page.rect.width, page.rect.height)
+            rules[index] = _rules(page)
             raw: dict = page.get_text("rawdict")  # type: ignore[assignment]
             lines = []
             for block in raw["blocks"]:
@@ -227,6 +287,11 @@ def load_text_layer(pdf: Path) -> TextLayer:
                     )
                     text = "".join(c for c, _ in chars).replace("\xa0", " ").strip()
                     if text:
-                        lines.append(TextLine(index, text, tuple(line["bbox"]), chars, tuple(_scripts(line["spans"]))))  # type: ignore[arg-type]
+                        prints = tuple(
+                            (s["size"], s["origin"][1]) for s in line["spans"] for _ in s["chars"]
+                        )
+                        scripts = tuple(_scripts(line["spans"]))
+                        box: BBox = tuple(line["bbox"])  # type: ignore[assignment]
+                        lines.append(TextLine(index, text, box, chars, scripts, prints))  # type: ignore[arg-type]
             pages[index] = lines
-    return TextLayer(pages, sizes)
+    return TextLayer(pages, sizes, rules)

@@ -388,6 +388,9 @@ const FIGURES = {
   said: (v) => `Figure ${v.number}: ${v.correct ? (v.region ? "correct, with your box" : "correct") : "wrong"}`,
 };
 
+// Who a converted grid or formula comes from (canary.conversion.records.Source).
+const sourcePill = (card) => (card.source === "pdf" ? '<span class="pill">rebuilt from the PDF</span>' : '<span class="pill">read by docling</span>');
+
 // ---------------------------------------------------------------------------
 // Tables: are the rows, columns and cell texts as printed? If not, write the right cells.
 // Grids use the form of canary.conversion.grid: "^" is merged with the cell above, "<" with
@@ -446,7 +449,7 @@ const TABLES = {
   key: (card) => card.key,
   verdictKey: (verdict) => verdict.key,
   status(card, v) {
-    if (v.fingerprint !== card.fingerprint || (v.correct && !card.grid.length)) return "stale";
+    if ((v.fingerprint !== card.fingerprint && v.fingerprint !== card.standing) || (v.correct && !card.grid.length)) return "stale";
     return v.correct || v.cells ? "verified" : "wrong";
   },
   // Cells prepared for this grid, until the reviewer has settled it.
@@ -480,7 +483,7 @@ const TABLES = {
       <h3>Your cells, as a table</h3><div id="written"></div>`;
     return `
       <div class="head"><h2>${escapeHtml(name)}</h2><span class="pill">p. ${card.page}</span>
-        <span class="pill">Clause ${escapeHtml(card.clause_id)}</span><span class="pill ${s}">${s}</span>
+        <span class="pill">Clause ${escapeHtml(card.clause_id)}</span>${sourcePill(card)}<span class="pill ${s}">${s}</span>
         ${mine ? '<span class="pill human">cells written by hand</span>' : ""}</div>
       <div class="hint">${place}</div>
       <div class="caption">${escapeHtml(card.caption)}</div>
@@ -552,7 +555,7 @@ const TABLES = {
 };
 
 // ---------------------------------------------------------------------------
-// Formulas: does the LaTeX a model read off the page say what is printed?
+// Formulas: does the converted LaTeX say what is printed?
 let latexText = null;   // the LaTeX being written; null when not editing
 let formulaNote = "";   // what the reviewer says is wrong, while editing
 
@@ -604,16 +607,18 @@ const FORMULAS = {
     const latex = mine ? v.latex : proposal ? proposal.latex : card.latex;
     const source = (text) => `<details><summary>Its LaTeX</summary><pre class="converted">${escapeHtml(text)}</pre></details>`;
     const note = v && v.note ? `<h3>Your note</h3><p>${escapeHtml(v.note)}</p>` : "";
-    const replaced = !proposal ? "" : `
-      <details><summary>What the model read, which this replaces</summary>${formulaHtml(card.latex)}
-        <pre class="converted">${escapeHtml(card.latex)}</pre></details>`;
+    const former = proposal ? card.latex : card.replaced;
+    const replaced = !former ? "" : `
+      <details><summary>What ${proposal ? "this replaces" : "docling's model read"}</summary>${formulaHtml(former)}
+        <pre class="converted">${escapeHtml(former)}</pre></details>`;
     const shown = `
       <h3>${mine ? "Your LaTeX, drawn" : proposal ? "Proposed LaTeX, drawn" : "Converted LaTeX, drawn"}</h3>
       ${formulaHtml(latex)}
       ${proposal ? `<div class="proposal">${escapeHtml(proposal.note)}</div>` : ""}${note}
       ${source(latex)}${replaced}
       <p class="hint">Correct means: it says the same as the print, with every symbol, subscript, bracket and fraction in its place.
-        Upright or italic letters and spacing do not matter.</p>`;
+        Upright or italic letters and spacing do not matter.
+        ${card.source === "pdf" ? "Small print level with the line, such as bit in t-bit, is taken for a subscript." : ""}</p>`;
     const editor = `
       <h3>What is wrong?</h3>
       <textarea id="formulanote" aria-label="What is wrong" placeholder="Describe it here, or fix the LaTeX below, or both."></textarea>
@@ -624,7 +629,7 @@ const FORMULAS = {
       <h3>Your LaTeX, drawn</h3><div id="written"></div>`;
     return `
       <div class="head"><h2>${escapeHtml(card.key)}</h2><span class="pill">p. ${card.page}</span>
-        <span class="pill">Clause ${escapeHtml(card.clause_id)}</span><span class="pill ${s}">${s}</span>
+        <span class="pill">Clause ${escapeHtml(card.clause_id)}</span>${sourcePill(card)}<span class="pill ${s}">${s}</span>
         ${mine ? '<span class="pill human">LaTeX corrected</span>' : ""}</div>
       <div class="hint">${place}</div>
       <h3>As printed</h3>

@@ -147,7 +147,8 @@ def write_table_review(
                 clause_id=table.clause_id,
                 page=table.page,
                 verified=verified,
-                fingerprint=fingerprint(table),
+                # The verdict's own, which may have been given on an earlier grid.
+                fingerprint=verdicts[table.key].fingerprint if verified else fingerprint(table),
                 cells=verdicts[table.key].cells if verified else None,
             ).model_dump()
         )

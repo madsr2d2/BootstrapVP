@@ -19,9 +19,9 @@ from pydantic import BaseModel, model_validator
 from canary.conversion.clauses import plain
 from canary.conversion.figure_review import ReviewStatus
 from canary.conversion.grid import MARKS, Grid, normalised, pipe_table, printed, problem
-from canary.conversion.records import BBox, Block, Cell, ClauseRecord, Span
+from canary.conversion.rebuild_tables import same_grid
+from canary.conversion.records import Block, Cell, ClauseRecord, Span, lies_in
 from canary.conversion.table_registry import TABLE_CAPTION, RegisteredTable
-from canary.conversion.text_layer import INSIDE
 
 
 class TableVerdict(BaseModel):
@@ -108,12 +108,13 @@ def record_table_verdict(path: Path, verdict: TableVerdict) -> None:
 def is_current(verdict: TableVerdict, table: RegisteredTable) -> bool:
     """Whether the verdict was made on this Table's grid as it stands now.
 
-    There is nothing to confirm where there is no grid.
+    There is nothing to confirm where there is no grid. Cells the reviewer wrote stand for
+    a grid that has changed only to say exactly what they say.
     """
-    return (
-        verdict.key == table.key
-        and verdict.fingerprint == fingerprint(table)
-        and not (verdict.correct and not table.grid)
+    if verdict.key != table.key or (verdict.correct and not table.grid):
+        return False
+    return verdict.fingerprint == fingerprint(table) or bool(
+        verdict.cells and table.grid and same_grid(verdict.cells, table.grid)
     )
 
 
@@ -187,7 +188,7 @@ def apply_table_review(
                 if box not in block.provenance:
                     return block
                 return _rewritten(block, cells) if cells else block.model_copy(update={"verified": True})
-            return None if cells and lies_in(block, box) else block
+            return None if cells and lies_in(block.provenance, box) else block
 
         records = [
             r.model_copy(update={"blocks": [kept for b in r.blocks if (kept := reviewed(b))]})
@@ -259,22 +260,3 @@ def _centre_in(span: Span, outer: Span) -> bool:
     x, y = (span.bbox[0] + span.bbox[2]) / 2, (span.bbox[1] + span.bbox[3]) / 2
     x0, y0, x1, y1 = outer.bbox
     return span.page == outer.page and x0 <= x <= x1 and y0 <= y <= y1
-
-
-def lies_in(block: Block, table: Span) -> bool:
-    """Whether any of ``block``'s boxes lies mostly inside the table's (or formula's) box.
-
-    A block reaching out of it goes whole: the "nothing lost" check then reports its
-    lines outside, where keeping it would repeat the table's text with no miss at all.
-    """
-    return any(
-        span.page == table.page and _share_inside(span.bbox, table.bbox) >= INSIDE
-        for span in block.provenance
-    )
-
-
-def _share_inside(box: BBox, outer: BBox) -> float:
-    width = max(0.0, min(box[2], outer[2]) - max(box[0], outer[0]))
-    height = max(0.0, min(box[3], outer[3]) - max(box[1], outer[1]))
-    area = (box[2] - box[0]) * (box[3] - box[1])
-    return width * height / area if area > 0 else 0.0

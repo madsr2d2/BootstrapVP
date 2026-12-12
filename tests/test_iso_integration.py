@@ -241,3 +241,33 @@ def test_the_repairs_leave_no_note_caption_or_list_marker_miss():
     )
     # NOTE and EXAMPLE blocks printed on p. 83, all marked informative.
     assert sum(b.informative for r in records for b in r.blocks if b.page == 83) == 7
+
+
+TABLE_VERDICTS = REPO / "specs/local/gold/table-review.json"
+
+
+@pytest.mark.skipif(not TABLE_VERDICTS.exists(), reason="Table review not done on this machine")
+def test_every_table_and_formula_is_rebuilt_and_every_table_as_the_human_verified_it():
+    from canary.conversion.rebuild import rebuild_counts, rebuilt_records
+    from canary.conversion.rebuild_tables import rebuilt_grid, same_grid
+    from canary.conversion.table_registry import build_table_registry
+    from canary.conversion.table_review import load_table_verdicts, verified_grid
+    from canary.conversion.text_layer import load_text_layer
+
+    workdir = REPO / DEFAULT_OUT / DEFAULT_PROFILE
+    if recorded_wall_seconds(workdir) is None:
+        pytest.skip("default profile not converted yet: run canary-score")
+    layer = load_text_layer(PDF)
+    records = rebuilt_records(docling.load_elements(workdir), layer)
+    verdicts = load_table_verdicts(TABLE_VERDICTS)
+
+    same = 0
+    for table in build_table_registry(records, layer):
+        gold = verified_grid(table, verdicts)
+        assert gold is not None and table.box is not None
+        # Rebuilt without looking at the parser's grid, also where the two agree.
+        found = rebuilt_grid(layer, table.page, table.box)
+        same += found is not None and same_grid(found[0], gold)
+    assert same == 27
+    counts = rebuild_counts(records)
+    assert (counts["formulas_rebuilt"], counts["formulas"], counts["tables_rebuilt"]) == (14, 14, 4)

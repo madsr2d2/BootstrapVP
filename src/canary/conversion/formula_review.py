@@ -1,7 +1,7 @@
-"""Formula review: a human's verdict on the LaTeX a model transcribed for each formula.
+"""Formula review: a human's verdict on the LaTeX converted for each formula.
 
-The PDF's text layer holds a formula's characters but not its structure, so LaTeX cannot
-be traced like text (ADR 0006). A formula whose LaTeX carries a "correct" verdict, or
+The LaTeX is rebuilt from the PDF or, where no rule covers a formula, transcribed by a
+model (ADR 0010). Neither can be traced like text, as the text layer holds no structure. A formula whose LaTeX carries a "correct" verdict, or
 whose LaTeX the reviewer wrote instead, is a Verified Formula, and only those go to
 Mining. A verdict holds a fingerprint of what the reviewer judged: page, box and
 converted LaTeX. If a rerun changes any of them, the verdict lapses. Verdicts derive from
@@ -12,18 +12,14 @@ from __future__ import annotations
 
 import hashlib
 import json
-import re
 from pathlib import Path
 
 from pydantic import BaseModel, model_validator
 
 from canary.conversion.figure_review import ReviewStatus
-from canary.conversion.records import BBox, Block, ClauseRecord, Span
-from canary.conversion.table_review import lies_in
+from canary.conversion.rebuild_formulas import FORMULA_NUMBER
+from canary.conversion.records import BBox, Block, ClauseRecord, Source, Span, lies_in
 from canary.conversion.text_layer import TextLayer
-
-# The number ISO prints at the right of a formula, e.g. "(3)" or "(A.1)".
-_NUMBER = re.compile(r"^\((?:[A-Z]\.)?\d+\)$")
 
 
 class RegisteredFormula(BaseModel):
@@ -36,6 +32,9 @@ class RegisteredFormula(BaseModel):
     box: BBox
     latex: str
     """The converted LaTeX, without its ``$$``."""
+    source: Source = "parser"
+    replaced: str = ""
+    """What the parser's model read, where the LaTeX was rebuilt from the PDF."""
 
 
 class FormulaVerdict(BaseModel):
@@ -83,7 +82,7 @@ def build_formula_registry(
         for order, block in enumerate(formulas, start=1):
             span = block.provenance[0]
             printed = layer.text_in(span.page, span.bbox).splitlines()
-            number = next((line for line in reversed(printed) if _NUMBER.match(line.strip())), None)
+            number = next((line for line in reversed(printed) if FORMULA_NUMBER.match(line.strip())), None)
             key = f"Formula {number.strip()}" if number else ""
             if not key or key in used:
                 key = f"{record.clause_id} #{order}"
@@ -94,10 +93,16 @@ def build_formula_registry(
                     clause_id=record.clause_id,
                     page=span.page,
                     box=span.bbox,
-                    latex=block.markdown.strip().removeprefix("$$").removesuffix("$$").strip(),
+                    latex=_bare(block.markdown),
+                    source=block.source,
+                    replaced=_bare(block.replaced),
                 )
             )
     return registry
+
+
+def _bare(markdown: str) -> str:
+    return markdown.strip().removeprefix("$$").removesuffix("$$").strip()
 
 
 def fingerprint(formula: RegisteredFormula) -> str:
@@ -188,7 +193,7 @@ def apply_formula_review(
     boxes = [Span(page=page, bbox=box) for page, box in verified]
 
     def reviewed(block: Block) -> Block | None:
-        if block.kind == "text" and any(lies_in(block, box) for box in boxes):
+        if block.kind == "text" and any(lies_in(block.provenance, box) for box in boxes):
             return None
         if block.kind != "formula" or not block.provenance:
             return block

@@ -49,6 +49,7 @@ from canary.conversion.formula_review import (
     load_formula_verdicts,
 )
 from canary.conversion.profiles import DEFAULT_PROFILE, PROFILES, NamedProfile, lever
+from canary.conversion.rebuild import rebuild_counts, rebuilt_records
 from canary.conversion.records import ClauseRecord, Element, Span
 from canary.conversion.scripts import traced_records
 from canary.conversion.table_registry import RegisteredTable, build_table_registry
@@ -187,7 +188,7 @@ def _default_records(workdir: Path, layer: TextLayer) -> list[ClauseRecord]:
     """The default profile's records, whose Tables and formulas go to review, once converted."""
     if recorded_wall_seconds(workdir) is None:
         return []
-    return traced_records(docling.load_elements(workdir), layer)
+    return rebuilt_records(docling.load_elements(workdir), layer)
 
 
 def _table_review(registry: list[RegisteredTable], verdicts_path: Path) -> dict:
@@ -330,6 +331,7 @@ def main(argv: list[str] | None = None) -> int:
         },
         "figure_review": _figure_review(regions, args.verdicts),
         "table_review": _table_review(tables, args.table_verdicts),
+        "rebuilt_from_pdf": rebuild_counts(default_records),
         "formula_review": formula_review_counts(default_records, layer, args.formula_verdicts),
         "text_review": text_review_counts(args.conversion, args.explanations),
         "candidates": _round(results),

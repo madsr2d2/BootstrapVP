@@ -150,7 +150,9 @@ def _block(element: Element) -> Block:
         grid=element.grid,
         caption=element.caption,
         caption_provenance=element.caption_provenance,
-        machine_transcribed=kind == "formula",
+        source=element.source,
+        replaced=element.replaced,
+        machine_transcribed=kind == "formula" and element.source == "parser",
     )
 
 

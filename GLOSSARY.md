@@ -73,18 +73,21 @@ The human check of each Table part's converted grid against the page: either con
 A Table part whose current converted grid a human has confirmed in Table review, or whose cells the reviewer wrote instead. Only Verified Tables go downstream, and a Verified Table's grid is table gold.
 _Avoid_: Checked table, approved table
 
+**Rebuilt**:
+Said of a Table or formula whose content comes from the PDF's own lines and character positions, by fixed rules, and not from a parser's model. The parser only says where it is. It still needs a human to verify it.
+
 **Table proposal**:
-Cells prepared for a Table known to be converted wrong, shown in Table review for the reviewer to accept. It verifies nothing until accepted.
+The last resort, for a Table the rules cannot rebuild: cells prepared for a Table known to be converted wrong, shown in Table review for the reviewer to accept. It verifies nothing until accepted.
 
 **Formula review**:
-The human check of the LaTeX a model transcribed for each formula against the page: either confirming it, or marking it wrong and writing the right LaTeX.
+The human check of the LaTeX converted for each formula against the page: either confirming it, or marking it wrong and writing the right LaTeX.
 
 **Verified Formula**:
 A formula whose current converted LaTeX a human has confirmed in Formula review, or whose LaTeX the reviewer wrote or accepted instead. Only Verified Formulas go downstream.
 _Avoid_: Checked formula, approved formula
 
 **Formula proposal**:
-LaTeX prepared for a formula, shown in Formula review for the reviewer to accept. It verifies nothing until accepted.
+The last resort, for a formula the rules cannot rebuild: LaTeX prepared for it, shown in Formula review for the reviewer to accept. It verifies nothing until accepted.
 
 **Script**:
 A subscript or superscript in a Specification, written `t<sub>q</sub>` or `x<sup>13</sup>` in converted text. It is read from the PDF's text layer, never guessed, and counts as part of the text.

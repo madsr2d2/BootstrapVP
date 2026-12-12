@@ -26,12 +26,38 @@ Repair = Literal["list marker removed", "interleaved lines rejoined", "caption r
 """What ``canary.conversion.repairs`` corrected, always from the PDF's text layer."""
 
 
+Source = Literal["parser", "pdf", "reviewer"]
+"""Who a grid or LaTeX comes from: the parser's model, the rules that read it off the PDF
+(``canary.conversion.rebuild``), or the human who reviewed it."""
+
+_MOSTLY = 0.5
+
+
 class Span(BaseModel):
     """Where on the PDF page a piece of converted text came from, as the parser says."""
 
     page: int
     """1-based PDF page number."""
     bbox: BBox
+
+
+def lies_in(provenance: list[Span], outer: Span) -> bool:
+    """Whether any of a block's boxes lies mostly inside ``outer``, a table's or formula's box.
+
+    A block reaching out of it goes whole: the "nothing lost" check then reports its
+    lines outside, where keeping it would repeat the table's text with no miss at all.
+    """
+    return any(
+        span.page == outer.page and _share_inside(span.bbox, outer.bbox) >= _MOSTLY
+        for span in provenance
+    )
+
+
+def _share_inside(box: BBox, outer: BBox) -> float:
+    width = max(0.0, min(box[2], outer[2]) - max(box[0], outer[0]))
+    height = max(0.0, min(box[3], outer[3]) - max(box[1], outer[1]))
+    area = (box[2] - box[0]) * (box[3] - box[1])
+    return width * height / area if area > 0 else 0.0
 
 
 class Cell(BaseModel):
@@ -60,6 +86,9 @@ class Element(BaseModel):
     caption: str = ""
     """For tables: the caption attached to it."""
     caption_provenance: list[Span] = []
+    source: Source = "parser"
+    replaced: str = ""
+    """For tables and formulas rebuilt from the PDF: the Markdown the parser read."""
 
 
 class Block(BaseModel):
@@ -74,9 +103,10 @@ class Block(BaseModel):
     cells: list[Cell] = []
     grid: Grid = []
     """For tables: its rows, with merged cells marked (``canary.conversion.grid``)."""
-    source: Literal["parser", "reviewer"] = "parser"
-    """For tables and formulas: who the grid or LaTeX comes from; ``reviewer`` once review
-    replaced it."""
+    source: Source = "parser"
+    """For tables and formulas."""
+    replaced: str = ""
+    """For tables and formulas rebuilt from the PDF: the Markdown the parser read."""
     verified: bool = False
     """True once the grid is a Verified Table's, or the LaTeX a Verified Formula's."""
     caption: str = ""

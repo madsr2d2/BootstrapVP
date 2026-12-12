@@ -52,6 +52,10 @@ The maintainer's first Table review marked 5 grids wrong and led to these change
 - **A wrong Table can carry a note** saying what is wrong, instead of its cells.
 - **Table proposals.** Cells prepared for a Table known to be wrong (`specs/local/gold/table-proposals.json`, gitignored) are shown in place of the converted grid. Accepting them makes an ordinary verdict with the reviewer's cells. A proposal has the fingerprint of the grid it corrects, lapses with it, and is never used downstream.
 
+## Grids rebuilt from the PDF
+
+Since ADR 0010 the grid under review is rebuilt from the PDF's lines wherever that says something other than docling's. All 4 Tables corrected through proposals now come out right by themselves, so proposals are the last resort. Cells a reviewer wrote keep their verdict when the new grid says exactly the same.
+
 ## Considered options
 
 - **Hand-filled gold for 5 tables, engine trusted elsewhere** (#7 as first written): rejected. It measures the engine but does not protect Mining from the tables it gets wrong.

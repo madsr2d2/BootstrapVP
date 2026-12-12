@@ -15,6 +15,7 @@ from pathlib import Path
 from canary.conversion.adapters import docling
 from canary.conversion.runner import CONVERSION_CACHE
 from canary.conversion.clause_gate import converted_misses
+from canary.conversion.rebuild import rebuilt_records
 from canary.conversion.records import ClauseRecord
 from canary.conversion.figure_registry import build_registry
 from canary.conversion.figure_regions import load_figure_regions
@@ -26,7 +27,6 @@ from canary.conversion.formula_review import (
     load_formula_verdicts,
 )
 from canary.conversion.profiles import DEFAULT_PROFILE
-from canary.conversion.scripts import traced_records
 from canary.conversion.table_registry import RegisteredTable, build_table_registry
 from canary.conversion.table_review import load_table_proposals, load_table_verdicts, table_status
 from canary.conversion.text_layer import TextLayer, load_text_layer
@@ -47,10 +47,10 @@ DEFAULT_CONVERSION = Path("out/conversion")
 
 
 def cached_records(docling_workdir: Path, layer: TextLayer) -> list[ClauseRecord]:
-    """docling's clause records, or none if the Specification is not converted yet."""
+    """The clause records to review, or none if the Specification is not converted yet."""
     if not (docling_workdir / docling.DOCLING_JSON).exists():
         return []
-    return traced_records(docling.load_elements(docling_workdir), layer)
+    return rebuilt_records(docling.load_elements(docling_workdir), layer)
 
 
 def table_registry_for(records: list[ClauseRecord], layer: TextLayer) -> list[RegisteredTable]:

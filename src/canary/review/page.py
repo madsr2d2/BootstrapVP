@@ -33,7 +33,7 @@ from canary.conversion.formula_review import (
 from canary.conversion.formula_review import fingerprint as formula_fingerprint
 from canary.conversion.records import BBox
 from canary.conversion.table_registry import RegisteredTable
-from canary.conversion.table_review import TableProposal, TableVerdict, table_status
+from canary.conversion.table_review import TableProposal, TableVerdict, is_current, table_status
 from canary.conversion.table_review import fingerprint as table_fingerprint
 from canary.conversion.text_review import MissVerdict, miss_status
 from canary.conversion.traceability import Miss
@@ -172,10 +172,14 @@ def table_cards(
                     "clause_id": table.clause_id,
                     "caption": table.caption,
                     "grid": table.grid,
+                    "source": table.source,
+                    "replaced": table.replaced,
                     "page_image": _page_image(page, table.page, out_dir),
                     "crop_image": crop_image,
                     "status": table_status(table, verdicts),
                     "fingerprint": table_fingerprint(table),
+                    # An earlier grid's verdict may still stand (``table_review.is_current``).
+                    "standing": verdict.fingerprint if verdict and is_current(verdict, table) else None,
                     "proposal": proposal.model_dump() if proposal else None,
                     "verdict": verdict.model_dump() if verdict else None,
                 }
@@ -232,6 +236,8 @@ def formula_cards(
                     "page": formula.page,
                     "clause_id": formula.clause_id,
                     "latex": formula.latex,
+                    "source": formula.source,
+                    "replaced": formula.replaced,
                     "page_image": _page_image(page, formula.page, out_dir),
                     "crop_image": crop_image,
                     "status": formula_status(formula, verdicts),

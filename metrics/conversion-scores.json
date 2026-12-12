@@ -20,6 +20,12 @@
     "stale": 0,
     "of": 27
   },
+  "rebuilt_from_pdf": {
+    "tables_rebuilt": 4,
+    "tables": 30,
+    "formulas_rebuilt": 14,
+    "formulas": 14
+  },
   "formula_review": {
     "verified": 0,
     "corrected": 0,
@@ -29,9 +35,9 @@
   },
   "text_review": {
     "explained": 0,
-    "unexplained": 8,
+    "unexplained": 7,
     "must_fix": 0,
-    "of": 8
+    "of": 7
   },
   "candidates": {
     "docling": {

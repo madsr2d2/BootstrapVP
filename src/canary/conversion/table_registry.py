@@ -17,7 +17,7 @@ from pydantic import BaseModel
 
 from canary.conversion.clauses import clause_record_at, plain
 from canary.conversion.grid import Grid
-from canary.conversion.records import FRONT_MATTER, BBox, Block, ClauseRecord, Span
+from canary.conversion.records import FRONT_MATTER, BBox, Block, ClauseRecord, Source, Span
 from canary.conversion.text_layer import INSIDE, TextLayer, TextLine
 
 TABLE_CAPTION = re.compile(
@@ -36,6 +36,9 @@ class RegisteredTable(BaseModel):
     """The converted table's box; None when the parser found no table under the caption."""
     caption_box: BBox | None
     grid: Grid
+    source: Source = "parser"
+    replaced: str = ""
+    """What the parser read, where the grid was rebuilt from the PDF."""
 
 
 def inside(line: TextLine, spans: list[Span]) -> bool:
@@ -200,6 +203,8 @@ def build_table_registry(records: list[ClauseRecord], layer: TextLayer) -> list[
                 box=block.provenance[0].bbox,
                 caption_box=line.bbox if line else None,
                 grid=block.grid,
+                source=block.source,
+                replaced=block.replaced,
             )
         )
     entries.sort(key=lambda t: (t.page, (t.caption_box or t.box or (0, 0, 0, 0))[1]))

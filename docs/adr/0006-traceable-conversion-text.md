@@ -69,13 +69,14 @@ Misses go from 21 to 8, and none of the 8 needs a repair. Four of the list marke
 
 ## Formula review (#8)
 
-The text layer holds a formula's characters but not its structure, so no mechanical check can trace LaTeX. A human verifies each formula instead, in a tab of the review page, as for Tables (ADR 0008).
+The text layer holds a formula's characters but not its structure, so LaTeX cannot be traced as text is. A human verifies each formula instead, in a tab of the review page, as for Tables (ADR 0008).
 
 - **Verdicts** are kept in `specs/local/gold/formula-review.json` and fingerprinted by page, box and converted LaTeX. The reviewer confirms the LaTeX, writes the right one, or marks it wrong with a note.
 - **The gate** refuses a Clause with a formula that is not verified, or was re-reviewed since the conversion (`formulas.json`). One the parser gives no place on a page cannot be reviewed and is refused too.
 - **In the records**, a Verified Formula has `verified` set and `machine_transcribed` cleared. The reviewer's LaTeX replaces the model's with `source: reviewer`, the word Tables already use, where #8 says `human`. Loose text inside its box is dropped.
-- **A formula is known by its printed number**, e.g. `Formula (3)`, which docling drops. Text refers to formulas by it, so proposals carry it as `\tag{3}`.
-- **Proposals** (`formula-proposals.json`, gitignored) work as Table proposals do. All 14 formulas have one. The model read 4 wrong: (2), (6), (7) and (9), with lost brackets, a lost ×, a repeated numerator and `<` read as `≤` or `≺`. The other 10 say the right thing but spell names letter by letter, e.g. `P h a s e _ { - } S e g 1`, where the underscore has become a subscript minus.
+- **A formula is known by its printed number**, e.g. `Formula (3)`, which docling drops. Text refers to formulas by it, so the rebuilt LaTeX carries it as `\tag{3}`.
+- **The LaTeX is rebuilt from the PDF, not the model's (ADR 0010).** The model read 4 of the 14 wrong: (2), (6), (7) and (9), with lost brackets, a lost ×, a repeated numerator and `<` read as `≤` or `≺`. The other 10 say the right thing but spell names letter by letter, e.g. `P h a s e _ { - } S e g 1`, where the underscore has become a subscript minus.
+- **Proposals** (`formula-proposals.json`, gitignored) work as Table proposals do, for a formula the rules refuse. None is needed for ISO 11898-1.
 - **KaTeX is kept in the repository** (`canary/review/vendor`, MIT) and copied beside the page, which must work from disk and draw LaTeX while it is being written. Its fonts come too: the browser's own MathML was tried first, and without a maths font it does not stretch brackets, which is just what the reviewer must judge.
 
 ## Where this departs from #6's wording

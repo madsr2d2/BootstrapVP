@@ -38,8 +38,8 @@ from canary.conversion.formula_review import (
     load_formula_verdicts,
 )
 from canary.conversion.profiles import DEFAULT_PROFILE, profile_named
+from canary.conversion.rebuild import rebuild_counts, rebuilt_records
 from canary.conversion.repairs import repair_counts, repair_misses
-from canary.conversion.scripts import traced_records
 from canary.conversion.table_registry import attach_table_captions, build_table_registry
 from canary.conversion.table_review import (
     apply_table_review,
@@ -81,7 +81,7 @@ def main(argv: list[str] | None = None) -> int:
     run_docling(args.pdf, args.docling, profile_named(DEFAULT_PROFILE).profile)
     layer = load_text_layer(args.pdf)
     records = attach_table_captions(
-        traced_records(docling.load_elements(args.docling), layer), layer
+        rebuilt_records(docling.load_elements(args.docling), layer), layer
     )
     regions = load_figure_regions(args.pdf)
     registry = build_registry(regions, records)
@@ -132,6 +132,11 @@ def main(argv: list[str] | None = None) -> int:
     print(f"{len(formulas) - len(unread)} of {len(formulas)} formulas verified.")
     if unread:
         print(f"Not verified, their Clauses do not go to Mining: {unread}")
+    rebuilt = rebuild_counts(records)
+    print(
+        f"Rebuilt from the PDF: {rebuilt['formulas_rebuilt']} of {rebuilt['formulas']} formulas, "
+        f"and {rebuilt['tables_rebuilt']} Tables the parser read differently."
+    )
     print(f"Repaired from the text layer: {dict(repair_counts(pinned))}.")
     counts = report.counts()
     decided = Counter(miss_status(m, miss_verdicts) for m in report.misses)
