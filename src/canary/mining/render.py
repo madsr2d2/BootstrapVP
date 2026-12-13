@@ -1,4 +1,4 @@
-"""Write Clause bundles: JSON for programs, and the Markdown the mining agent reads."""
+"""Write Clause bundles and Chapters: JSON for programs, and the Markdown a model reads."""
 
 from __future__ import annotations
 
@@ -7,6 +7,8 @@ from pathlib import Path
 
 from canary.conversion.export import record_stem
 from canary.mining.bundles import BundleClause, BundleFigure, ClauseBundle
+from canary.conversion.specification_profile import NormativeVocabulary
+from canary.mining.chapters import Chapter
 from canary.mining.references import clause_label
 
 _INFORMATIVE = "**[Informative: context, never mined]**"
@@ -58,8 +60,64 @@ def _link(figure: BundleFigure) -> str:
     return f"![{figure.caption}]({figure.crop_path})"
 
 
+def render_chapter(chapter: Chapter, vocabulary: NormativeVocabulary) -> str:
+    """The Chapter as Markdown: its Clauses, the Tables and Figures printed elsewhere, then the
+    context and what is missing. Figures are named here, and shown to the model as images."""
+    parts = [_what_binds(vocabulary)]
+    for clause in chapter.clauses:
+        parts.append(f"# {clause.clause_id} {clause.title}".strip())
+        for passage in clause.passages:
+            mark = " informative" if passage.informative else ""
+            between = "\n\n" if "\n" in passage.text else " "
+            parts.append(f"[{passage.id}{mark}]{between}{passage.text}")
+        parts += [f"({figure.caption}: see the image)" for figure in clause.figures]
+    if chapter.elsewhere:
+        parts.append("# Tables and Figures it refers to, printed elsewhere")
+    for evidence in chapter.elsewhere:
+        printed = f"printed in {clause_label(evidence.clause_id)}"
+        if evidence.kind == "figure":
+            parts.append(f"({evidence.text}, {printed}: see the image)")
+        else:
+            parts.append(f"[{evidence.id}] ({printed})\n\n{evidence.text}")
+    if chapter.context:
+        parts.append("# Context: nothing is derived from it")
+    for clause in chapter.context:
+        parts.append(f"## {clause.clause_id} {clause.title}".strip())
+        parts += [block.markdown for block in clause.blocks]
+    if chapter.omitted:
+        parts.append("# Referred to, but not available here")
+        parts.append("\n".join(f"- {o.reference}: {o.reason}" for o in chapter.omitted))
+    return "\n\n".join(parts) + "\n"
+
+
+def _what_binds(vocabulary: NormativeVocabulary) -> str:
+    levels = ", ".join(f'"{words}" = {level}' for words, level in vocabulary.levels.items())
+    if vocabulary.declarative:
+        rest = (
+            "A plain statement of what a conforming design does, with none of these words, is SHALL. "
+            "Other modal words, such as \"can\", impose nothing."
+        )
+    else:
+        rest = f"Text without such a {vocabulary.marked_by} imposes nothing."
+    return f"What binds, by {vocabulary.marked_by}: {levels}. {rest}"
+
+
+def write_chapters(
+    chapters: list[Chapter], vocabulary: NormativeVocabulary, directory: Path
+) -> list[Path]:
+    """One ``.json`` and one ``.md`` per Chapter, numbered in printed order; the ``.md`` paths."""
+    directory.mkdir(parents=True, exist_ok=True)
+    written = []
+    for number, chapter in enumerate(chapters, start=1):
+        path = directory / f"{record_stem(number, chapter.name.replace(' ', '-'))}.md"
+        path.with_suffix(".json").write_text(chapter.model_dump_json(indent=1) + "\n")
+        path.write_text(render_chapter(chapter, vocabulary))
+        written.append(path)
+    return written
+
+
 def clear_bundles(directory: Path) -> None:
-    """Delete the bundles written there before, and nothing else."""
+    """Delete the bundles or Chapters written there before, and nothing else."""
     for old in directory.glob("*"):
         if re.fullmatch(r"\d{3,}-.+\.(?:json|md)", old.name):
             old.unlink()

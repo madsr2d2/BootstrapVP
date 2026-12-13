@@ -1,0 +1,314 @@
+"""Chapters: what a model reads in one go to derive Requirements (ADR 0012).
+
+A Chapter is cut by the Specification's own Clause numbers, so that Clauses which describe one
+mechanism are read together. Everything in it that can bind has an ID a Requirement cites: each
+sentence its number in its Clause, each Table and Figure the name it is printed with. Code looks
+the text up by that ID, so a citation is never copied.
+"""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Iterator
+from dataclasses import dataclass, field
+from typing import Literal
+
+from pydantic import BaseModel
+
+from canary.conversion.clauses import parent_clause, plain
+from canary.conversion.specification_profile import SpecificationProfile
+from canary.mining.bundles import BundleBlock, BundleClause, BundleFigure, ClauseBundle, Omission
+from canary.mining.references import clause_label
+
+HELD_BACK = "held back on purpose: ask no question about it"
+
+
+class Evidence(BaseModel):
+    """What a Requirement may cite: it stands in Normative text, or is referred to from there."""
+
+    id: str
+    kind: Literal["sentence", "formula", "table", "figure"]
+    clause_id: str
+    """The Clause it is printed in, which may lie outside the Chapter for a Table or Figure."""
+    page: int
+    text: str
+    """Exactly as in the Clause bundle; for a Figure, its caption."""
+
+
+class Passage(BaseModel):
+    """A piece of a Clause as printed, in order."""
+
+    id: str
+    """An Evidence ID, or ``<Clause ID>-N<n>`` for Informative text."""
+    informative: bool
+    text: str
+
+
+class ChapterClause(BaseModel):
+    clause_id: str
+    title: str
+    passages: list[Passage]
+    figures: list[BundleFigure]
+
+
+class Chapter(BaseModel):
+    first: str
+    last: str
+    """The sections it runs from and to, each with all its sub-clauses unless those are listed
+    in a Chapter of their own."""
+    clauses: list[ChapterClause]
+    elsewhere: list[Evidence]
+    """The Tables and Figures it refers to that are printed in another Chapter."""
+    context: list[BundleClause]
+    omitted: list[Omission]
+    evidence: list[Evidence]
+    """All of it, ``elsewhere`` included. Empty if nothing here can bind."""
+    figures: list[BundleFigure]
+    """Every Figure to show to the model, with its crop."""
+
+    @property
+    def name(self) -> str:
+        return self.first if self.first == self.last else f"{self.first} to {self.last}"
+
+
+def build_chapters(
+    bundles: dict[str, ClauseBundle],
+    held_back: frozenset[str],
+    profile: SpecificationProfile,
+    characters: int,
+) -> list[Chapter]:
+    """Every bundled Clause that is not held back, in exactly one Chapter, in printed order.
+
+    A Chapter has at most ``characters`` of text of its own, unless one Clause alone has more.
+    ``bundles`` are in printed order.
+    """
+    return [
+        _Assembler(bundles, held_back, profile, piece).chapter()
+        for piece in _cut(bundles, held_back, characters)
+    ]
+
+
+# -- cutting ---------------------------------------------------------------------------
+
+
+@dataclass
+class _Section:
+    """A Clause and all its sub-clauses."""
+
+    clause_id: str
+    size: int
+    sections: list[_Section] = field(default_factory=list)
+
+    @property
+    def total(self) -> int:
+        return self.size + sum(section.total for section in self.sections)
+
+    def clause_ids(self) -> Iterator[str]:
+        yield self.clause_id
+        for section in self.sections:
+            yield from section.clause_ids()
+
+
+@dataclass
+class _Piece:
+    sections: list[str]
+    """The sections it is made of, as the heading of each names it."""
+    clause_ids: list[str]
+    size: int
+    whole: bool
+    """Made of whole sections of one level, so that it may take in the next one."""
+
+
+def _cut(
+    bundles: dict[str, ClauseBundle], held_back: frozenset[str], characters: int
+) -> list[_Piece]:
+    sections: dict[str, _Section] = {}
+    top: list[_Section] = []
+    for clause_id, bundle in bundles.items():
+        size = 0 if clause_id in held_back else sum(len(b.markdown) for b in bundle.clause.blocks)
+        section = sections[clause_id] = _Section(clause_id, size)
+        above = parent_clause(clause_id)
+        while above is not None and above not in sections:  # the gate refused it
+            above = parent_clause(above)
+        (top if above is None else sections[above].sections).append(section)
+    pieces = []
+    for section in top:  # the Specification's main sections are never read together
+        for piece in _pieces(section, characters):
+            piece.clause_ids = [i for i in piece.clause_ids if i not in held_back]
+            if piece.clause_ids:
+                pieces.append(piece)
+    return pieces
+
+
+def _pieces(section: _Section, characters: int) -> list[_Piece]:
+    """The section whole if it fits, else its sub-sections, with small neighbours together."""
+    if section.total <= characters or not section.sections:
+        return [_Piece([section.clause_id], list(section.clause_ids()), section.total, True)]
+    pieces = [_Piece([section.clause_id], [section.clause_id], section.size, True)]
+    for below in section.sections:
+        cut = _pieces(below, characters)
+        if len(cut) > 1:  # parts of one sub-section are not read with its neighbours
+            for piece in cut:
+                piece.whole = False
+        for piece in cut:
+            last = pieces[-1]
+            fits = last.size + piece.size <= characters and last.whole and piece.whole
+            if fits or last.size == 0:  # a heading without text goes with what follows it
+                last.sections += piece.sections
+                last.clause_ids += piece.clause_ids
+                last.size += piece.size
+                last.whole = piece.whole
+            else:
+                pieces.append(piece)
+    return pieces
+
+
+# -- assembling ------------------------------------------------------------------------
+
+
+class _Assembler:
+    """Builds one Chapter from the bundles of its Clauses."""
+
+    def __init__(
+        self,
+        bundles: dict[str, ClauseBundle],
+        held_back: frozenset[str],
+        profile: SpecificationProfile,
+        piece: _Piece,
+    ) -> None:
+        self.bundles = bundles
+        self.held_back = held_back
+        self.profile = profile
+        self.piece = piece
+        self.printed_in = {
+            str(f.number): b.clause for b in bundles.values() for f in b.clause.figures
+        }
+        self.evidence: dict[str, Evidence] = {}
+        self.omitted: dict[tuple[str, str], Omission] = {}
+
+    def chapter(self) -> Chapter:
+        own = [self.bundles[i] for i in self.piece.clause_ids]
+        clauses = [self._clause(b.clause) for b in own]
+        figures = {str(f.number): f for b in own for f in b.clause.figures}
+        before = set(self.evidence)
+        context: dict[str, BundleClause] = {}
+        for bundle in own:
+            for clause in bundle.clauses:
+                if clause.clause_id in self.held_back:
+                    self._omit(clause_label(clause.clause_id), HELD_BACK)
+                elif clause.clause_id not in self.piece.clause_ids:
+                    context.setdefault(clause.clause_id, clause)
+            self._tables_elsewhere(bundle)
+            for figure in self._figures_elsewhere(bundle):
+                figures.setdefault(str(figure.number), figure)
+            for omission in bundle.omitted:
+                self._omit(omission.reference, omission.reason)
+        for clause_id in self._held_back_here():
+            self._omit(clause_label(clause_id), HELD_BACK)
+        order = list(self.bundles)
+        return Chapter(
+            first=self.piece.sections[0],
+            last=self.piece.sections[-1],
+            clauses=clauses,
+            elsewhere=[e for i, e in self.evidence.items() if i not in before],
+            context=sorted(
+                context.values(),
+                key=lambda c: order.index(c.clause_id) if c.clause_id in order else len(order),
+            ),
+            omitted=list(self.omitted.values()),
+            evidence=list(self.evidence.values()),
+            figures=list(figures.values()),
+        )
+
+    def _held_back_here(self) -> list[str]:
+        """The held-back Clauses printed between this Chapter's first and last Clause."""
+        order = list(self.bundles)
+        own = [order.index(i) for i in self.piece.clause_ids]
+        return [i for i in order[min(own) : max(own) + 1] if i in self.held_back]
+
+    def _omit(self, reference: str, reason: str) -> None:
+        self.omitted.setdefault((reference, reason), Omission(reference=reference, reason=reason))
+
+    def _clause(self, clause: BundleClause) -> ChapterClause:
+        passages: list[Passage] = []
+        numbered = {True: 0, False: 0}
+        for block in clause.blocks:
+            for text in sentences(block.markdown) if block.kind == "text" else [block.markdown]:
+                name = None if block.informative else self._table_name(block)
+                if name is None or name in self.evidence:
+                    numbered[block.informative] += 1
+                    mark = "N" if block.informative else ""
+                    name = f"{clause.clause_id}-{mark}{numbered[block.informative]}"
+                passages.append(Passage(id=name, informative=block.informative, text=text))
+                if not block.informative:
+                    kind = "sentence" if block.kind == "text" else block.kind
+                    self._add(name, kind, clause.clause_id, block.page, text)
+        if not clause.informative:
+            for figure in clause.figures:
+                self._add(
+                    f"Figure {figure.number}", "figure", clause.clause_id, figure.page, figure.caption
+                )
+        return ChapterClause(
+            clause_id=clause.clause_id, title=clause.title, passages=passages, figures=clause.figures
+        )
+
+    def _table_name(self, block: BundleBlock) -> str | None:
+        """``Table 4``, as its caption opens the block; None for an uncaptioned Table."""
+        if block.kind != "table":
+            return None
+        return self.profile.table_part(plain(block.markdown.split("\n")[0]))
+
+    def _add(
+        self,
+        name: str,
+        kind: Literal["sentence", "formula", "table", "figure"],
+        clause_id: str,
+        page: int,
+        text: str,
+    ) -> None:
+        self.evidence.setdefault(
+            name, Evidence(id=name, kind=kind, clause_id=clause_id, page=page, text=text)
+        )
+
+    def _tables_elsewhere(self, bundle: ClauseBundle) -> None:
+        for table in bundle.tables:
+            if table.clause_id in self.held_back:
+                self._omit(table.key, HELD_BACK)
+            elif table.clause_id not in self.piece.clause_ids and self._binds(table.clause_id):
+                self._add(table.key, "table", table.clause_id, table.page, table.markdown)
+
+    def _figures_elsewhere(self, bundle: ClauseBundle) -> Iterator[BundleFigure]:
+        for figure in bundle.figures:
+            name = f"Figure {figure.number}"
+            owner = self.printed_in.get(str(figure.number))
+            if owner is None:
+                self._omit(name, "its Clause has no bundle")
+            elif owner.clause_id in self.held_back:
+                self._omit(name, HELD_BACK)
+            else:
+                if not owner.informative:
+                    self._add(name, "figure", owner.clause_id, figure.page, figure.caption)
+                yield figure
+
+    def _binds(self, clause_id: str) -> bool:
+        return clause_id in self.bundles and not self.bundles[clause_id].clause.informative
+
+
+_END = re.compile(r"(?<=[.;:])\s+(?=[A-Z\-])")
+_ABBREVIATION = re.compile(r"\b(?:e\.g|i\.e|cf|vs|approx|No|Fig)\.$")
+_IDENTIFIER = re.compile(r"\w_\s?\w+\.$")
+"""A parser may break ``PCS_Mode.Request (XL_Mode)`` after the point."""
+
+
+def sentences(text: str) -> list[str]:
+    """``text`` cut after each sentence and before each list item, with nothing changed in it."""
+    found, start = [], 0
+    for end in _END.finditer(text):
+        before, after = text[start : end.start()], text[end.end() :]
+        if _ABBREVIATION.search(before):
+            continue
+        if _IDENTIFIER.search(before) and re.match(r"\w+ ?\(", after):
+            continue
+        found.append(before)
+        start = end.end()
+    return [s for s in (part.strip("﻿ \n") for part in [*found, text[start:]]) if s]

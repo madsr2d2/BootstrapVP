@@ -69,6 +69,8 @@ class BundleClause(BaseModel):
     figures: list[BundleFigure]
     subclauses: list[str]
     """The ID and title of each direct sub-clause: its text is not part of this one's."""
+    informative: bool = False
+    """Whether it is in an informative Annex, where nothing binds, a Figure included."""
 
 
 class Omission(BaseModel):
@@ -221,6 +223,7 @@ class _Bundler:
             ],
             figures=figures,
             subclauses=self.specification.subclauses(record.clause_id),
+            informative=informative,
         )
 
     def _referenced_clause(self, reference: Reference) -> list[BundleClause]:

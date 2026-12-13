@@ -39,10 +39,21 @@ All prototype runs together took about 290,000 tokens.
 - Mining gold changes (#17): it marks what a Clause obliges, not how that is cut into Requirements, so recall does not depend on size.
 - canary itself still makes no LLM calls, and Specification text still goes to Claude only (ADR 0001).
 
+## As built: Chapters (#21)
+
+`canary-chapters` cuts the Clause bundles into Chapters and writes `out/chapters/`, as the Markdown a model reads and as JSON with the text behind every ID a Requirement may cite.
+
+- **A section that fits the limit is one Chapter; one that does not is cut into its sub-sections**, and small neighbours are read together. Parts of a cut sub-section are not joined with the next one, and the Specification's main sections are never joined. One Clause is never cut. The limit counts the Chapter's own text, 15 000 characters by default: the largest Chapter tried in the prototype had about that much.
+- **A captioned Table or Figure is cited by its printed name** (`Table 4`), everything else by its number in its Clause (`6.4.3-2`). Uncaptioned Tables and formulas count along with the sentences.
+- **Cutting text into sentences changes no character of it**, so a citation leads to exactly what the Clause bundle holds.
+- **Nothing in an informative Annex can be cited**, a Figure included. Such a Chapter is written, but holds no evidence.
+- **The Tables and Figures of a held-back Clause are left out too**, and named as held back, so that the model does not ask about the gap.
+- **Measured on ISO 11898-1:** the 301 Clauses not held back are in 20 Chapters, each Clause in one. Two hold nothing that binds. 6.6 is cut into five, the largest with 140 citable items.
+
 ## Not settled yet
 
 - Whether the same join, run twice, gives the same set. Three joins with changing prompts gave 20, 18 and 22.
-- 6.6, with about 560 numbered sentences and 25 Figures, must be split. Everything tested so far had at most 109.
+- Whether the parts of 6.6 derive as well as the smaller Chapters tested so far. They are denser, with up to 13 Figures each.
 - Whether the check finds Requirements that overlap, or that bind the user and not the design.
 - Keeping IDs when a chapter is derived again, now that there is no quote to match on.
 
