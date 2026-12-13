@@ -5,7 +5,7 @@ from pathlib import Path
 import pymupdf
 
 from canary.conversion.records import Block, ClauseRecord, FigureEntry, Span
-from canary.conversion.repairs import repair_misses
+from canary.conversion.repairs import repair_misses, without_running_lines
 from canary.conversion.text_layer import load_text_layer
 from canary.conversion.traceability import PrintedCaption, check_traceability
 from specification_profiles import ISO
@@ -131,6 +131,7 @@ def test_a_running_header_is_no_text_but_the_same_words_in_a_sentence_are(tmp_pa
         for words, y in (("DOOR 1:2024", 40), ("DOOR 7:2024", 120), ("Only on page one.", 60))
     )
 
-    [repaired] = repair_misses([record(header, body, once)], layer, [], ISO)
+    [own], left_out = without_running_lines([record(header, body, once)], layer)
 
-    assert [b.markdown for b in repaired.blocks] == ["DOOR 7:2024", "Only on page one."]
+    assert [b.markdown for b in own.blocks] == ["DOOR 7:2024", "Only on page one."]
+    assert left_out == {"DOOR #:#": 1}

@@ -30,7 +30,7 @@ from canary.conversion.profiles import DEFAULT_PROFILE, profile_named
 from canary.conversion.runner import PROFILE_JSON
 from canary.conversion.specification_profile import recorded_specification_profile
 from canary.conversion.table_registry import attach_table_captions, build_table_registry
-from canary.conversion.text_layer import TextLayer, load_text_layer
+from canary.conversion.text_layer import TextLayer, load_text_layer, masked
 from canary.conversion.traceability import check_traceability
 from specification_profiles import ISO, PROFILES, WISHBONE
 
@@ -62,6 +62,14 @@ def test_a_caption_repeated_in_the_text_is_located_below_its_drawing():
 
     assert (regions["3-5"].page, regions["3-5"].caption_top) == (4, pytest.approx(780, abs=1))
     assert (regions["3-6"].page, regions["3-6"].caption_top) == (6, pytest.approx(402, abs=1))
+
+
+def test_wishbones_running_lines_are_known_and_text_in_the_margin_is_not_one(layer):
+    """Told by their place and repetition alone, as ISO's are: the profile lists none."""
+    running = layer.running_lines()
+    assert running == {"Back to TOC", "Copyright © # OpenCores", "Page # / #", "Wishbone B#"}
+    [line] = [o for o in layer.lines(8) if "[BTE_I()] signals." in o.text and layer.in_margin(o)]
+    assert masked(line.text) not in running
 
 
 def test_the_table_registry_finds_wishbones_captions_and_tells_reused_numbers_apart(layer):

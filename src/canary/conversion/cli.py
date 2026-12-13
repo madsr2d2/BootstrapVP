@@ -46,7 +46,7 @@ from canary.conversion.formula_review import (
 from canary.conversion.profiles import DEFAULT_PROFILE, profile_named
 from canary.conversion.rebuild import rebuild_counts, rebuilt_records
 from canary.conversion.records import FRONT_MATTER
-from canary.conversion.repairs import repair_counts, repair_misses
+from canary.conversion.repairs import repair_counts, repair_misses, without_running_lines
 from canary.conversion.specification_profile import (
     DEFAULT_SPECIFICATION_PROFILE,
     load_specification_profile,
@@ -107,7 +107,8 @@ def main(argv: list[str] | None = None) -> int:
     verdicts = load_verdicts(args.verdicts)
     crops = cut_figure_crops(args.pdf, registry, verdicts, args.out / "figure-crops")
     captions = printed_captions(regions)
-    repaired = repair_misses(records, layer, captions, profile)
+    own, running = without_running_lines(records, layer)
+    repaired = repair_misses(own, layer, captions, profile)
     pinned, unplaced = pin_figure_crops(repaired, crops)
     tables = build_table_registry(pinned, layer, profile)
     table_verdicts = load_table_verdicts(args.table_verdicts)
@@ -166,6 +167,7 @@ def main(argv: list[str] | None = None) -> int:
         f"Rebuilt from the PDF: {rebuilt['formulas_rebuilt']} of {rebuilt['formulas']} formulas, "
         f"and {rebuilt['tables_rebuilt']} Tables the parser read differently."
     )
+    print(f"Running headers and footers left out of the text: {dict(running)}.")
     print(f"Repaired from the text layer: {dict(repair_counts(pinned))}.")
     counts = report.counts()
     decided = Counter(miss_status(m, miss_verdicts) for m in report.misses)

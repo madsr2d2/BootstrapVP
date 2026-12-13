@@ -13,7 +13,7 @@ from collections import Counter
 from canary.conversion.clauses import clause_record_at, with_informative_marks
 from canary.conversion.records import Block, ClauseRecord, FigureEntry, Repair, Span
 from canary.conversion.specification_profile import SpecificationProfile, figure_order
-from canary.conversion.text_layer import TextLayer, normalise, without_scripts
+from canary.conversion.text_layer import TextLayer, masked, normalise, without_scripts
 from canary.conversion.traceability import PrintedCaption
 
 _LIST_MARKER = re.compile(r"^- ")
@@ -136,28 +136,43 @@ def _with_dropped_captions(
     return out
 
 
+def without_running_lines(
+    records: list[ClauseRecord], layer: TextLayer
+) -> tuple[list[ClauseRecord], Counter[str]]:
+    """The records without the running headers and footers the parser took for text, and how
+    often each was left out, digits masked.
+
+    They are no Clause's text, whatever the Specification prints there: what tells them is the
+    PDF, not a list of words.
+    """
+    running = layer.running_lines()
+    left_out: Counter[str] = Counter()
+
+    def is_running(block: Block) -> bool:
+        return (
+            block.kind == "text"
+            and bool(block.provenance)
+            and all(layer.holds_only(running, span) for span in block.provenance)
+        )
+
+    own = []
+    for record in records:
+        left_out.update(masked(b.markdown.strip()) for b in record.blocks if is_running(b))
+        blocks = [b for b in record.blocks if not is_running(b)]
+        own.append(record.model_copy(update={"blocks": blocks}))
+    return own, left_out
+
+
 def repair_misses(
     records: list[ClauseRecord],
     layer: TextLayer,
     captions: list[PrintedCaption],
     profile: SpecificationProfile,
 ) -> list[ClauseRecord]:
-    """The records with every miss that can be repaired mechanically put right.
-
-    A running header or footer the parser took for text is left out. It is no Clause's text,
-    and no block remains to record that on.
-    """
-    running = layer.running_lines()
+    """The records with every miss that can be repaired mechanically put right."""
 
     def repaired(blocks: list[Block]) -> list[Block]:
-        own = [
-            b
-            for b in blocks
-            if b.kind != "text"
-            or not b.provenance
-            or not all(layer.holds_only(running, span) for span in b.provenance)
-        ]
-        unmarked = [_without_invented_marker(b, layer, profile) for b in own]
+        unmarked = [_without_invented_marker(b, layer, profile) for b in blocks]
         return _rejoined(unmarked, layer, profile)
 
     # A repaired block may open with a label it did not open with before.
