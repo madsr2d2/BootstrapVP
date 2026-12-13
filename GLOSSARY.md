@@ -10,14 +10,14 @@ _Avoid_: Spec PDF, standard document, source doc
 
 **Clause**:
 A numbered section of a Specification, identified by its Clause ID (e.g. `10.4.2.3`). A numbered term (e.g. `3.34`) is a Clause too.
-_Avoid_: Section, chunk
+_Avoid_: Section, chapter
 
 **Leaf clause**:
 A Clause with no sub-clauses; the smallest unit a Specification is divided into.
 
-**Chapter**:
-The part of a Specification a model reads in one go: a Clause with its sub-clauses, as large as a size limit allows. Where a Clause is too large, its sub-clauses are Chapters of their own.
-_Avoid_: Reading unit, chunk
+**Chunk**:
+The part of a Specification a model reads in one go: whole Clauses that follow each other, cut along the Specification's own sections and as large as a size limit allows. A long section (e.g. 6.6) becomes several Chunks.
+_Avoid_: Chapter (the Specification has its own), reading unit
 
 **Figure**:
 A captioned diagram in a Specification, such as a timing diagram, frame layout or state machine, often carrying Normative content not repeated in prose. Its caption (ISO's `Figure N —`, Wishbone's `Illustration N-M:`) is what makes it a Figure, even where it is laid out like a table.
@@ -118,10 +118,10 @@ A Traceability miss a human has judged unacceptable: Conversion must be repaired
 _Avoid_: Rejected miss, wrong miss
 
 **Clause bundle**:
-What a Chapter is assembled from, one per Clause: its converted text, plus the Clauses, Tables and Figures it refers to, as context.
+What a Chunk is assembled from, one per Clause: its converted text, plus the Clauses, Tables and Figures it refers to, as context.
 
 **Deriving**:
-Writing the Requirements of a Chapter from its Normative text, Tables and Figures, read as a whole (ADR 0012). It replaces Mining, which went one Clause bundle at a time (ADR 0009).
+Writing the Requirements of a Chunk from its Normative text, Tables and Figures, read as a whole (ADR 0012). It replaces Mining, which went one Clause bundle at a time (ADR 0009).
 _Avoid_: Mining (for new work), extraction
 
 **Comparison**:
@@ -129,7 +129,7 @@ The check of each Requirement, by a fresh model, against the text it cites: what
 _Avoid_: Critic pass (the check that belonged to Mining)
 
 **Joining**:
-Bringing the Requirements of all Chapters to one set: merging those one checker can judge, answering open questions another Chapter settles, and reporting contradictions.
+Bringing the Requirements of all Chunks to one set: merging those one checker can judge, answering open questions another Chunk settles, and reporting contradictions.
 
 **Mining gold**:
 What a human marked by hand in a few Clauses as obliging a design: sentences, Table rows and Figures. Recall is measured against it.

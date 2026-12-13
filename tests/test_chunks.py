@@ -1,4 +1,4 @@
-"""``canary-chapters``: which Clauses are read together, and what can be cited, on synthetic bundles."""
+"""``canary-chunks``: which Clauses are read together, and what can be cited, on synthetic bundles."""
 
 import json
 from pathlib import Path
@@ -9,8 +9,8 @@ from canary.conversion.specification_profile import record_specification_profile
 from canary.mining.bundles import (
     BundleBlock, BundleClause, BundleFigure, BundleTable, ClauseBundle, Omission,
 )  # fmt: skip
-from canary.mining.chapters import sentences
-from canary.mining.chapters_cli import main
+from canary.mining.chunks import sentences
+from canary.mining.chunks_cli import main
 from canary.mining.render import write_bundles
 from specification_profiles import ISO, WISHBONE
 
@@ -39,10 +39,10 @@ def clause(clause_id: str, *blocks: BundleBlock | str, **fields) -> BundleClause
     )  # fmt: skip
 
 
-class Chapters:
+class Chunks:
     def __init__(self, root: Path):
         self.root = root
-        self.out = root / "out" / "chapters"
+        self.out = root / "out" / "chunks"
         self.held_back: list[str] = []
         self.profile = ISO
 
@@ -66,128 +66,128 @@ class Chapters:
         return [json.loads(path.read_text()) for path in sorted(self.out.glob("*.json"))]
 
     def cut(self) -> list[list[str]]:
-        return [[c["clause_id"] for c in chapter["clauses"]] for chapter in self.read()]
+        return [[c["clause_id"] for c in chunk["clauses"]] for chunk in self.read()]
 
     def markdown(self) -> str:
         return "".join(path.read_text() for path in sorted(self.out.glob("*.md")))
 
 
 @pytest.fixture
-def chapters(tmp_path) -> Chapters:
-    return Chapters(tmp_path)
+def chunks(tmp_path) -> Chunks:
+    return Chunks(tmp_path)
 
 
 # -- cutting ---------------------------------------------------------------------------
 
 
-def test_a_section_that_fits_is_one_chapter_and_main_sections_stay_apart(chapters):
-    chapters.run(clause("6", "x" * 10), clause("6.1", "x" * 80), clause("7", "x" * 5))
-    assert chapters.cut() == [["6", "6.1"], ["7"]]
+def test_a_section_that_fits_is_one_chunk_and_main_sections_stay_apart(chunks):
+    chunks.run(clause("6", "x" * 10), clause("6.1", "x" * 80), clause("7", "x" * 5))
+    assert chunks.cut() == [["6", "6.1"], ["7"]]
 
 
-def test_a_section_that_is_too_long_is_cut_into_its_sub_sections_with_small_neighbours_together(chapters):
-    chapters.run(
+def test_a_section_that_is_too_long_is_cut_into_its_sub_sections_with_small_neighbours_together(chunks):
+    chunks.run(
         clause("6", "x" * 10), clause("6.1", "x" * 40), clause("6.2", "x" * 40), clause("6.3", "x" * 40),
         clause("6.3.1", "x" * 40),
     )  # fmt: skip
-    assert chapters.cut() == [["6", "6.1", "6.2"], ["6.3", "6.3.1"]]
-    assert [path.stem[4:] for path in sorted(chapters.out.glob("*.md"))] == ["6-to-6.2", "6.3"]
+    assert chunks.cut() == [["6", "6.1", "6.2"], ["6.3", "6.3.1"]]
+    assert [path.stem[4:] for path in sorted(chunks.out.glob("*.md"))] == ["6-to-6.2", "6.3"]
 
 
-def test_a_part_of_a_cut_sub_section_is_not_read_with_the_next_one(chapters):
-    chapters.run(
+def test_a_part_of_a_cut_sub_section_is_not_read_with_the_next_one(chunks):
+    chunks.run(
         clause("6"), clause("6.1"), clause("6.1.1", "x" * 90), clause("6.1.2", "x" * 20), clause("6.2", "x" * 20),
         clause("6.3", "x" * 20),
     )  # fmt: skip
-    assert chapters.cut() == [["6", "6.1", "6.1.1"], ["6.1.2"], ["6.2", "6.3"]]
+    assert chunks.cut() == [["6", "6.1", "6.1.1"], ["6.1.2"], ["6.2", "6.3"]]
 
 
-def test_a_clause_longer_than_the_limit_is_a_chapter_of_its_own(chapters):
-    chapters.run(clause("6"), clause("6.1", "x" * 300), clause("6.2", "x"))
-    assert chapters.cut() == [["6", "6.1"], ["6.2"]]
+def test_a_clause_longer_than_the_limit_is_a_chunk_of_its_own(chunks):
+    chunks.run(clause("6"), clause("6.1", "x" * 300), clause("6.2", "x"))
+    assert chunks.cut() == [["6", "6.1"], ["6.2"]]
 
 
-def test_an_annex_holds_its_sections_and_a_clause_without_a_bundled_parent_stands_alone(chapters):
-    chapters.run(clause("6.1.1", "x"), clause("Annex A", "x"), clause("A.1", "x"), clause("A.1.1", "x"))
-    assert chapters.cut() == [["6.1.1"], ["Annex A", "A.1", "A.1.1"]]
+def test_an_annex_holds_its_sections_and_a_clause_without_a_bundled_parent_stands_alone(chunks):
+    chunks.run(clause("6.1.1", "x"), clause("Annex A", "x"), clause("A.1", "x"), clause("A.1.1", "x"))
+    assert chunks.cut() == [["6.1.1"], ["Annex A", "A.1", "A.1.1"]]
 
 
 # -- evidence --------------------------------------------------------------------------
 
 
-def test_everything_that_can_bind_has_an_id_and_informative_text_is_numbered_apart(chapters):
-    chapters.run(
+def test_everything_that_can_bind_has_an_id_and_informative_text_is_numbered_apart(chunks):
+    chunks.run(
         clause(
             "6.1", "It shall close. It shall stay shut.", text("NOTE It is a door.", informative=True),
             table("Table 4 - Fields\n\n| ID | 11 |"), table("| Open | 1 |"), "It shall lock.", figures=[figure(3)],
         ),
     )  # fmt: skip
-    [chapter] = chapters.read()
-    assert [(e["id"], e["kind"]) for e in chapter["evidence"]] == [
+    [chunk] = chunks.read()
+    assert [(e["id"], e["kind"]) for e in chunk["evidence"]] == [
         ("6.1-1", "sentence"), ("6.1-2", "sentence"), ("Table 4", "table"), ("6.1-3", "table"),
         ("6.1-4", "sentence"), ("Figure 3", "figure"),
     ]  # fmt: skip
-    assert "[6.1-2] It shall stay shut." in chapters.markdown()
-    assert "[6.1-N1 informative] NOTE It is a door." in chapters.markdown()
-    assert (chapters.out / chapter["figures"][0]["crop_path"]).resolve() == chapters.root / "crops/3.png"
+    assert "[6.1-2] It shall stay shut." in chunks.markdown()
+    assert "[6.1-N1 informative] NOTE It is a door." in chunks.markdown()
+    assert (chunks.out / chunk["figures"][0]["crop_path"]).resolve() == chunks.root / "crops/3.png"
 
 
-def test_nothing_in_an_informative_annex_can_be_cited(chapters, capsys):
-    chapters.run(clause("B.1", text("It closes.", informative=True), figures=[figure(9)], informative=True))
-    assert chapters.read()[0]["evidence"] == []
+def test_nothing_in_an_informative_annex_can_be_cited(chunks, capsys):
+    chunks.run(clause("B.1", text("It closes.", informative=True), figures=[figure(9)], informative=True))
+    assert chunks.read()[0]["evidence"] == []
     assert "nothing in it binds" in capsys.readouterr().out
 
 
-def test_tables_and_figures_printed_in_another_chapter_can_be_cited(chapters):
+def test_tables_and_figures_printed_in_another_chunk_can_be_cited(chunks):
     other = BundleTable(
         key="Table 7", caption="Table 7 - Parts", clause_id="7.1", page=5, markdown="Table 7 - Parts\n\n| A |",
         grid=GRID,
     )  # fmt: skip
-    chapters.run(
+    chunks.run(
         ClauseBundle(clause=clause("6.1", "See Table 7 and Figure 3."), tables=[other], figures=[figure(3)]),
         clause("7.1", table("Table 7 - Parts\n\n| A |"), figures=[figure(3)]),
     )
-    first = chapters.read()[0]
+    first = chunks.read()[0]
     assert [(e["id"], e["clause_id"]) for e in first["elsewhere"]] == [("Table 7", "7.1"), ("Figure 3", "7.1")]
     assert [f["number"] for f in first["figures"]] == [3]
 
 
-def test_a_context_clause_comes_once_and_not_if_the_chapter_holds_it(chapters):
+def test_a_context_clause_comes_once_and_not_if_the_chunk_holds_it(chunks):
     context = [clause("9.1", "It may ring."), clause("6.2", "It shall open.")]
-    chapters.run(
+    chunks.run(
         ClauseBundle(clause=clause("6", "See 9.1 and 6.2.")),
         ClauseBundle(clause=clause("6.1", "See 9.1."), clauses=context),
         ClauseBundle(clause=clause("6.2", "It shall open."), clauses=context[:1]),
     )
-    assert chapters.markdown().count("It may ring.") == 1
-    assert chapters.markdown().count("It shall open.") == 1
-    assert "9.1" not in {e["clause_id"] for e in chapters.read()[0]["evidence"]}
+    assert chunks.markdown().count("It may ring.") == 1
+    assert chunks.markdown().count("It shall open.") == 1
+    assert "9.1" not in {e["clause_id"] for e in chunks.read()[0]["evidence"]}
 
 
-def test_what_is_missing_is_named(chapters):
+def test_what_is_missing_is_named(chunks):
     missing = Omission(reference="Table 12", reason="in another document")
-    chapters.run(ClauseBundle(clause=clause("6.1", "See Table 12."), omitted=[missing]))
-    assert "- Table 12: in another document" in chapters.markdown()
+    chunks.run(ClauseBundle(clause=clause("6.1", "See Table 12."), omitted=[missing]))
+    assert "- Table 12: in another document" in chunks.markdown()
 
 
-def test_the_profile_says_what_binds(chapters):
-    chapters.run(clause("6.1", "It shall close."))
-    assert '"shall" = SHALL' in chapters.markdown() and "A plain statement" in chapters.markdown()
-    chapters.profile = WISHBONE
-    chapters.run(clause("6.1", "It shall close."))
-    assert "RULE" in chapters.markdown() and "A plain statement" not in chapters.markdown()
+def test_the_profile_says_what_binds(chunks):
+    chunks.run(clause("6.1", "It shall close."))
+    assert '"shall" = SHALL' in chunks.markdown() and "A plain statement" in chunks.markdown()
+    chunks.profile = WISHBONE
+    chunks.run(clause("6.1", "It shall close."))
+    assert "RULE" in chunks.markdown() and "A plain statement" not in chunks.markdown()
 
 
 # -- held back -------------------------------------------------------------------------
 
 
-def test_nothing_of_a_held_back_clause_gets_into_any_chapter(chapters):
+def test_nothing_of_a_held_back_clause_gets_into_any_chunk(chunks):
     secret = clause("6.2", "SECRET text.", table("Table 8 - SECRET\n\n| A |"), figures=[figure(8)])
     referred = BundleTable(
         key="Table 8", caption="Table 8 - SECRET", clause_id="6.2", page=5, markdown="Table 8 - SECRET", grid=GRID
     )
-    chapters.held_back = ["6.2"]
-    chapters.run(
+    chunks.held_back = ["6.2"]
+    chunks.run(
         clause("6"),
         ClauseBundle(
             clause=clause("6.1", "See 6.2, Table 8 and Figure 8."), clauses=[secret], tables=[referred],
@@ -196,19 +196,19 @@ def test_nothing_of_a_held_back_clause_gets_into_any_chapter(chapters):
         secret,
         clause("6.2.1", "It shall ring."),
     )  # fmt: skip
-    assert chapters.cut() == [["6", "6.1", "6.2.1"]]
-    [chapter] = chapters.read()
-    assert "SECRET" not in json.dumps(chapter) + chapters.markdown()
-    assert chapter["figures"] == []
-    held = {o["reference"] for o in chapter["omitted"] if "held back" in o["reason"]}
+    assert chunks.cut() == [["6", "6.1", "6.2.1"]]
+    [chunk] = chunks.read()
+    assert "SECRET" not in json.dumps(chunk) + chunks.markdown()
+    assert chunk["figures"] == []
+    held = {o["reference"] for o in chunk["omitted"] if "held back" in o["reason"]}
     assert held == {"Clause 6.2", "Table 8", "Figure 8"}
 
 
-def test_without_the_list_of_held_back_clauses_nothing_is_written(chapters, capsys):
-    chapters.run(clause("6.1", "It shall close."))
-    (chapters.root / "held-back.toml").unlink()
-    assert chapters.main() == 2
-    assert chapters.read() == []
+def test_without_the_list_of_held_back_clauses_nothing_is_written(chunks, capsys):
+    chunks.run(clause("6.1", "It shall close."))
+    (chunks.root / "held-back.toml").unlink()
+    assert chunks.main() == 2
+    assert chunks.read() == []
     assert "held-back.toml" in capsys.readouterr().err
 
 

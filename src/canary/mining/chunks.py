@@ -1,6 +1,6 @@
-"""Chapters: what a model reads in one go to derive Requirements (ADR 0012).
+"""Chunks: what a model reads in one go to derive Requirements (ADR 0012).
 
-A Chapter is cut by the Specification's own Clause numbers, so that Clauses which describe one
+A Chunk is cut by the Specification's own Clause numbers, so that Clauses which describe one
 mechanism are read together. Everything in it that can bind has an ID a Requirement cites: each
 sentence its number in its Clause, each Table and Figure the name it is printed with. Code looks
 the text up by that ID, so a citation is never copied.
@@ -29,7 +29,7 @@ class Evidence(BaseModel):
     id: str
     kind: Literal["sentence", "formula", "table", "figure"]
     clause_id: str
-    """The Clause it is printed in, which may lie outside the Chapter for a Table or Figure."""
+    """The Clause it is printed in, which may lie outside the Chunk for a Table or Figure."""
     page: int
     text: str
     """Exactly as in the Clause bundle; for a Figure, its caption."""
@@ -44,21 +44,21 @@ class Passage(BaseModel):
     text: str
 
 
-class ChapterClause(BaseModel):
+class ChunkClause(BaseModel):
     clause_id: str
     title: str
     passages: list[Passage]
     figures: list[BundleFigure]
 
 
-class Chapter(BaseModel):
+class Chunk(BaseModel):
     first: str
     last: str
     """The sections it runs from and to, each with all its sub-clauses unless those are listed
-    in a Chapter of their own."""
-    clauses: list[ChapterClause]
+    in a Chunk of their own."""
+    clauses: list[ChunkClause]
     elsewhere: list[Evidence]
-    """The Tables and Figures it refers to that are printed in another Chapter."""
+    """The Tables and Figures it refers to that are printed in another Chunk."""
     context: list[BundleClause]
     omitted: list[Omission]
     evidence: list[Evidence]
@@ -71,19 +71,19 @@ class Chapter(BaseModel):
         return self.first if self.first == self.last else f"{self.first} to {self.last}"
 
 
-def build_chapters(
+def build_chunks(
     bundles: dict[str, ClauseBundle],
     held_back: frozenset[str],
     profile: SpecificationProfile,
     characters: int,
-) -> list[Chapter]:
-    """Every bundled Clause that is not held back, in exactly one Chapter, in printed order.
+) -> list[Chunk]:
+    """Every bundled Clause that is not held back, in exactly one Chunk, in printed order.
 
-    A Chapter has at most ``characters`` of text of its own, unless one Clause alone has more.
+    A Chunk has at most ``characters`` of text of its own, unless one Clause alone has more.
     ``bundles`` are in printed order.
     """
     return [
-        _Assembler(bundles, held_back, profile, piece).chapter()
+        _Assembler(bundles, held_back, profile, piece).chunk()
         for piece in _cut(bundles, held_back, characters)
     ]
 
@@ -167,7 +167,7 @@ def _pieces(section: _Section, characters: int) -> list[_Piece]:
 
 
 class _Assembler:
-    """Builds one Chapter from the bundles of its Clauses."""
+    """Builds one Chunk from the bundles of its Clauses."""
 
     def __init__(
         self,
@@ -186,7 +186,7 @@ class _Assembler:
         self.evidence: dict[str, Evidence] = {}
         self.omitted: dict[tuple[str, str], Omission] = {}
 
-    def chapter(self) -> Chapter:
+    def chunk(self) -> Chunk:
         own = [self.bundles[i] for i in self.piece.clause_ids]
         clauses = [self._clause(b.clause) for b in own]
         figures = {str(f.number): f for b in own for f in b.clause.figures}
@@ -206,7 +206,7 @@ class _Assembler:
         for clause_id in self._held_back_here():
             self._omit(clause_label(clause_id), HELD_BACK)
         order = list(self.bundles)
-        return Chapter(
+        return Chunk(
             first=self.piece.sections[0],
             last=self.piece.sections[-1],
             clauses=clauses,
@@ -221,7 +221,7 @@ class _Assembler:
         )
 
     def _held_back_here(self) -> list[str]:
-        """The held-back Clauses printed between this Chapter's first and last Clause."""
+        """The held-back Clauses printed between this Chunk's first and last Clause."""
         order = list(self.bundles)
         own = [order.index(i) for i in self.piece.clause_ids]
         return [i for i in order[min(own) : max(own) + 1] if i in self.held_back]
@@ -229,7 +229,7 @@ class _Assembler:
     def _omit(self, reference: str, reason: str) -> None:
         self.omitted.setdefault((reference, reason), Omission(reference=reference, reason=reason))
 
-    def _clause(self, clause: BundleClause) -> ChapterClause:
+    def _clause(self, clause: BundleClause) -> ChunkClause:
         passages: list[Passage] = []
         numbered = {True: 0, False: 0}
         for block in clause.blocks:
@@ -248,7 +248,7 @@ class _Assembler:
                 self._add(
                     f"Figure {figure.number}", "figure", clause.clause_id, figure.page, figure.caption
                 )
-        return ChapterClause(
+        return ChunkClause(
             clause_id=clause.clause_id, title=clause.title, passages=passages, figures=clause.figures
         )
 
