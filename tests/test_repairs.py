@@ -115,3 +115,22 @@ def test_a_dropped_figure_caption_names_its_figure_in_the_clause_that_prints_it(
         FigureEntry(number=2, caption="Figure 2 - A", page=1, repairs=["caption restored"]), known,
     ]
     assert six.figures == []
+
+
+def test_a_running_header_is_no_text_but_the_same_words_in_a_sentence_are(tmp_path):
+    document = pymupdf.open()
+    for number in range(1, 5):
+        page = document.new_page(width=595, height=842)
+        page.insert_text((72, 40), f"DOOR {number}:2024", fontsize=10)
+        page.insert_text((72, 120), "DOOR 7:2024", fontsize=10)
+        page.insert_text((72, 60), f"Only on page {'one two three four'.split()[number - 1]}.", fontsize=10)
+    document.save(tmp_path / "a.pdf")
+    layer = load_text_layer(tmp_path / "a.pdf")
+    header, body, once = (
+        text(words, [Span(page=1, bbox=(70, y - 12, 525, y + 4))])
+        for words, y in (("DOOR 1:2024", 40), ("DOOR 7:2024", 120), ("Only on page one.", 60))
+    )
+
+    [repaired] = repair_misses([record(header, body, once)], layer, [], ISO)
+
+    assert [b.markdown for b in repaired.blocks] == ["DOOR 7:2024", "Only on page one."]

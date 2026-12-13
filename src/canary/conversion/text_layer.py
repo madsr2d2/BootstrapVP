@@ -286,6 +286,11 @@ class TextLayer:
                     pages.setdefault(masked(line.text), set()).add(page)
         return {text for text, seen in pages.items() if len(seen) >= RUNNING_PAGES}
 
+    def holds_only(self, running: set[str], span: Span) -> bool:
+        """Whether all that is printed inside ``span`` is ``running_lines``, and something is."""
+        inside = [o for o in self.lines(span.page) if o.share_inside([span.bbox]) > INSIDE]
+        return bool(inside) and all(self.in_margin(o) and masked(o.text) in running for o in inside)
+
     def is_contents_page(self, page: int) -> bool:
         """A page of the printed contents list: at least three dot-leader lines."""
         return sum(bool(LEADER.search(line.text)) for line in self.lines(page)) >= 3

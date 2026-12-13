@@ -142,10 +142,22 @@ def repair_misses(
     captions: list[PrintedCaption],
     profile: SpecificationProfile,
 ) -> list[ClauseRecord]:
-    """The records with every miss that can be repaired mechanically put right."""
+    """The records with every miss that can be repaired mechanically put right.
+
+    A running header or footer the parser took for text is left out. It is no Clause's text,
+    and no block remains to record that on.
+    """
+    running = layer.running_lines()
 
     def repaired(blocks: list[Block]) -> list[Block]:
-        unmarked = [_without_invented_marker(b, layer, profile) for b in blocks]
+        own = [
+            b
+            for b in blocks
+            if b.kind != "text"
+            or not b.provenance
+            or not all(layer.holds_only(running, span) for span in b.provenance)
+        ]
+        unmarked = [_without_invented_marker(b, layer, profile) for b in own]
         return _rejoined(unmarked, layer, profile)
 
     # A repaired block may open with a label it did not open with before.

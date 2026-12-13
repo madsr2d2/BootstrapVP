@@ -24,7 +24,7 @@ from canary.conversion.clause_headings import (
 from canary.conversion.clauses import clause_record_at
 from canary.conversion.contents import contents_clause_ids
 from canary.conversion.records import FRONT_MATTER, ClauseRecord, centre_in
-from canary.conversion.text_layer import TextLayer, masked, normalise
+from canary.conversion.text_layer import TextLayer, normalise
 
 Number = tuple[int, ...]
 """A Clause ID in printed order: 0 then its numbers, or 1 then its Annex's letter as a number."""
@@ -191,8 +191,7 @@ def _misplaced_text(records: list[ClauseRecord], layer: TextLayer) -> Iterator[N
             if not block.provenance or not normalise(block.markdown)[0]:
                 continue
             span = block.provenance[0]
-            inside = [o for o in layer.lines(span.page) if o.share_inside([span.bbox]) > 0.5]
-            if inside and all(layer.in_margin(o) and masked(o.text) in running for o in inside):
+            if layer.holds_only(running, span):
                 continue
             under = clause_record_at(records, span.page, span.bbox[1])
             printed_under = under.clause_id if under else FRONT_MATTER
