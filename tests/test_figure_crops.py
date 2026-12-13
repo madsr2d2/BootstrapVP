@@ -64,6 +64,7 @@ def test_a_verified_figure_is_cut_from_its_region_with_padding_and_provenance(tm
         "source": "pymupdf",
         "padding": 4.0,
         "dpi": 220,
+        "turned": 0,
         "verified": True,
     }
     assert crop.crop_path is not None

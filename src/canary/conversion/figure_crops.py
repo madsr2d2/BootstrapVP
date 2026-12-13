@@ -16,6 +16,7 @@ from pydantic import BaseModel
 
 from canary.conversion.figure_registry import RegisteredFigure
 from canary.conversion.figure_review import Verdict, load_verdicts, verified_region
+from canary.conversion.figure_turn import turn_image, upright_turn
 from canary.conversion.records import BBox, ClauseRecord
 from canary.conversion.specification_profile import FigureNumber, figure_order
 
@@ -38,6 +39,8 @@ class FigureCrop(BaseModel):
     source: Literal["pymupdf"] = "pymupdf"
     padding: float = CROP_PADDING
     dpi: int = CROP_DPI
+    turned: int = 0
+    """Clockwise degrees the crop was turned, for a Figure printed sideways on its page."""
     verified: bool
     verdict_fingerprint: str | None
     """The fingerprint of the verdict the crop was cut under, to tell if it changed since."""
@@ -62,7 +65,7 @@ def render_crop(page, region: BBox, path: Path) -> None:
 def cut_figure_crops(
     pdf: Path, registry: list[RegisteredFigure], verdicts: dict[FigureNumber, Verdict], out_dir: Path
 ) -> list[FigureCrop]:
-    """Cut a crop into ``out_dir`` for each Verified Figure; record every Figure."""
+    """Cut a crop into ``out_dir`` for each Verified Figure, upright; record every Figure."""
     import pymupdf
 
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -72,10 +75,12 @@ def cut_figure_crops(
     with pymupdf.open(pdf) as document:
         for figure in registry:
             region = verified_region(figure, verdicts)
-            crop_path = None
+            crop_path, turned = None, 0
             if region is not None:
                 path = out_dir / f"figure-{figure.number}.png"
                 render_crop(document[figure.page - 1], region, path)
+                if turned := upright_turn(path):
+                    turn_image(path, turned)
                 crop_path = str(path)
             crops.append(
                 FigureCrop(
@@ -87,6 +92,7 @@ def cut_figure_crops(
                     verified=region is not None,
                     verdict_fingerprint=verdicts[figure.number].fingerprint if region else None,
                     docling_iou=figure.docling_iou,
+                    turned=turned,
                     crop_path=crop_path,
                 )
             )

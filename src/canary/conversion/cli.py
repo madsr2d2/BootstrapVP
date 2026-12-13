@@ -168,6 +168,7 @@ def main(argv: list[str] | None = None) -> int:
         f"and {rebuilt['tables_rebuilt']} Tables the parser read differently."
     )
     print(f"Running headers and footers left out of the text: {dict(running)}.")
+    print(f"Figures printed sideways, turned upright: {[c.number for c in crops if c.turned]}.")
     print(f"Repaired from the text layer: {dict(repair_counts(pinned))}.")
     counts = report.counts()
     decided = Counter(miss_status(m, miss_verdicts) for m in report.misses)

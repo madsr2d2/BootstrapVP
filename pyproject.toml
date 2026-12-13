@@ -11,6 +11,10 @@ dependencies = [
     "docling>=2.158",
     "torch>=2.4",
     "torchvision>=0.19",
+    # Which way up a Figure is printed; docling brings both too.
+    "rapidocr>=3.10",
+    "onnxruntime>=1.20",
+    "pillow>=10",
 ]
 
 [project.scripts]

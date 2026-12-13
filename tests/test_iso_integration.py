@@ -15,6 +15,7 @@ from canary.evaluation.scoring import clause_structure
 from canary.conversion.adapters import docling
 from canary.conversion.clauses import build_clause_records
 from canary.conversion.figure_crops import cut_figure_crops
+from canary.conversion.figure_turn import turn_image
 from canary.conversion.figure_registry import build_registry
 from canary.conversion.figure_review import load_verdicts, verified_region
 from canary.conversion.profiles import DEFAULT_PROFILE
@@ -139,6 +140,8 @@ def test_every_verified_figure_is_cropped_from_its_verified_region(tmp_path):
         for crop, figure in zip(crops, registry, strict=True):
             region = verified_region(figure, verdicts)
             assert region is not None and crop.crop_path is not None
+            if crop.turned:
+                turn_image(Path(crop.crop_path), 360 - crop.turned)
             image = pymupdf.Pixmap(crop.crop_path)
             # The same spot cut from the whole page, rendered on its own at the same dpi.
             if figure.page not in pages:
@@ -152,6 +155,7 @@ def test_every_verified_figure_is_cropped_from_its_verified_region(tmp_path):
                 image.samples == expected.samples
             )
     assert aligned == 43
+    assert {c.number: c.turned for c in crops if c.turned} == {2: 90}  # printed sideways
 
 
 def test_traceability_on_the_default_profile_finds_the_known_gaps():
