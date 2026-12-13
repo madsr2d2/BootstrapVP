@@ -1,5 +1,7 @@
 # Mining is skill-driven and exactly grounded
 
+> **Partly replaced by ADR 0012** (2026-12-13): Requirements are derived from whole chapters and cite numbered sentences, Tables and Figures. One Clause at a time, copied quotes, prose only and the Critic pass no longer apply. Still valid: canary makes no LLM calls, the Specification decides what binds, Clause bundles and Specification profiles. The code described here stands until the issues of ADR 0012 are built.
+
 Mining is done by an Agent Skill that Claude Code runs over Clause bundles. canary itself makes no LLM calls: deterministic commands write the bundles (`canary-bundle`), and validate and ground what comes back (`canary-ground`). A Requirement's verbatim quote must occur exactly in its own Clause's converted text, with no similarity threshold. Decided in a grilling session on 2026-12-12.
 
 Three points depart from the project charter, which planned a cross-family ensemble and `rapidfuzz` grounding:

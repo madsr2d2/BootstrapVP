@@ -10,10 +10,14 @@ _Avoid_: Spec PDF, standard document, source doc
 
 **Clause**:
 A numbered section of a Specification, identified by its Clause ID (e.g. `10.4.2.3`). A numbered term (e.g. `3.34`) is a Clause too.
-_Avoid_: Section, chapter, chunk
+_Avoid_: Section, chunk
 
 **Leaf clause**:
 A Clause with no sub-clauses; the smallest unit a Specification is divided into.
+
+**Chapter**:
+The part of a Specification a model reads in one go: a Clause with its sub-clauses, as large as a size limit allows. Where a Clause is too large, its sub-clauses are Chapters of their own.
+_Avoid_: Reading unit, chunk
 
 **Figure**:
 A captioned diagram in a Specification, such as a timing diagram, frame layout or state machine, often carrying Normative content not repeated in prose. Its caption (ISO's `Figure N —`, Wishbone's `Illustration N-M:`) is what makes it a Figure, even where it is laid out like a table.
@@ -100,44 +104,54 @@ _Avoid_: Diff, error, mismatch
 The human decision on each Traceability miss: either explaining it, or marking it Must fix.
 
 **Text explanation**:
-A human's reason why a Traceability miss is acceptable (header or footer, formula layout, artefact, or other with a note), tied to the miss by fingerprint; it lapses when the miss changes. Only Clauses whose every miss is explained go to Mining.
+A human's reason why a Traceability miss is acceptable (header or footer, formula layout, artefact, or other with a note), tied to the miss by fingerprint; it lapses when the miss changes. Only Clauses whose every miss is explained go to Deriving.
 
 **Numbering fault**:
-A disagreement about Clause numbering between the converted Clauses, the Clause headings printed in the PDF and its contents list: a Clause missing, misplaced, duplicated, skipped or out of order, or text held by another Clause than the one it is printed under. It is charged to the Clause whose converted text it makes wrong, which does not go to Mining, and it cannot be explained away.
+A disagreement about Clause numbering between the converted Clauses, the Clause headings printed in the PDF and its contents list: a Clause missing, misplaced, duplicated, skipped or out of order, or text held by another Clause than the one it is printed under. It is charged to the Clause whose converted text it makes wrong, which does not go to Deriving, and it cannot be explained away.
 _Avoid_: Numbering miss, numbering error
 
 **Repair**:
 A mechanical correction of a Traceability miss, taken from the PDF's text layer under an exact condition and recorded on what it corrected.
 
 **Must-fix miss**:
-A Traceability miss a human has judged unacceptable: Conversion must be repaired there. It stays unexplained, so its Clause does not go to Mining.
+A Traceability miss a human has judged unacceptable: Conversion must be repaired there. It stays unexplained, so its Clause does not go to Deriving.
 _Avoid_: Rejected miss, wrong miss
 
 **Clause bundle**:
-What Mining reads for one Clause: its converted text, plus the Clauses, Tables and Figures it refers to, as context.
+What a Chapter is assembled from, one per Clause: its converted text, plus the Clauses, Tables and Figures it refers to, as context.
 
-**Mining**:
-Deriving Requirements from converted Normative text, one Clause bundle at a time.
-_Avoid_: Extraction, digestion
+**Deriving**:
+Writing the Requirements of a Chapter from its Normative text, Tables and Figures, read as a whole (ADR 0012). It replaces Mining, which went one Clause bundle at a time (ADR 0009).
+_Avoid_: Mining (for new work), extraction
 
-**Critic pass**:
-A fresh read of a Clause bundle and the Requirements mined from it, without the miner's reasoning, that flags the Requirements that drop a "not", soften a mandate or misread a value. It may add the Requirements Mining missed, but never deletes or edits one.
+**Comparison**:
+The check of each Requirement, by a fresh model, against the text it cites: what is lost, changed or added. Its findings go to repair, which may reject them.
+_Avoid_: Critic pass (the check that belonged to Mining)
+
+**Joining**:
+Bringing the Requirements of all Chapters to one set: merging those one checker can judge, answering open questions another Chapter settles, and reporting contradictions.
 
 **Mining gold**:
-Requirements a human wrote by hand for a few Clauses, against which Mining's recall is measured.
+What a human marked by hand in a few Clauses as obliging a design: sentences, Table rows and Figures. Recall is measured against it.
 
 **Held-back Clause**:
-A Clause that must not be mined for now, such as a Mining gold Clause a human has not labelled yet. It may still be context in another Clause's bundle.
+A Clause no Requirement may be derived from for now, such as a Mining gold Clause a human has not labelled yet.
 _Avoid_: Excluded Clause, skipped Clause
 
 ## Requirements
 
 **Requirement**:
-A single atomic, testable obligation derived from Normative text, carrying a stable ID tied to its Clause (e.g. `10.4.2.3/R2`). Its ID is kept for as long as the Requirement exists, and never reused. Several Requirements may quote the same sentence.
+One behaviour a Specification demands that one checker can judge: one trigger, one pass criterion. It is derived from Normative text, Tables and Figures, cites each of them, and carries a stable ID tied to the Clause that states its main rule (e.g. `10.4.2.3/R2`). Its ID is kept for as long as the Requirement exists, and never reused.
 _Avoid_: Rule, spec item, check
 
+**Black-box Requirement**:
+A Requirement whose checker needs only what the interfaces of a design show. The others name what must be seen inside.
+
+**Open question**:
+A point a Specification leaves unclear, recorded instead of decided.
+
 **Normative level**:
-The strength of a Requirement's obligation: `SHALL` (shall, shall not), `SHOULD` (should, should not) or `MAY` (may, need not). "Can" and "cannot" state possibility or capability, not an obligation, and are never mined.
+The strength of a Requirement's obligation: `SHALL` (shall, shall not), `SHOULD` (should, should not) or `MAY` (may, need not). "Can" and "cannot" state possibility or capability, not an obligation, and never make a Requirement.
 
 **Normative vocabulary**:
 A Specification's own rules for which statements bind and at what Normative level, part of its Specification profile. For ISO these are the verbal forms (shall, should, may) plus declarative statements; for Wishbone, its RULE, RECOMMENDATION and PERMISSION tags.
@@ -150,5 +164,5 @@ _Avoid_: Implicit requirement
 A Requirement a digital testbench cannot check, such as one on the physical layer. It is kept, but marked.
 
 **Grounding**:
-Confirming that a Requirement's verbatim quote occurs exactly in its own Clause's converted text, which is itself traced to the Specification's printed text. There is no similarity threshold.
+Tying a Requirement to the printed text it rests on. Each citation must name a sentence, Table or Figure that exists and binds; code looks its text up, and that text is itself traced to the printed page.
 _Avoid_: Validation, verification (overloaded with RTL verification)
