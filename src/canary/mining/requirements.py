@@ -1,7 +1,8 @@
-"""Requirements: their schema, their stable IDs, and ``requirements.toml`` (ADR 0009).
+"""Requirements: their schema, their stable IDs, and ``requirements.toml`` (ADR 0012).
 
-``requirements.toml`` is reviewed and edited by a human as a git diff, so it is written in
-one fixed order, and merging newly mined Requirements never changes what the human decided.
+``requirements.toml`` is reviewed and edited by a human, so it is written in one fixed order,
+and what a human decided on a Requirement holds for as long as its text does. Beside the
+Requirements it keeps the bare Permissions, the open questions, and why a sentence is cited by none.
 """
 
 from __future__ import annotations
@@ -9,83 +10,149 @@ from __future__ import annotations
 import json
 import re
 import tomllib
+from collections import Counter
+from collections.abc import Callable, Iterable
+from difflib import SequenceMatcher
+from itertools import product
 from pathlib import Path
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, StringConstraints, ValidationError, model_validator
+from pydantic import (
+    AliasChoices,
+    BaseModel,
+    ConfigDict,
+    Field,
+    StringConstraints,
+    ValidationError,
+    model_validator,
+)
 
 from canary.conversion.clause_numbering import clause_number
 from canary.conversion.specification_profile import NormativeLevel
-from canary.conversion.text_layer import normalise
 
-Form = Literal["modal", "declarative"]
 Status = Literal["needs_review", "accepted", "rejected"]
 NonBlank = Annotated[str, StringConstraints(pattern=r"\S")]
 
+SAME_REQUIREMENT = 0.5
+"""Least likeness, of shared citations and wording alike, at which a Requirement derived again
+keeps its ID."""
+
 _HEADER = """\
 # Requirements, written by canary-ground. Review each one by setting its status to
-# "accepted", or to "rejected" with a rejection_reason. Other comments are not kept.
+# "accepted", or to "rejected" with a rejection_reason. Comments are not kept.
 """
 
 
-class MinedRequirement(BaseModel):
-    """A Requirement as the miner or the Critic pass hands it in."""
-
-    model_config = ConfigDict(extra="forbid")
-
-    clause_id: NonBlank
-    normative_level: NormativeLevel
-    form: Form
-    """``declarative``: read from a statement with no modal verb."""
-    verbatim_quote: str
-    requirement_text: NonBlank
-    out_of_scope: bool = False
-    """A digital testbench cannot check it."""
-    source: Literal["miner", "critic"] = "miner"
-    critic_notes: list[NonBlank] = []
-
-    @model_validator(mode="after")
-    def _declarative_is_shall(self) -> MinedRequirement:
-        if self.form == "declarative" and self.normative_level != "SHALL":
-            raise ValueError("the normative_level of a declarative Requirement is SHALL")
-        return self
+class _Cites(BaseModel):
+    cites: list[str] = Field(
+        validation_alias=AliasChoices("from", "cites"), serialization_alias="from"
+    )
+    """IDs of sentences, Tables and Figures, or ``Clause <ID>`` for a Clause given as context."""
 
 
-class CriticFlag(BaseModel):
-    """The Critic pass's finding on a kept Requirement, which it names and cannot edit."""
+class DerivedRequirement(_Cites):
+    """A Requirement as a model hands it in: one behaviour that one checker can judge."""
 
-    model_config = ConfigDict(extra="forbid")
+    name: NonBlank
+    rule: NonBlank
+    """The whole rule, with everything that is fixed."""
+    strength: NormativeLevel
+    watches: NonBlank
+    """What the checker compares with what."""
+    internal: list[NonBlank]
+    """Those of the watched things that no interface of the design shows."""
+    when: NonBlank
+    passes: NonBlank
+    parameters: list[NonBlank]
+    """What a test varies. Suggestions, not the Specification's words."""
 
-    flag: str
-    """The Requirement's ID."""
-    note: NonBlank
+    @property
+    def black_box(self) -> bool:
+        return not self.internal
 
 
-class UnknownRequirement(Exception):
-    """A flag names a Requirement that is not kept."""
+class DerivedPermission(_Cites):
+    """What the Specification allows and no design can fail, so that no checker flags it."""
+
+    permission: NonBlank
+    applies_to: NonBlank
+    requirements: list[str]
+    """The Requirements whose checkers must allow it."""
 
 
-class Requirement(MinedRequirement):
+class OpenQuestion(_Cites):
+    """A point the Specification leaves unclear."""
+
+    question: NonBlank
+
+
+class Uncited(BaseModel):
+    """Why nothing cites a sentence."""
+
+    sentence: NonBlank
+    why: NonBlank
+
+
+class Requirement(DerivedRequirement):
     """A grounded Requirement, as ``requirements.toml`` keeps it."""
+
+    model_config = ConfigDict(extra="forbid")
 
     id: str
     """``<Clause ID>/R<n>``, never changed or reused."""
-    page: int
-    """1-based PDF page its quote starts on."""
+    pages: list[int]
+    """1-based PDF pages of what it cites."""
     status: Status = "needs_review"
     rejection_reason: str = ""
 
     @model_validator(mode="after")
     def _consistent(self) -> Requirement:
-        if not re.fullmatch(re.escape(self.clause_id) + r"/R[1-9]\d*", self.id):
-            raise ValueError(f"the ID {self.id} does not fit Clause {self.clause_id}")
+        if not re.fullmatch(r".*\S/R[1-9]\d*", self.id):
+            raise ValueError(f"{self.id} is no Requirement ID")
         if (self.status == "rejected") != bool(self.rejection_reason.strip()):
             raise ValueError(f"{self.id}: a rejected Requirement, and no other, needs a reason")
         return self
 
     @property
+    def clause_id(self) -> str:
+        return self.id.rpartition("/R")[0]
+
+    @property
     def number(self) -> int:
         return int(self.id.rpartition("/R")[2])
+
+
+class Permission(DerivedPermission):
+    model_config = ConfigDict(extra="forbid")
+
+
+class KeptQuestion(OpenQuestion):
+    model_config = ConfigDict(extra="forbid")
+
+
+class KeptUncited(Uncited):
+    model_config = ConfigDict(extra="forbid")
+
+
+class GroundedRequirement(BaseModel):
+    """A Requirement that passed Grounding, before it has an ID of its own."""
+
+    key: str
+    """What the answer it came in calls it."""
+    clause_id: str
+    """The Clause that states its main rule."""
+    pages: list[int]
+    requirement: DerivedRequirement
+
+
+class GroundedSet(BaseModel):
+    """What one answer holds, as far as it is grounded."""
+
+    requirements: list[GroundedRequirement] = []
+    permissions: list[DerivedPermission] = []
+    """Naming Requirements by their key."""
+    questions: list[OpenQuestion] = []
+    uncited: list[Uncited] = []
 
 
 class RequirementsFile(BaseModel):
@@ -94,6 +161,9 @@ class RequirementsFile(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     requirement: list[Requirement] = []
+    permission: list[Permission] = []
+    question: list[KeptQuestion] = []
+    uncited: list[KeptUncited] = []
     last_number: dict[str, int] = {}
     """The highest number each Clause has given out, so that one deleted is never reused."""
 
@@ -106,57 +176,113 @@ class RequirementsFile(BaseModel):
             seen.add(requirement.id)
             last = self.last_number.get(requirement.clause_id, 0)
             self.last_number[requirement.clause_id] = max(last, requirement.number)
+        for permission in self.permission:
+            if unknown := [i for i in permission.requirements if i not in seen]:
+                raise ValueError(f"a permission names the unknown Requirement {unknown[0]}")
         return self
 
-    def merge(self, mined: MinedRequirement, page: int) -> list[str]:
-        """Add ``mined`` if it is new, and return what a reviewer should know.
+    def replace(
+        self, grounded: GroundedSet, clause_ids: set[str], lies_in: Callable[[str], bool]
+    ) -> tuple[dict[str, str], list[str]]:
+        """Put ``grounded`` in place of all that was derived from the same Clauses before.
 
-        The same quote and text in the same Clause is the same Requirement. It is kept as
-        it is, but for the Critic pass's notes: a new one puts it back to ``needs_review``
-        if it was accepted.
+        ``lies_in`` tells whether a citation lies in one of ``clause_ids``. A Requirement
+        derived again keeps its ID, and its review if its text is the same. One that is not
+        derived any more goes, unless a human decided on it. Returns the ID each key got, and
+        what a reviewer should know.
         """
-        same_quote = [
-            r
-            for r in self.requirement
-            if r.clause_id == mined.clause_id and _same(r.verbatim_quote, mined.verbatim_quote)
+        before = [r for r in self.requirement if r.clause_id in clause_ids]
+        others = [r for r in self.requirement if r.clause_id not in clause_ids]
+        again = _pair(before, grounded.requirements)
+        ids: dict[str, str] = {}
+        notes: list[str] = []
+        now: list[Requirement] = []
+        for new in grounded.requirements:
+            old = again.get(new.key)
+            requirement = self._number(new) if old is None else _update(old, new, notes)
+            ids[new.key] = requirement.id
+            now.append(requirement)
+        for old in before:
+            if old.id in ids.values():
+                continue
+            if old.status == "needs_review":
+                notes.append(f"{old.id}: not derived any more, removed: {old.name}")
+            else:
+                now.append(old)
+                notes.append(f"{old.id}: not derived any more, kept because it is {old.status}")
+        self.requirement = others + now
+
+        kept = {r.id for r in self.requirement}
+        self.permission = [
+            p.model_copy(update={"requirements": [i for i in p.requirements if i in kept]})
+            for p in self.permission
+            if not any(map(lies_in, p.cites))
+        ] + [
+            Permission(
+                permission=p.permission, applies_to=p.applies_to, cites=p.cites,
+                requirements=[ids[key] for key in p.requirements],
+            )
+            for p in grounded.permissions
+        ]  # fmt: skip
+        self.question = [q for q in self.question if not any(map(lies_in, q.cites))] + [
+            KeptQuestion(question=q.question, cites=q.cites) for q in grounded.questions
         ]
-        for kept in same_quote:
-            if _same(kept.requirement_text, mined.requirement_text):
-                return _merge_into(kept, mined)
-        number = self.last_number.get(mined.clause_id, 0) + 1
-        self.last_number[mined.clause_id] = number
-        new = Requirement(id=f"{mined.clause_id}/R{number}", page=page, **mined.model_dump())
-        self.requirement.append(new)
-        shared = ", ".join(r.id for r in same_quote)
-        return [f"{new.id}: same quote as {shared}"] if shared else []
+        self.uncited = [u for u in self.uncited if not lies_in(u.sentence)] + [
+            KeptUncited(sentence=u.sentence, why=u.why) for u in grounded.uncited
+        ]
+        return ids, notes
 
-    def flag(self, flag: CriticFlag) -> None:
-        """Add the note to the Requirement, which a reviewer then has to look at again."""
-        for requirement in self.requirement:
-            if requirement.id == flag.flag:
-                _add_notes(requirement, [flag.note])
-                return
-        raise UnknownRequirement(f"there is no Requirement {flag.flag} to flag")
+    def _number(self, new: GroundedRequirement) -> Requirement:
+        number = self.last_number.get(new.clause_id, 0) + 1
+        self.last_number[new.clause_id] = number
+        return Requirement(
+            id=f"{new.clause_id}/R{number}", pages=new.pages, **new.requirement.model_dump()
+        )
 
 
-def _same(one: str, other: str) -> bool:
-    return normalise(one, markdown=True)[0] == normalise(other, markdown=True)[0]
+def _pair(
+    before: list[Requirement], now: list[GroundedRequirement]
+) -> dict[str, Requirement]:
+    """Which Requirement each new one is, by its key: the most alike first, each used once."""
+    likeness = [(_alike(old, new.requirement), old, new) for old, new in product(before, now)]
+    likeness.sort(key=lambda item: -item[0])
+    paired: dict[str, Requirement] = {}
+    taken: set[str] = set()
+    for score, old, new in likeness:
+        if score >= SAME_REQUIREMENT and new.key not in paired and old.id not in taken:
+            paired[new.key] = old
+            taken.add(old.id)
+    return paired
 
 
-def _add_notes(kept: Requirement, notes: list[str]) -> None:
-    if new := [note for note in notes if note not in kept.critic_notes]:
-        kept.critic_notes += new
-        if kept.status == "accepted":
-            kept.status = "needs_review"
+def _alike(one: DerivedRequirement, other: DerivedRequirement) -> float:
+    """From 0 to 1. Both may cite one sentence and say different halves of it, and both may
+    say nearly the same of different things, so citations and wording count alike."""
+    cited, also = set(one.cites), set(other.cites)
+    if not cited & also:
+        return 0.0
+    shared = len(cited & also) / len(cited | also)
+    wording = SequenceMatcher(None, _wording(one), _wording(other), autojunk=False).ratio()
+    return (shared + wording) / 2
 
 
-def _merge_into(kept: Requirement, mined: MinedRequirement) -> list[str]:
-    _add_notes(kept, mined.critic_notes)
-    return [
-        f"{kept.id}: mined again with {field} {getattr(mined, field)}, kept as {getattr(kept, field)}"
-        for field in ("normative_level", "form", "out_of_scope")
-        if getattr(mined, field) != getattr(kept, field)
-    ]
+def _wording(requirement: DerivedRequirement) -> list[str]:
+    return re.findall(r"\w+", f"{requirement.name} {requirement.passes}".lower())
+
+
+def _update(old: Requirement, new: GroundedRequirement, notes: list[str]) -> Requirement:
+    text = new.requirement.model_dump()
+    if text == {name: getattr(old, name) for name in text}:
+        return old.model_copy(update={"pages": new.pages})
+    if old.status != "needs_review":
+        because = f" ({old.rejection_reason})" if old.rejection_reason else ""
+        notes.append(f"{old.id}: its text changed, to review again; it was {old.status}{because}")
+    return Requirement(id=old.id, pages=new.pages, **text)
+
+
+def main_clause(clause_ids: Iterable[str]) -> str:
+    """The Clause that most of what a Requirement cites stands in, the first of equals."""
+    return Counter(clause_ids).most_common(1)[0][0]
 
 
 def read_requirements(path: Path) -> RequirementsFile:
@@ -177,10 +303,17 @@ def write_requirements(path: Path, requirements: RequirementsFile) -> None:
     for requirement in sorted(
         requirements.requirement, key=lambda r: (clause_number(r.clause_id), r.number)
     ):
-        values = requirement.model_dump()
-        first = {name: values.pop(name) for name in ("id", "clause_id", "page")}
-        last = {name: values.pop(name) for name in ("status", "rejection_reason", "critic_notes")}
+        values = requirement.model_dump(by_alias=True)
+        first = {name: values.pop(name) for name in ("id", "name", "strength", "rule")}
+        last = {name: values.pop(name) for name in ("from", "pages", "status", "rejection_reason")}
         parts.append(_table("[[requirement]]", first | values | last))
+    for heading, items in (
+        ("[[permission]]", requirements.permission),
+        ("[[question]]", requirements.question),
+        ("[[uncited]]", requirements.uncited),
+    ):
+        for item in items:
+            parts.append(_table(heading, item.model_dump(by_alias=True)))
     numbers = sorted(requirements.last_number.items(), key=lambda item: clause_number(item[0]))
     parts.append(
         "# The highest number each Clause has given out: never lower one.\n"
@@ -193,9 +326,18 @@ def write_requirements(path: Path, requirements: RequirementsFile) -> None:
 
 
 def _table(heading: str, values: dict[str, object]) -> str:
-    # These JSON values are TOML values too, but for a bare DEL, which TOML wants escaped.
-    lines = (f"{key} = {json.dumps(value, ensure_ascii=False)}" for key, value in values.items())
-    return "\n".join([heading, *lines]).replace("\x7f", "\\u007f") + "\n"
+    return "\n".join([heading, *(f"{key} = {_value(v)}" for key, v in values.items())]) + "\n"
+
+
+def _value(value: object) -> str:
+    """JSON values are TOML values too, but for a bare DEL, which TOML wants escaped. A rule of
+    several lines is written as such."""
+    if isinstance(value, str) and "\n" in value:
+        lines = (json.dumps(line, ensure_ascii=False)[1:-1] for line in value.split("\n"))
+        written = '"""\n' + "\n".join(lines) + '"""'
+    else:
+        written = json.dumps(value, ensure_ascii=False)
+    return written.replace("\x7f", "\\u007f")
 
 
 def describe(error: ValidationError) -> str:

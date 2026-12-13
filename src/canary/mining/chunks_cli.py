@@ -14,10 +14,9 @@ from pathlib import Path
 
 from canary.conversion.cli import DEFAULT_OUT as DEFAULT_CONVERSION
 from canary.conversion.specification_profile import recorded_specification_profile
-from canary.mining.bundles import BundleFigure
+from canary.mining.bundles import BundleFigure, load_bundles
 from canary.mining.chunks import build_chunks
 from canary.mining.cli import DEFAULT_OUT as DEFAULT_BUNDLES
-from canary.mining.grounding import load_bundles
 from canary.mining.held_back import DEFAULT_HELD_BACK, read_held_back
 from canary.mining.render import clear_bundles, write_chunks
 

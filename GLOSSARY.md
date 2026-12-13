@@ -141,11 +141,15 @@ _Avoid_: Excluded Clause, skipped Clause
 ## Requirements
 
 **Requirement**:
-One behaviour a Specification demands that one checker can judge: one trigger, one pass criterion. It is derived from Normative text, Tables and Figures, cites each of them, and carries a stable ID tied to the Clause that states its main rule (e.g. `10.4.2.3/R2`). Its ID is kept for as long as the Requirement exists, and never reused.
+One behaviour a Specification demands that one checker can judge: one pass sentence, with cases that differ only in a parameter. It is derived from Normative text, Tables and Figures, cites each of them, and carries a stable ID tied to the Clause that states its main rule (e.g. `10.4.2.3/R2`). Its ID is kept for as long as the Requirement exists, and never reused.
 _Avoid_: Rule, spec item, check
 
 **Black-box Requirement**:
 A Requirement whose checker needs only what the interfaces of a design show. The others name what must be seen inside.
+
+**Permission**:
+What a Specification allows and no design can fail, so that it gets no checker and is no Requirement. It tells the checkers what they must not flag. The limit of a permission ("not before ...") is a Requirement.
+_Avoid_: Optional requirement
 
 **Open question**:
 A point a Specification leaves unclear, recorded instead of decided.
@@ -164,5 +168,5 @@ _Avoid_: Implicit requirement
 A Requirement a digital testbench cannot check, such as one on the physical layer. It is kept, but marked.
 
 **Grounding**:
-Tying a Requirement to the printed text it rests on. Each citation must name a sentence, Table or Figure that exists and binds; code looks its text up, and that text is itself traced to the printed page.
+Tying a Requirement to the printed text it rests on (`canary-ground`). Each citation must name a sentence, Table or Figure that exists and binds; code looks its text up, and that text is itself traced to the printed page.
 _Avoid_: Validation, verification (overloaded with RTL verification)

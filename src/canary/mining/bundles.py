@@ -1,4 +1,4 @@
-"""Clause bundles: what Mining reads for one Clause, and nothing else (ADR 0009).
+"""Clause bundles: what Chunks are assembled from, one per Clause (ADR 0009, ADR 0012).
 
 A bundle holds a Clause's converted text and, as context, the Clauses, Tables and Figures
 it refers to. References are followed one level deep: what a referenced Clause refers to
@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Literal
 
 from pydantic import BaseModel
@@ -33,7 +34,7 @@ _INFORMATIVE_ANNEX = re.compile(r"^\(informative\)", re.I)
 class BundleBlock(BaseModel):
     kind: Literal["text", "table", "formula"]
     markdown: str
-    """Exactly as in the clause records: Grounding looks a quote up there."""
+    """Exactly as in the clause records."""
     page: int
     informative: bool
     """Context, never mined: an Informative block, or any block of an informative Annex."""
@@ -93,6 +94,14 @@ class ClauseBundle(BaseModel):
 class RefusedClause:
     clause_id: str
     reasons: list[RefusedClauses]
+
+
+def load_bundles(directory: Path) -> dict[str, ClauseBundle]:
+    """Each bundle ``canary-bundle`` wrote, by its Clause, in printed order."""
+    bundles = (
+        ClauseBundle.model_validate_json(path.read_text()) for path in sorted(directory.glob("*.json"))
+    )
+    return {bundle.clause.clause_id: bundle for bundle in bundles}
 
 
 def build_bundles(

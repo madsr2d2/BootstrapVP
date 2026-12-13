@@ -1,12 +1,11 @@
-"""``canary-ground``: validate and ground a batch of mined Requirements, and merge them.
+"""``canary-ground``: check derived Requirements against the Chunks they come from, and keep them.
 
-The batch is a JSON list of Requirements, without ID, page or status: those are given
-here. The Critic pass's batch may also hold flags, ``{"flag": <ID>, "note": ...}``. What is
-valid and grounded goes into ``requirements.toml``; the rest is returned, printed with the
-reason, for the miner to correct once. The corrected batch is run with ``--retry``, and what
-fails then goes to the rejected log. A batch that mines a held-back Clause is refused whole,
-and logged nowhere. Both files quote the licensed Specification and stay under
-``specs/local/`` (ADR 0001); the metrics are counts only.
+The answer is a JSON object with the lists ``requirements``, ``permissions``, ``questions`` and
+``uncited``, as a model hands it in. What is grounded takes the place of all that was derived from
+the same Chunks before, in ``requirements.toml``, where a Requirement derived again keeps its ID.
+With ``--check`` nothing is kept, as for a Chunk that is still to be joined with the others. Every
+finding is printed and written as JSON, for the next model call or a reviewer. Both files hold
+licensed text and stay local (ADR 0001); the metrics are counts only.
 """
 
 from __future__ import annotations
@@ -19,124 +18,101 @@ import sys
 from collections.abc import Iterable, Iterator
 from contextlib import contextmanager
 from pathlib import Path
-from typing import Literal, get_args
+from typing import get_args
 
-from pydantic import BaseModel, ValidationError
-
-from canary.mining.bundles import ClauseBundle
-from canary.mining.cli import DEFAULT_OUT as DEFAULT_BUNDLES
-from canary.mining.grounding import NotGrounded, ground, load_bundles
-from canary.mining.held_back import DEFAULT_HELD_BACK, read_held_back
+from canary.conversion.cli import DEFAULT_OUT as DEFAULT_CONVERSION
+from canary.conversion.specification_profile import NormativeLevel, recorded_specification_profile
+from canary.mining.chunks import Chunk
+from canary.mining.chunks_cli import DEFAULT_OUT as DEFAULT_CHUNKS
+from canary.mining.grounding import Citable, Finding, FindingKind, ground
 from canary.mining.requirements import (
-    CriticFlag,
-    Form,
-    MinedRequirement,
-    NormativeLevel,
+    GroundedSet,
     RequirementsFile,
     Status,
-    UnknownRequirement,
-    describe,
     read_requirements,
     write_requirements,
 )
 
 DEFAULT_REQUIREMENTS = Path("specs/local/requirements.toml")
-DEFAULT_REJECTED = Path("specs/local/rejected-requirements.jsonl")
+DEFAULT_FINDINGS = Path("out/ground/findings.json")
 DEFAULT_METRICS = Path("metrics/requirements.json")
-
-FailureKind = Literal["not grounded", "invalid"]
-
-
-class Failure(BaseModel):
-    """A line of the rejected log."""
-
-    failure: FailureKind
-    reason: str
-    mined: object
-    """As it was handed in."""
+ALL = "all"
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("batch", type=Path, help="a JSON list of mined Requirements")
+    parser.add_argument("answer", type=Path, help="the JSON object a model handed in")
     parser.add_argument(
-        "--retry", action="store_true", help="log what fails as rejected: it was returned once"
+        "--of",
+        nargs="+",
+        required=True,
+        metavar="CHUNK",
+        help=f"the numbers of the Chunks it was derived from, or '{ALL}'",
     )
-    parser.add_argument("--bundles", type=Path, default=DEFAULT_BUNDLES)
+    parser.add_argument("--check", action="store_true", help="only write the findings")
+    parser.add_argument("--chunks", type=Path, default=DEFAULT_CHUNKS)
+    parser.add_argument("--conversion", type=Path, default=DEFAULT_CONVERSION)
     parser.add_argument("--requirements", type=Path, default=DEFAULT_REQUIREMENTS)
-    parser.add_argument("--rejected", type=Path, default=DEFAULT_REJECTED)
+    parser.add_argument("--findings", type=Path, default=DEFAULT_FINDINGS)
     parser.add_argument("--metrics", type=Path, default=DEFAULT_METRICS)
-    parser.add_argument("--held-back", type=Path, default=DEFAULT_HELD_BACK)
     args = parser.parse_args(argv)
 
-    bundles = load_bundles(args.bundles)
-    if not bundles:
-        print(f"No Clause bundles in {args.bundles}: run canary-bundle first", file=sys.stderr)
-        return 2
     try:
-        batch = _read_batch(args.batch)
-        held_back = read_held_back(args.held_back)
+        chunks = _read_chunks(args.chunks)
+        profile = recorded_specification_profile(args.conversion)
+        if profile is None:
+            raise ValueError(f"no Specification profile in {args.conversion}: run canary-convert")
+        vocabulary = profile.normative_vocabulary
+        citable = Citable(_chosen(chunks, args.of), vocabulary)
+        grounded, findings = ground(_read_answer(args.answer), citable)
+        if args.check:
+            _report(grounded, findings, args.findings)
+            return 0
+        with _alone(args.requirements.parent):
+            requirements = read_requirements(args.requirements)
+            ids, notes = requirements.replace(grounded, citable.clause_ids, citable.holds)
+            for finding in findings:
+                if finding.kind != "refused":  # what is refused got no ID
+                    finding.about = ids.get(finding.about, finding.about)
+            write_requirements(args.requirements, requirements)
+            everything = Citable(list(chunks.values()), vocabulary)
+            args.metrics.parent.mkdir(parents=True, exist_ok=True)
+            args.metrics.write_text(json.dumps(_metrics(requirements, everything), indent=2) + "\n")
     except (OSError, ValueError) as error:
         print(f"Nothing written: {error}", file=sys.stderr)
         return 2
-    if refused := sorted({i for i in map(_clause_id, batch) if i and i.strip() in held_back}):
-        named = ", ".join(i.strip() for i in refused)
-        print(f"Nothing written: held back from Mining: {named}", file=sys.stderr)
-        return 2
-    with _alone(args.requirements.parent):
-        return _merge(args, batch, bundles)
-
-
-def _merge(args: argparse.Namespace, batch: list[object], bundles: dict[str, ClauseBundle]) -> int:
-    try:
-        requirements = read_requirements(args.requirements)
-        logged = _read_log(args.rejected)
-    except (OSError, ValueError) as error:
-        print(f"Nothing written: {error}", file=sys.stderr)
-        return 2
-
-    before = len(requirements.requirement)
-    flagged = 0
-    failures: list[tuple[int, Failure]] = []
-    notes = _ground_again(requirements, bundles)
-    for position, item in enumerate(batch, start=1):
-        try:
-            if isinstance(item, dict) and "flag" in item:
-                requirements.flag(CriticFlag.model_validate(item))
-                flagged += 1
-            else:
-                mined = MinedRequirement.model_validate(item)
-                page = ground(mined.verbatim_quote, mined.clause_id, bundles)
-                notes += requirements.merge(mined, page)
-        except ValidationError as error:
-            failures.append((position, Failure(failure="invalid", reason=describe(error), mined=item)))
-        except UnknownRequirement as error:
-            failures.append((position, Failure(failure="invalid", reason=str(error), mined=item)))
-        except NotGrounded as error:
-            failures.append((position, Failure(failure="not grounded", reason=str(error), mined=item)))
-
-    write_requirements(args.requirements, requirements)
-    if args.retry:
-        logged += [f for _, f in failures if f not in logged]
-        _write_log(args.rejected, logged)
-    args.metrics.parent.mkdir(parents=True, exist_ok=True)
-    args.metrics.write_text(json.dumps(_metrics(requirements, logged), indent=2) + "\n")
-
-    new = len(requirements.requirement) - before
-    print(
-        f"{len(batch)} handed in: {new} new, "
-        f"{len(batch) - len(failures) - flagged - new} already kept, {flagged} flagged, "
-        f"{len(failures)} {'rejected' if args.retry else 'returned'}."
-    )
+    _report(grounded, findings, args.findings)
     for note in notes:
         print(f"  {note}")
-    for position, failure in failures:
-        print(
-            f"{'Rejected' if args.retry else 'Returned'}: item {position} ({_clause_id(failure.mined)}): "
-            f"{failure.reason}"
-        )
     print(f"Wrote {args.requirements}, {len(requirements.requirement)} Requirements")
     return 0
+
+
+def _read_chunks(directory: Path) -> dict[str, Chunk]:
+    """Each Chunk ``canary-chunks`` wrote, by its number as its file is named."""
+    chunks = {
+        path.name.partition("-")[0]: Chunk.model_validate_json(path.read_text(encoding="utf-8"))
+        for path in sorted(directory.glob("*.json"))
+    }
+    if not chunks:
+        raise ValueError(f"no Chunks in {directory}: run canary-chunks first")
+    return chunks
+
+
+def _chosen(chunks: dict[str, Chunk], numbers: list[str]) -> list[Chunk]:
+    if numbers == [ALL]:
+        return list(chunks.values())
+    if unknown := [n for n in numbers if n.zfill(3) not in chunks]:
+        raise ValueError(f"there is no Chunk {unknown[0]}")
+    return [chunks[n.zfill(3)] for n in numbers]
+
+
+def _read_answer(path: Path) -> dict[str, object]:
+    answer = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(answer, dict) or "requirements" not in answer:
+        raise ValueError(f"{path} is not a JSON object with requirements")
+    json.dumps(answer, ensure_ascii=False).encode()  # half a surrogate pair fits no file
+    return answer
 
 
 @contextmanager
@@ -151,61 +127,33 @@ def _alone(directory: Path) -> Iterator[None]:
         os.close(descriptor)
 
 
-def _clause_id(item: object) -> str | None:
-    """The Clause a batch item says it is from, whatever else is wrong with it."""
-    if not isinstance(item, dict):
-        return None
-    named = item.get("clause_id", str(item.get("flag", "")).rpartition("/R")[0])
-    return str(named) or None
-
-
-def _ground_again(requirements: RequirementsFile, bundles: dict[str, ClauseBundle]) -> list[str]:
-    """Bring each page up to date with the bundles, and name what is no longer grounded.
-
-    A Clause without a bundle is left alone: the Clause gate may refuse it only for now.
-    """
-    notes = []
-    for requirement in requirements.requirement:
-        if requirement.clause_id in bundles:
-            try:
-                requirement.page = ground(requirement.verbatim_quote, requirement.clause_id, bundles)
-            except NotGrounded as error:
-                notes.append(f"{requirement.id}: no longer grounded: {error}")
-    return notes
-
-
-def _read_batch(path: Path) -> list[object]:
-    batch = json.loads(path.read_text(encoding="utf-8"))
-    if not isinstance(batch, list):
-        raise ValueError(f"{path} is not a JSON list of Requirements")
-    json.dumps(batch, ensure_ascii=False).encode()  # half a surrogate pair fits no file
-    return batch
-
-
-def _read_log(path: Path) -> list[Failure]:
-    if not path.exists():
-        return []
-    lines = path.read_text(encoding="utf-8").splitlines()
-    return [Failure.model_validate_json(line) for line in lines]
-
-
-def _write_log(path: Path, failures: list[Failure]) -> None:
+def _report(grounded: GroundedSet, findings: list[Finding], path: Path) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text("".join(json.dumps(f.model_dump()) + "\n" for f in failures), encoding="utf-8")
+    listed = [finding.model_dump() for finding in findings]
+    path.write_text(json.dumps(listed, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+    black_box = sum(r.requirement.black_box for r in grounded.requirements)
+    print(
+        f"{len(grounded.requirements)} Requirements grounded, {black_box} of them black box; "
+        f"{len(grounded.permissions)} Permissions, {len(grounded.questions)} open questions."
+    )
+    counts = _count((f.kind for f in findings), get_args(FindingKind))
+    print("Findings: " + (", ".join(f"{n} {kind}" for kind, n in counts.items() if n) or "none"))
+    for finding in findings:
+        print(f"  {finding.kind}: {finding.about}: {finding.message}")
 
 
-def _metrics(requirements: RequirementsFile, logged: list[Failure]) -> dict[str, object]:
+def _metrics(requirements: RequirementsFile, citable: Citable) -> dict[str, object]:
     kept = requirements.requirement
+    cited = {i for item in [*kept, *requirements.permission] for i in item.cites}
+    binding = [s.id for s in citable.sentences() if citable.levels[s.id]]
     return {
         "requirements": len(kept),
-        "by_level": _count((r.normative_level for r in kept), get_args(NormativeLevel)),
-        "by_form": _count((r.form for r in kept), get_args(Form)),
+        "black_box": sum(r.black_box for r in kept),
+        "by_level": _count((r.strength for r in kept), get_args(NormativeLevel)),
         "by_status": _count((r.status for r in kept), get_args(Status)),
-        "critic": {
-            "flagged": sum(r.source == "miner" and bool(r.critic_notes) for r in kept),
-            "added": sum(r.source == "critic" for r in kept),
-        },
-        "rejected_log": _count((f.failure for f in logged), get_args(FailureKind)),
+        "permissions": len(requirements.permission),
+        "open_questions": len(requirements.question),
+        "binding_sentences": {"all": len(binding), "cited": sum(i in cited for i in binding)},
     }
 
 
