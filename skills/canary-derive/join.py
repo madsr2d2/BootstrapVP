@@ -373,16 +373,17 @@ def main(argv: list[str] | None = None) -> int:
             stopped = why
             break
         done.append(chunk.name)
-        print(f"After Chunk {number}: {len(join.parts)} originals, {len(join.made)} Requirements")
+        join.write(", ".join(done), out)  # kept should a later step stop
     if not stopped and len(derived) > 2:
         try:
             join.look_through()
+            join.write(", ".join(done), out)
         except Stopped as why:
             stopped = why
     if stopped:
-        print(f"Stopped after {len(done)} of {len(derived)} Chunks, nothing written: {stopped}", file=sys.stderr)
+        left = "the last match is" if len(done) == len(derived) else f"{len(derived) - len(done)} Chunks are"
+        print(f"Stopped, {left} still to do: {stopped}", file=sys.stderr)
         return 3
-    join.write(", ".join(done), out)
     if args.against:
         print(agreement(args.against, out))
     return 0

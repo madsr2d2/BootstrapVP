@@ -218,6 +218,13 @@ def test_the_cap_stops_it_before_the_call(skill):
     assert done.returncode == 3 and "over the cap" in done.stderr and skill.asked() == []
 
 
+def test_a_stopped_join_leaves_the_set_of_the_chunks_it_finished(skill):
+    costly = verdicts("M1", tokens=195_000)
+    done = skill.run(match(["001/R1", "002/R1"]), BOTH, costly, chunks="1 2 3")
+    assert done.returncode == 3 and "1 Chunks are still to do" in done.stderr
+    assert list(skill.joined()) == ["M1", "001/R2", "002/R2"]
+
+
 def test_two_orders_are_compared(skill):
     assert skill.run(match(["001/R1", "002/R1"]), BOTH, verdicts("M1")).returncode == 0
     again = (*[{}] * 3, match(["001/R1", "002/R1"], ["001/R2", "002/R2"]), BOTH, verdicts("M1"))
