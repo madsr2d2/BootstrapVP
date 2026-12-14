@@ -74,13 +74,15 @@ def main(argv: list[str] | None = None) -> int:
             return 0
         with _alone(args.requirements.parent):
             requirements = read_requirements(args.requirements)
-            ids, notes = requirements.replace(grounded, citable.clause_ids, citable.holds)
+            everything = Citable(list(chunks.values()), vocabulary)
+            ids, notes = requirements.replace(
+                grounded, citable.clause_ids, citable.holds, everything.clause_of
+            )
             for finding in findings:
                 if finding.kind != "refused":  # what is refused got no ID
                     finding.about = ids.get(finding.about, finding.about)
             requirements.frozen |= args.freeze
             write_requirements(args.requirements, requirements)
-            everything = Citable(list(chunks.values()), vocabulary)
             args.metrics.parent.mkdir(parents=True, exist_ok=True)
             args.metrics.write_text(json.dumps(_metrics(requirements, everything), indent=2) + "\n")
     except (OSError, ValueError) as error:

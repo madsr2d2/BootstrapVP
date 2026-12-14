@@ -37,7 +37,7 @@ The first prototype runs together took about 290,000 tokens. The last row took 1
 ## Consequences
 
 - `requirements.toml` gets a new schema. The 1,153 mined Requirements stay as a local comparison and are not migrated.
-- **An ID is `R<n>`, in printed order** by the Clause that most citations stand in, then the first sentence cited there. It is `<Clause ID>/R<n>` no more: a joined Requirement rests on many Clauses, and one of them in its name misleads. The Clause is a field now. Numbers are given anew with each run until `canary-ground --freeze` makes them final, when the whole Specification is joined. After that a new Requirement gets the next free number.
+- **An ID is `R<n>`, in printed order** by the Clause that most of the cited sentences stand in, then the first sentence cited there. It is `<Clause ID>/R<n>` no more: a joined Requirement rests on many Clauses, and one of them in its name misleads. `from` shows them all, so the Clause used for the order is no field of its own. Numbers are given anew with each run until `canary-ground --freeze` makes them final, when the whole Specification is joined. After that a new Requirement gets the next free number.
 - **`requirements.toml` is the only place where Requirements are read and reviewed.** Deriving and joining write working files with labels of their own, and a short report on the run.
 - Held-back Clauses stay out of every Chunk, as before. No Requirement may be derived from them until their gold is labelled.
 - Mining gold changes (#17): it marks what a Clause obliges, not how that is cut into Requirements, so recall does not depend on size.
@@ -62,7 +62,7 @@ The first prototype runs together took about 290,000 tokens. The last row took 1
 - **Findings are for a model or a human to judge**: a sentence with a binding word that nothing cites, with the reason if there is one; any other sentence without a reason; a `strength` other than the strongest level cited; a number in a cited sentence that no Requirement citing it holds.
 - **An ID is kept by likeness**: shared citations and shared wording of name and pass sentence count alike, and the most alike are paired first. Neither does alone. Two Requirements may cite the same sentence, and two reads word the same thing differently.
 - **Grounding a Chunk again replaces what came from its Clauses.** A review holds while the text is the same. A Requirement no longer derived goes, unless a human accepted or rejected it.
-- **A Requirement's Clause is the one most of the citations stand in.** It is mostly, not always, the one with the main rule.
+- **A Requirement's Clause is the one most of the sentences it cites stand in.** It is mostly, not always, the one with the main rule.
 - **Mining's commands are gone**: `canary-queue` and the `canary-mine` skill. The 1,153 mined Requirements are kept locally as `mined-requirements.toml`.
 
 ## As built: deriving one Chunk (#23)

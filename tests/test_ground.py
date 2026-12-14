@@ -120,7 +120,7 @@ def test_a_requirement_is_kept_with_the_clause_and_pages_of_what_it_cites(derivi
     assert deriving.ground(requirement("6.1-1", "6.2-1", "6.2-2", "Figure 1", "Clause 4.7")) == 0
 
     [kept] = deriving.kept()
-    assert (kept["id"], kept["clause"]) == ("R1", "6.2")  # most of it stands there
+    assert kept["id"] == "R1" and "clause" not in kept
     assert kept["pages"] == [1, 3, 4, 5]
     assert kept["from"] == ["6.1-1", "6.2-1", "6.2-2", "Figure 1", "Clause 4.7"]
     assert (kept["status"], kept["rejection_reason"]) == ("needs_review", "")
@@ -326,6 +326,21 @@ def test_derived_again_a_requirement_keeps_its_id_whatever_the_order(deriving, c
 LOCK = requirement("6.2-3", name="Lock", passes="The bolt is out.")
 
 
+def test_the_place_is_the_clause_most_sentences_stand_in_or_that_of_the_figure(deriving):
+    deriving.chunks(
+        clause("6.1", "Doors shall be."),
+        clause("6.2", "It shall close. It shall lock.", figures=("Door",)),
+        clause("6.3", "It shall open."),
+    )
+    deriving.ground(
+        requirement("6.3-1", name="Opens"),
+        requirement("Figure 1", name="Drawn"),
+        requirement("6.1-1", "6.2-2", "6.2-1", name="Closes"),
+        requirement("6.1-1", name="Is"),
+    )
+    assert [r["name"] for r in deriving.kept()] == ["Is", "Closes", "Drawn", "Opens"]
+
+
 def test_once_frozen_an_id_is_neither_changed_nor_reused(deriving, capsys):
     deriving.chunks(clause("6.2", "The door shall close in 5 s. The lamp shall be lit. It shall lock."))
     deriving.ground(*TWO, freeze=True)
@@ -403,7 +418,7 @@ def test_requirements_are_numbered_in_printed_order(deriving):
     deriving.chunks(*(clause(i, "It shall stop.") for i in ids))
     deriving.ground(*(requirement(f"{i}-1") for i in ids))
     printed = ["6", "6.9", "6.10", "10.1", "Annex A", "A.2", "A.10", "B.1"]
-    assert [r["clause"] for r in deriving.kept()] == printed
+    assert [r["from"] for r in deriving.kept()] == [[f"{i}-1"] for i in printed]
     assert deriving.ids() == [f"R{n}" for n in range(1, 9)]
 
 

@@ -12,7 +12,7 @@ import math
 import re
 import tomllib
 from collections import Counter
-from collections.abc import Callable, Iterable
+from collections.abc import Callable
 from difflib import SequenceMatcher
 from itertools import product
 from pathlib import Path
@@ -33,6 +33,10 @@ from canary.conversion.specification_profile import NormativeLevel
 
 Status = Literal["needs_review", "accepted", "rejected"]
 NonBlank = Annotated[str, StringConstraints(pattern=r"\S")]
+
+ClauseOf = Callable[[str], str | None]
+"""The Clause a cited Table or Figure is printed in; None for what is no evidence."""
+_SENTENCE = re.compile(r".+-\d+")
 
 SAME_REQUIREMENT = 0.5
 """Least likeness, of shared citations and wording alike, at which a Requirement derived again
@@ -103,8 +107,6 @@ class Requirement(DerivedRequirement):
 
     id: str
     """``R<n>``, in printed order; once the file is frozen, never changed or reused."""
-    clause: NonBlank
-    """The Clause that most of what it cites stands in."""
     pages: list[int]
     """1-based PDF pages of what it cites."""
     status: Status = "needs_review"
@@ -122,11 +124,20 @@ class Requirement(DerivedRequirement):
     def number(self) -> int:
         return int(self.id.removeprefix("R"))
 
-    @property
-    def place(self) -> tuple[tuple[int, ...], float]:
+    def clause(self, clause_of: ClauseOf) -> str:
+        """The Clause most of the sentences it cites stand in, the first of equals; of the Tables
+        and Figures if it cites no sentence."""
+        sentences = [i.rpartition("-")[0] for i in self.cites if _SENTENCE.fullmatch(i)]
+        clauses = sentences or [clause for i in self.cites if (clause := clause_of(i))]
+        if not clauses:
+            raise ValueError(f"{self.id} cites nothing that stands in a Clause")
+        return Counter(clauses).most_common(1)[0][0]
+
+    def place(self, clause_of: ClauseOf) -> tuple[tuple[int, ...], float]:
         """Where it stands in the Specification: its Clause, then the first sentence cited there."""
-        sentences = [re.fullmatch(rf"{re.escape(self.clause)}-(\d+)", i) for i in self.cites]
-        return clause_number(self.clause), min((int(s[1]) for s in sentences if s), default=math.inf)
+        clause = self.clause(clause_of)
+        numbers = [int(i.rpartition("-")[2]) for i in self.cites if _SENTENCE.fullmatch(i) and i.startswith(f"{clause}-")]
+        return clause_number(clause), min(numbers, default=math.inf)
 
 
 class Permission(DerivedPermission):
@@ -146,8 +157,6 @@ class GroundedRequirement(BaseModel):
 
     key: str
     """What the answer it came in calls it."""
-    clause_id: str
-    """The Clause that states its main rule."""
     pages: list[int]
     requirement: DerivedRequirement
 
@@ -190,7 +199,11 @@ class RequirementsFile(BaseModel):
         return self
 
     def replace(
-        self, grounded: GroundedSet, clause_ids: set[str], lies_in: Callable[[str], bool]
+        self,
+        grounded: GroundedSet,
+        clause_ids: set[str],
+        lies_in: Callable[[str], bool],
+        clause_of: ClauseOf,
     ) -> tuple[dict[str, str], list[str]]:
         """Put ``grounded`` in place of all that was derived from the same Clauses before.
 
@@ -199,8 +212,8 @@ class RequirementsFile(BaseModel):
         derived any more goes, unless a human decided on it. Until the file is frozen, all are
         then numbered in printed order. Returns the ID each key got, and what a reviewer should know.
         """
-        before = [r for r in self.requirement if r.clause in clause_ids]
-        others = [r for r in self.requirement if r.clause not in clause_ids]
+        before = [r for r in self.requirement if r.clause(clause_of) in clause_ids]
+        others = [r for r in self.requirement if r not in before]
         again = _pair(before, grounded.requirements)
         ids: dict[str, str] = {}
         notes: list[tuple[str, str]] = []
@@ -239,13 +252,13 @@ class RequirementsFile(BaseModel):
         self.uncited = [u for u in self.uncited if not lies_in(u.sentence)] + [
             KeptUncited(sentence=u.sentence, why=u.why) for u in grounded.uncited
         ]
-        renamed = {} if self.frozen else self._number_in_order()
+        renamed = {} if self.frozen else self._number_in_order(clause_of)
         ids = {key: renamed.get(name, name) for key, name in ids.items()}
         return ids, gone + [f"{renamed.get(name, name)}: {note}" for name, note in notes]
 
-    def _number_in_order(self) -> dict[str, str]:
+    def _number_in_order(self, clause_of: ClauseOf) -> dict[str, str]:
         """Number all from R1 in printed order; returns the new ID of each old one."""
-        self.requirement.sort(key=lambda r: (r.place, r.number))
+        self.requirement.sort(key=lambda r: (r.place(clause_of), r.number))
         renamed = {r.id: f"R{n}" for n, r in enumerate(self.requirement, start=1)}
         for requirement in self.requirement:
             requirement.id = renamed[requirement.id]
@@ -257,9 +270,8 @@ class RequirementsFile(BaseModel):
     def _number(self, new: GroundedRequirement) -> Requirement:
         self.last_number += 1
         return Requirement(
-            id=f"R{self.last_number}", clause=new.clause_id, pages=new.pages,
-            **new.requirement.model_dump(),
-        )  # fmt: skip
+            id=f"R{self.last_number}", pages=new.pages, **new.requirement.model_dump()
+        )
 
 
 def _pair(
@@ -299,12 +311,7 @@ def _update(old: Requirement, new: GroundedRequirement, notes: list[tuple[str, s
     if old.status != "needs_review":
         because = f" ({old.rejection_reason})" if old.rejection_reason else ""
         notes.append((old.id, f"its text changed, to review again; it was {old.status}{because}"))
-    return Requirement(id=old.id, clause=new.clause_id, pages=new.pages, **text)
-
-
-def main_clause(clause_ids: Iterable[str]) -> str:
-    """The Clause that most of what a Requirement cites stands in, the first of equals."""
-    return Counter(clause_ids).most_common(1)[0][0]
+    return Requirement(id=old.id, pages=new.pages, **text)
 
 
 def read_requirements(path: Path) -> RequirementsFile:
@@ -329,7 +336,7 @@ def write_requirements(path: Path, requirements: RequirementsFile) -> None:
     for requirement in sorted(requirements.requirement, key=lambda r: r.number):
         values = requirement.model_dump(by_alias=True)
         first = {name: values.pop(name) for name in ("id", "name", "strength", "rule")}
-        last = {name: values.pop(name) for name in ("clause", "from", "pages", "status", "rejection_reason")}
+        last = {name: values.pop(name) for name in ("from", "pages", "status", "rejection_reason")}
         parts.append(_table("[[requirement]]", first | values | last))
     for heading, items in (
         ("[[permission]]", requirements.permission),

@@ -26,7 +26,6 @@ from canary.mining.requirements import (
     OpenQuestion,
     Uncited,
     describe,
-    main_clause,
 )
 
 FindingKind = Literal["refused", "citation", "binding", "unexplained", "strength", "value"]
@@ -108,6 +107,10 @@ class Citable:
         """Those of the Chunks' own Clauses, in printed order."""
         own = (e for e in self.evidence.values() if e.clause_id in self.clause_ids)
         return [e for e in own if e.kind == "sentence"]
+
+    def clause_of(self, cited: str) -> str | None:
+        """The Clause a sentence, Table or Figure is printed in."""
+        return self.evidence[cited].clause_id if cited in self.evidence else None
 
     def holds(self, cited: str) -> bool:
         """Whether ``cited`` lies in the Chunks' own Clauses, or is one of them."""
@@ -210,7 +213,7 @@ def _ground(key: str, requirement: DerivedRequirement, citable: Citable) -> Grou
     evidence = [citable.evidence[i] for i in requirement.cites if i in citable.evidence]
     if not evidence:
         raise ValueError("it cites nothing that binds")
-    if not (own := [e.clause_id for e in evidence if citable.holds(e.id)]):
+    if not any(citable.holds(e.id) for e in evidence):
         raise ValueError("it cites nothing in these Chunks, only what is printed elsewhere")
     if all(_is_example(e) for e in evidence):
         raise ValueError("it rests on an example alone: cite the rule that the example shows")
@@ -218,7 +221,6 @@ def _ground(key: str, requirement: DerivedRequirement, citable: Citable) -> Grou
     pages |= {citable.context[i] for i in requirement.cites if i in citable.context}
     return GroundedRequirement(
         key=key,
-        clause_id=main_clause(own),
         pages=sorted(pages),
         requirement=requirement,
     )
