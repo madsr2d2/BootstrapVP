@@ -79,7 +79,7 @@ class Skill(FakeClaude):
         return self.run_script(
             "join.py", *chunks.split(), "--cap", str(cap), "--chunk-files", str(self.root / "chunks"),
             "--derived", str(self.root / "derive"), "--conversion", str(self.root),
-            "--out", str(self.root / out), *more, replies=replies,
+            "--out", str(self.root / out), "--at-once", "1", *more, replies=replies,
         )  # fmt: skip
 
     def answer(self, out: str = "join") -> dict:

@@ -3,7 +3,7 @@
     uv run python skills/canary-derive/join.py 010 011 012 --cap 150000
     uv run python skills/canary-derive/join.py all --cap 900000 --reverse --against out/join
 
-It starts from the first Chunk's Requirements and folds in one Chunk after the other: a model says
+It folds in the Chunks in printed order, several at a time: a model says
 which belong together, the merged ones are written from their original parts, and what changed is
 compared with the text and repaired. A last match looks through the whole list. Replies are kept as
 ``derive.py`` keeps them, so a stopped run, or one with a Chunk more, goes on where the last one was.
@@ -381,8 +381,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--cap", type=int, required=True, help="tokens the join may take in all")
     parser.add_argument("--reverse", action="store_true", help=f"last Chunk first, in {REVERSED_OUT}")
     parser.add_argument(
-        "--at-once", type=int, default=0, metavar="REQUIREMENTS",
-        help="fold several Chunks together, up to this many Requirements (an experiment, #30)",
+        "--at-once", type=int, default=100, metavar="REQUIREMENTS",
+        help="fold several Chunks together, up to this many Requirements (default %(default)s)",
     )  # fmt: skip
     parser.add_argument("--against", type=Path, help="another join to compare the result with")
     parser.add_argument("--model", default=MODEL)

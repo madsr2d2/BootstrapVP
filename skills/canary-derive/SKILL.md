@@ -45,7 +45,7 @@ Done when every Chunk has an `answer.json` and a `report.md` in `out/derive/`.
 uv run python skills/canary-derive/join.py <numbers, or all> --cap <tokens>
 ```
 
-It stops, goes on and keeps replies as `derive.py` does. A Chunk added later at the end costs only its own fold and the last match. To see how much the order decides, join once more from last to first, with a cap of its own:
+It stops, goes on and keeps replies as `derive.py` does. Chunks are matched together, up to 100 Requirements at a time (`--at-once`), so a Chunk added or derived anew changes its whole fold and those after it: derive all you want first, then join. To see how much the order decides, join once more from last to first, with a cap of its own:
 
 ```sh
 uv run python skills/canary-derive/join.py <the same numbers> --cap <tokens> --reverse --against out/join
