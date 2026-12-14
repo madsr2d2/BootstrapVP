@@ -1,25 +1,20 @@
 {
-  "requirements": 1153,
+  "requirements": 45,
+  "black_box": 27,
   "by_level": {
-    "SHALL": 1096,
-    "SHOULD": 5,
-    "MAY": 52
-  },
-  "by_form": {
-    "modal": 786,
-    "declarative": 367
+    "SHALL": 45,
+    "SHOULD": 0,
+    "MAY": 0
   },
   "by_status": {
-    "needs_review": 1153,
+    "needs_review": 45,
     "accepted": 0,
     "rejected": 0
   },
-  "critic": {
-    "flagged": 31,
-    "added": 12
-  },
-  "rejected_log": {
-    "not grounded": 0,
-    "invalid": 0
+  "permissions": 7,
+  "open_questions": 14,
+  "binding_sentences": {
+    "all": 563,
+    "cited": 171
   }
 }

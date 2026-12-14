@@ -11,9 +11,9 @@ A merge keeps everything: every condition, exception, limit, value and direction
 - **internal**: those of the watched things that cannot be seen at an interface of the design, such as a counter or a state. Empty if everything can be seen. Prefer what can be seen: a counter usually shows in what the design does.
 - **when**: the situation that triggers the check, in one sentence. Leave out what is expected.
 - **passes**: the expected outcome, in one sentence. Leave out the situation and the reasons; `rule` and `when` have them.
-- **parameters**: only what a test varies, each with its values. What is fixed belongs in the rule.
+- **parameters**: what a test varies, each with its values. This is the coverage list of the checker: full coverage is every combination of values that the rule allows. So give each parameter a short, closed list of values that could fail differently, such as each case of the rule, the limits of a range and one value between them. Say where a value goes only with some values of another parameter. Leave out what cannot change the outcome. What is fixed belongs in the rule.
 
-For the door: watches "door position, against the time since the request"; internal none; when "a request arrives while the lift stands still"; passes "the door is closed within 5 s"; parameters "floor (all); supply (steady, dipping)".
+For the door: watches "door position, against the time since the request"; internal none; when "a request arrives while the lift stands still"; passes "the door is closed within 5 s"; parameters "floor (lowest, one between, highest); supply (steady, dipping)".
 
 ## Answer
 

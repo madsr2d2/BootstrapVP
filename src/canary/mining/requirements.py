@@ -8,6 +8,7 @@ Requirements it keeps the bare Permissions, the open questions, and why a senten
 from __future__ import annotations
 
 import json
+import math
 import re
 import tomllib
 from collections import Counter
@@ -40,6 +41,7 @@ keeps its ID."""
 _HEADER = """\
 # Requirements, written by canary-ground. Review each one by setting its status to
 # "accepted", or to "rejected" with a rejection_reason. Comments are not kept.
+# Until frozen is true, the IDs are numbered anew in printed order with every run.
 """
 
 
@@ -64,7 +66,8 @@ class DerivedRequirement(_Cites):
     when: NonBlank
     passes: NonBlank
     parameters: list[NonBlank]
-    """What a test varies. Suggestions, not the Specification's words."""
+    """What a test varies, each with its values: the checker's coverage list. Full coverage is
+    every combination the rule allows. Suggestions, not the Specification's words."""
 
     @property
     def black_box(self) -> bool:
@@ -99,7 +102,9 @@ class Requirement(DerivedRequirement):
     model_config = ConfigDict(extra="forbid")
 
     id: str
-    """``<Clause ID>/R<n>``, never changed or reused."""
+    """``R<n>``, in printed order; once the file is frozen, never changed or reused."""
+    clause: NonBlank
+    """The Clause that most of what it cites stands in."""
     pages: list[int]
     """1-based PDF pages of what it cites."""
     status: Status = "needs_review"
@@ -107,19 +112,21 @@ class Requirement(DerivedRequirement):
 
     @model_validator(mode="after")
     def _consistent(self) -> Requirement:
-        if not re.fullmatch(r".*\S/R[1-9]\d*", self.id):
+        if not re.fullmatch(r"R[1-9]\d*", self.id):
             raise ValueError(f"{self.id} is no Requirement ID")
         if (self.status == "rejected") != bool(self.rejection_reason.strip()):
             raise ValueError(f"{self.id}: a rejected Requirement, and no other, needs a reason")
         return self
 
     @property
-    def clause_id(self) -> str:
-        return self.id.rpartition("/R")[0]
+    def number(self) -> int:
+        return int(self.id.removeprefix("R"))
 
     @property
-    def number(self) -> int:
-        return int(self.id.rpartition("/R")[2])
+    def place(self) -> tuple[tuple[int, ...], float]:
+        """Where it stands in the Specification: its Clause, then the first sentence cited there."""
+        sentences = [re.fullmatch(rf"{re.escape(self.clause)}-(\d+)", i) for i in self.cites]
+        return clause_number(self.clause), min((int(s[1]) for s in sentences if s), default=math.inf)
 
 
 class Permission(DerivedPermission):
@@ -160,12 +167,14 @@ class RequirementsFile(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
+    frozen: bool = False
+    """Whether the IDs are final, so that testbenches can name them."""
+    last_number: int = 0
+    """The highest number given out, so that one deleted is never reused."""
     requirement: list[Requirement] = []
     permission: list[Permission] = []
     question: list[KeptQuestion] = []
     uncited: list[KeptUncited] = []
-    last_number: dict[str, int] = {}
-    """The highest number each Clause has given out, so that one deleted is never reused."""
 
     @model_validator(mode="after")
     def _ids_are_unique(self) -> RequirementsFile:
@@ -174,8 +183,7 @@ class RequirementsFile(BaseModel):
             if requirement.id in seen:
                 raise ValueError(f"the ID {requirement.id} is used twice")
             seen.add(requirement.id)
-            last = self.last_number.get(requirement.clause_id, 0)
-            self.last_number[requirement.clause_id] = max(last, requirement.number)
+            self.last_number = max(self.last_number, requirement.number)
         for permission in self.permission:
             if unknown := [i for i in permission.requirements if i not in seen]:
                 raise ValueError(f"a permission names the unknown Requirement {unknown[0]}")
@@ -188,14 +196,15 @@ class RequirementsFile(BaseModel):
 
         ``lies_in`` tells whether a citation lies in one of ``clause_ids``. A Requirement
         derived again keeps its ID, and its review if its text is the same. One that is not
-        derived any more goes, unless a human decided on it. Returns the ID each key got, and
-        what a reviewer should know.
+        derived any more goes, unless a human decided on it. Until the file is frozen, all are
+        then numbered in printed order. Returns the ID each key got, and what a reviewer should know.
         """
-        before = [r for r in self.requirement if r.clause_id in clause_ids]
-        others = [r for r in self.requirement if r.clause_id not in clause_ids]
+        before = [r for r in self.requirement if r.clause in clause_ids]
+        others = [r for r in self.requirement if r.clause not in clause_ids]
         again = _pair(before, grounded.requirements)
         ids: dict[str, str] = {}
-        notes: list[str] = []
+        notes: list[tuple[str, str]] = []
+        gone: list[str] = []
         now: list[Requirement] = []
         for new in grounded.requirements:
             old = again.get(new.key)
@@ -206,10 +215,10 @@ class RequirementsFile(BaseModel):
             if old.id in ids.values():
                 continue
             if old.status == "needs_review":
-                notes.append(f"{old.id}: not derived any more, removed: {old.name}")
+                gone.append(f"{old.id}: not derived any more, removed: {old.name}")
             else:
                 now.append(old)
-                notes.append(f"{old.id}: not derived any more, kept because it is {old.status}")
+                notes.append((old.id, f"not derived any more, kept because it is {old.status}"))
         self.requirement = others + now
 
         kept = {r.id for r in self.requirement}
@@ -230,14 +239,27 @@ class RequirementsFile(BaseModel):
         self.uncited = [u for u in self.uncited if not lies_in(u.sentence)] + [
             KeptUncited(sentence=u.sentence, why=u.why) for u in grounded.uncited
         ]
-        return ids, notes
+        renamed = {} if self.frozen else self._number_in_order()
+        ids = {key: renamed.get(name, name) for key, name in ids.items()}
+        return ids, gone + [f"{renamed.get(name, name)}: {note}" for name, note in notes]
+
+    def _number_in_order(self) -> dict[str, str]:
+        """Number all from R1 in printed order; returns the new ID of each old one."""
+        self.requirement.sort(key=lambda r: (r.place, r.number))
+        renamed = {r.id: f"R{n}" for n, r in enumerate(self.requirement, start=1)}
+        for requirement in self.requirement:
+            requirement.id = renamed[requirement.id]
+        for permission in self.permission:
+            permission.requirements = [renamed[i] for i in permission.requirements]
+        self.last_number = len(self.requirement)
+        return renamed
 
     def _number(self, new: GroundedRequirement) -> Requirement:
-        number = self.last_number.get(new.clause_id, 0) + 1
-        self.last_number[new.clause_id] = number
+        self.last_number += 1
         return Requirement(
-            id=f"{new.clause_id}/R{number}", pages=new.pages, **new.requirement.model_dump()
-        )
+            id=f"R{self.last_number}", clause=new.clause_id, pages=new.pages,
+            **new.requirement.model_dump(),
+        )  # fmt: skip
 
 
 def _pair(
@@ -270,14 +292,14 @@ def _wording(requirement: DerivedRequirement) -> list[str]:
     return re.findall(r"\w+", f"{requirement.name} {requirement.passes}".lower())
 
 
-def _update(old: Requirement, new: GroundedRequirement, notes: list[str]) -> Requirement:
+def _update(old: Requirement, new: GroundedRequirement, notes: list[tuple[str, str]]) -> Requirement:
     text = new.requirement.model_dump()
     if text == {name: getattr(old, name) for name in text}:
         return old.model_copy(update={"pages": new.pages})
     if old.status != "needs_review":
         because = f" ({old.rejection_reason})" if old.rejection_reason else ""
-        notes.append(f"{old.id}: its text changed, to review again; it was {old.status}{because}")
-    return Requirement(id=old.id, pages=new.pages, **text)
+        notes.append((old.id, f"its text changed, to review again; it was {old.status}{because}"))
+    return Requirement(id=old.id, clause=new.clause_id, pages=new.pages, **text)
 
 
 def main_clause(clause_ids: Iterable[str]) -> str:
@@ -298,14 +320,16 @@ def read_requirements(path: Path) -> RequirementsFile:
 
 
 def write_requirements(path: Path, requirements: RequirementsFile) -> None:
-    """Write them in Clause order, then by number, one field per line."""
-    parts = [_HEADER]
-    for requirement in sorted(
-        requirements.requirement, key=lambda r: (clause_number(r.clause_id), r.number)
-    ):
+    """Write them in the order of their numbers, one field per line."""
+    parts = [
+        _HEADER
+        + f"frozen = {_value(requirements.frozen)}\n"
+        + f"last_number = {requirements.last_number}  # the highest ever given out: never lower it\n"
+    ]
+    for requirement in sorted(requirements.requirement, key=lambda r: r.number):
         values = requirement.model_dump(by_alias=True)
         first = {name: values.pop(name) for name in ("id", "name", "strength", "rule")}
-        last = {name: values.pop(name) for name in ("from", "pages", "status", "rejection_reason")}
+        last = {name: values.pop(name) for name in ("clause", "from", "pages", "status", "rejection_reason")}
         parts.append(_table("[[requirement]]", first | values | last))
     for heading, items in (
         ("[[permission]]", requirements.permission),
@@ -314,11 +338,6 @@ def write_requirements(path: Path, requirements: RequirementsFile) -> None:
     ):
         for item in items:
             parts.append(_table(heading, item.model_dump(by_alias=True)))
-    numbers = sorted(requirements.last_number.items(), key=lambda item: clause_number(item[0]))
-    parts.append(
-        "# The highest number each Clause has given out: never lower one.\n"
-        + _table("[last_number]", {json.dumps(clause_id): n for clause_id, n in numbers})
-    )
     path.parent.mkdir(parents=True, exist_ok=True)
     whole = path.with_suffix(".tmp")  # so that no other run reads it half written
     whole.write_text("\n".join(parts), encoding="utf-8")

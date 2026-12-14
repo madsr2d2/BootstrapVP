@@ -37,7 +37,7 @@ uv run python skills/canary-derive/derive.py <number> --cap <tokens>
 
 A run may take ten minutes. Exit code 3 means it stopped, at the cap or at a failed call, and says which. Every reply is kept, so the same command goes on from there. Raise the cap only with the user's consent. To derive a Chunk anew, give another `--out`: the kept replies are paid for, so leave them.
 
-Done when every Chunk has an `answer.json` and a `requirements.md` in `out/derive/`.
+Done when every Chunk has an `answer.json` and a `report.md` in `out/derive/`.
 
 ## 4. Join
 
@@ -51,14 +51,16 @@ It stops, goes on and keeps replies as `derive.py` does. A Chunk added later at 
 uv run python skills/canary-derive/join.py <the same numbers> --cap <tokens> --reverse --against out/join
 ```
 
-Then put the joined set in `specs/local/requirements.toml`, naming the same Chunks:
+Then put the joined set in `specs/local/requirements.toml`, the one file where Requirements are read and reviewed, naming the same Chunks:
 
 ```sh
 uv run canary-ground out/join/answer.json --of <the same numbers>
 ```
 
+This numbers the Requirements `R1`, `R2` and on in printed order, anew with each run. `--freeze` makes the numbers final, for testbenches to name: use it only when the whole Specification is joined and the user says so. Labels such as `010/R3` and `M7` are only for the work in `out/`.
+
 Done when `canary-ground` has written the joined set, and every `binding` finding it prints is in your report.
 
 ## 5. Report
 
-Give the counts the scripts print: Requirements, black box, Permissions, open questions, findings left and rejected, merges and covered Requirements, matches not carried out, tokens, and the agreement of the two orders if both ran. Point the user to `out/join/requirements.md`, where what needs a human comes after the Requirements. `out/join/made-of.json` names the originals of each Requirement, so that a merge can be undone.
+Give the counts the scripts print: Requirements, black box, Permissions, open questions, findings left and rejected, merges and covered Requirements, matches not carried out, tokens, and the agreement of the two orders if both ran. Point the user to `specs/local/requirements.toml` for the Requirements, Permissions and open questions, and to `out/join/report.md` for what the run rejected, refused, answered and merged. `out/join/made-of.json` names the originals of each Requirement, so that a merge can be undone.

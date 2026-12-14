@@ -245,35 +245,23 @@ class RequirementSet:
         return [figure for name, figure in found.items() if name in wanted]
 
     def report(self, title: str, out: Path, more: Iterable[tuple[str, list[str]]] = ()) -> None:
-        """``answer.json`` for ``canary-ground``, ``requirements.md`` to read."""
+        """``answer.json`` for ``canary-ground``, and ``report.md`` on the run: what a reviewer
+        cannot see in ``requirements.toml``."""
         grounded, findings = ground(self.answer, self.citable)
         (out / "answer.json").write_text(json.dumps(self.answer, ensure_ascii=False, indent=1) + "\n")
-        lines = [f"# Requirements of {title}"]
-        for item in grounded.requirements:
-            r = item.requirement
-            lines += [
-                f"## {item.key} {r.name} ({r.strength})", r.rule,
-                "\n".join([
-                    f"- Watches: {r.watches}",
-                    f"- Internal: {'; '.join(r.internal) or 'nothing, black box'}",
-                    f"- When: {r.when}", f"- Passes: {r.passes}",
-                    f"- Parameters: {'; '.join(r.parameters) or 'none'}", f"- From: {', '.join(r.cites)}",
-                ]),
-            ]  # fmt: skip
+        lines = [f"# How the Requirements of {title} were made"]
+        names = {r.key: f"{r.key} {r.requirement.name}" for r in grounded.requirements}
         for heading, items in (
-            ("Permissions", [f"{p.permission} ({', '.join(p.cites)})" for p in grounded.permissions]),
-            ("Open questions", [f"{q.question} ({', '.join(q.cites)})" for q in grounded.questions]),
-            ("Still found by code", [f"{f.kind}: {f.about}: {f.message}" for f in findings]),
-            ("Changed after the last Comparison", sorted(self.unchecked)),
+            ("Still found by code", [f"{f.kind}: {names.get(f.about, f.about)}: {f.message}" for f in findings]),
+            ("Changed after the last Comparison", [names.get(i, i) for i in sorted(self.unchecked)]),
             ("Findings the repair rejected", [
-                f"{f['id']} {f['kind']} {f.get('sentence', '')}: {f['fix']} **Rejected:** {f['why_rejected']}"
+                f"{names.get(f['id'], f['id'])}: {f['kind']} {f.get('sentence', '')}: {f['fix']} **Rejected:** {f['why_rejected']}"
                 for f in self.rejected
             ]),
             *more,
-            ("Cited by none", [f"{u.sentence}: {u.why}" for u in grounded.uncited]),
         ):  # fmt: skip
             lines += [f"# {heading}", "\n".join(f"- {item}" for item in items) or "None."]
-        (out / "requirements.md").write_text("\n\n".join(lines) + "\n")
+        (out / "report.md").write_text("\n\n".join(lines) + "\n")
         black_box = sum(r.requirement.black_box for r in grounded.requirements)
         print(
             f"{title}: {len(grounded.requirements)} Requirements, {black_box} black box; "
@@ -281,7 +269,7 @@ class RequirementSet:
             f"{len(findings)} findings left by code; {len(self.rejected)} rejected by the repair; "
             f"{len(self.unchecked)} changed after the last Comparison; {self.model.used()} tokens."
         )
-        print(f"Wrote {out / 'requirements.md'} and {out / 'answer.json'}")
+        print(f"Wrote {out / 'report.md'} and {out / 'answer.json'}")
 
 
 def as_written(grounded: GroundedSet) -> dict[str, dict]:

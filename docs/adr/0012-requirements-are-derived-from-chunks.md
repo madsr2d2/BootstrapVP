@@ -24,7 +24,7 @@ The first prototype runs together took about 290,000 tokens. The last row took 1
 - **The model plans before it writes**: it notes each behaviour, sorts them into checkers, and then writes one Requirement per checker. A Requirement once written is hard to extend, so without a plan it starts a new one instead.
 - **A bare permission is not a Requirement.** No design can fail it. It goes to a list of its own, so that no checker flags what is allowed. Its limit ("not before ...") is a Requirement.
 - **Every sentence nothing cites has a reason.** One fault of the prototype was a mandatory limit stated without "shall" and silently left out.
-- **Its fields**: `rule` (everything fixed, also tables), `watches` (what is compared with what), `internal` (the watched things no interface shows), `when` (only the situation), `passes` (only the outcome), `parameters` (what a test varies), the Normative level, and its citations. Values in `parameters` are suggestions for a test, not the Specification's words.
+- **Its fields**: `rule` (everything fixed, also tables), `watches` (what is compared with what), `internal` (the watched things no interface shows), `when` (only the situation), `passes` (only the outcome), `parameters` (what a test varies, with a closed list of values: the checker's coverage list, fully covered by every combination the rule allows), the Normative level, and its citations. Values in `parameters` are suggestions for a test, not the Specification's words.
 - **An empty `internal` makes it a black-box Requirement.** It can be checked on any design from outside.
 - **Sentences, Tables and Figures are all evidence**, also a Table or Figure the Chunk refers to in another Clause. Informative text is not. A Figure captioned as an example is cited beside the rule it shows, never alone.
 - **The model cites numbers, not quotes.** Code numbers the sentences and looks the text up, so a quote cannot be wrong. The chain from Requirement to printed page stays unbroken. This replaces exact Grounding of copied quotes.
@@ -37,7 +37,8 @@ The first prototype runs together took about 290,000 tokens. The last row took 1
 ## Consequences
 
 - `requirements.toml` gets a new schema. The 1,153 mined Requirements stay as a local comparison and are not migrated.
-- An ID still reads `<Clause ID>/R<n>`. The Clause is the one that states the main rule, and the other citations may lie elsewhere.
+- **An ID is `R<n>`, in printed order** by the Clause that most citations stand in, then the first sentence cited there. It is `<Clause ID>/R<n>` no more: a joined Requirement rests on many Clauses, and one of them in its name misleads. The Clause is a field now. Numbers are given anew with each run until `canary-ground --freeze` makes them final, when the whole Specification is joined. After that a new Requirement gets the next free number.
+- **`requirements.toml` is the only place where Requirements are read and reviewed.** Deriving and joining write working files with labels of their own, and a short report on the run.
 - Held-back Clauses stay out of every Chunk, as before. No Requirement may be derived from them until their gold is labelled.
 - Mining gold changes (#17): it marks what a Clause obliges, not how that is cut into Requirements, so recall does not depend on size.
 - canary itself still makes no LLM calls, and Specification text still goes to Claude only (ADR 0001).
@@ -61,7 +62,7 @@ The first prototype runs together took about 290,000 tokens. The last row took 1
 - **Findings are for a model or a human to judge**: a sentence with a binding word that nothing cites, with the reason if there is one; any other sentence without a reason; a `strength` other than the strongest level cited; a number in a cited sentence that no Requirement citing it holds.
 - **An ID is kept by likeness**: shared citations and shared wording of name and pass sentence count alike, and the most alike are paired first. Neither does alone. Two Requirements may cite the same sentence, and two reads word the same thing differently.
 - **Grounding a Chunk again replaces what came from its Clauses.** A review holds while the text is the same. A Requirement no longer derived goes, unless a human accepted or rejected it.
-- **The Clause in an ID is the one most of the citations stand in.** It is mostly, not always, the one with the main rule.
+- **A Requirement's Clause is the one most of the citations stand in.** It is mostly, not always, the one with the main rule.
 - **Mining's commands are gone**: `canary-queue` and the `canary-mine` skill. The 1,153 mined Requirements are kept locally as `mined-requirements.toml`.
 
 ## As built: deriving one Chunk (#23)

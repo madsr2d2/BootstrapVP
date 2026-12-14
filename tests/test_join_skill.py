@@ -89,7 +89,7 @@ class Skill(FakeClaude):
         return {r["id"]: r for r in self.answer()["requirements"]}
 
     def report(self) -> str:
-        return (self.root / "join/requirements.md").read_text()
+        return (self.root / "join/report.md").read_text()
 
 
 @pytest.fixture
@@ -112,7 +112,7 @@ def test_what_belongs_together_is_written_from_its_parts_and_compared(skill):
     assert "[1-1] The front door shall" in skill.text(3) and "It should shine" not in skill.text(3)
     [permission] = skill.answer()["permissions"]
     assert permission["requirements"] == ["M1", "001/R2"]
-    assert "M1: 001/R1, 002/R1" in skill.report()
+    assert "M1 Doors close: written from 001/R1 Front; 002/R1 Rear" in skill.report()
     assert "door" not in done.stdout.lower()  # counts only
 
 
@@ -186,7 +186,7 @@ def test_a_contradiction_becomes_an_open_question(skill):
     done = skill.run(match(contradictions=[{"between": ["001/R1", "002/R1"], "what": "5 s or 7 s."}]))
     assert done.returncode == 0, done.stderr
     question = skill.answer()["questions"][-1]
-    assert question["question"] == "001/R1, 002/R1 contradict each other: 5 s or 7 s."
+    assert question["question"] == '"Front", "Rear" contradict each other: 5 s or 7 s.'
     assert question["from"] == ["1-1", "2-1"]
 
 

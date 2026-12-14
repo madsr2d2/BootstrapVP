@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
 from collections.abc import Iterable
 from dataclasses import dataclass, field
@@ -58,6 +59,8 @@ class Join(RequirementSet):
     """Matches that were not carried out, with the reason."""
     tried: set[frozenset[str]] = field(default_factory=set)
     """Parts that were found not to be one, so that they are not written again."""
+    names: dict[str, dict] = field(default_factory=dict)
+    """Every merged Requirement there ever was, for its name."""
     merged: int = 0
     asked: int = 0
 
@@ -165,6 +168,7 @@ class Join(RequirementSet):
                 self.tried.add(frozenset(parts))
                 self._refuse("merge", names, why)
                 continue
+            self.names[name] = written
             self.made[name] = Made(
                 of=parts,
                 covers=list(dict.fromkeys(i for m in made for i in m.covers)),
@@ -279,17 +283,28 @@ class Join(RequirementSet):
     def _refuse(self, what: str, names: list[str], why: str) -> None:
         self.refused.append(f"{what} {', '.join(names)}: {why}")
 
+    def _by_name(self, text: str) -> str:
+        """``text`` with each working ID replaced by the name of what it stands for."""
+        names = {i: r["name"] for i, r in (self.parts | self.names | self._by_id()).items()}
+        return re.sub(r"\b(?:\d{3}/R|M)\d+\b", lambda m: f"\"{names[m[0]]}\"" if m[0] in names else m[0], text)
+
     def write(self, title: str, out: Path) -> None:
+        in_work = self.answer["questions"]
+        self.answer["questions"] = [q | {"question": self._by_name(q["question"])} for q in in_work]
+        requirements = self._by_id()
         self.report(title, out, [
             ("Answered by the join", [
-                f"{a['asked']} **{a['answer']}** ({', '.join(a['by'])})" for a in self.answered
+                self._by_name(f"{a['asked']} **{a['answer']}** ({', '.join(a['by'])})") for a in self.answered
             ]),
             ("Made of several", [
-                f"{i}: {', '.join(m.of)}" + (f"; covers {', '.join(m.covers)}" if m.covers else "")
+                f"{i} {requirements[i]['name']}: written from "
+                + "; ".join(f"{o} {self.parts[o]['name']}" for o in m.of)
+                + "".join(f"; covers {o} {self.parts[o]['name']}" for o in m.covers)
                 for i, m in self.made.items() if len(m.of) > 1 or m.covers
             ]),
-            ("Matches not carried out", self.refused),
+            ("Matches not carried out", [self._by_name(why) for why in self.refused]),
         ])  # fmt: skip
+        self.answer["questions"] = in_work
         record = {
             "made": {i: {"of": m.of, "covers": m.covers} for i, m in self.made.items()},
             "parts": self.parts,

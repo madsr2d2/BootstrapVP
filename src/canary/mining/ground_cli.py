@@ -3,7 +3,8 @@
 The answer is a JSON object with the lists ``requirements``, ``permissions``, ``questions`` and
 ``uncited``, as a model hands it in. What is grounded takes the place of all that was derived from
 the same Chunks before, in ``requirements.toml``, where a Requirement derived again keeps its ID.
-With ``--check`` nothing is kept, as for a Chunk that is still to be joined with the others. Every
+With ``--check`` nothing is kept, as for a Chunk that is still to be joined with the others. The IDs
+follow the printed order and may change with every run until ``--freeze`` makes them final. Every
 finding is printed and written as JSON, for the next model call or a reviewer. Both files hold
 licensed text and stay local (ADR 0001); the metrics are counts only.
 """
@@ -50,6 +51,9 @@ def main(argv: list[str] | None = None) -> int:
         help=f"the numbers of the Chunks it was derived from, or '{ALL}'",
     )
     parser.add_argument("--check", action="store_true", help="only write the findings")
+    parser.add_argument(
+        "--freeze", action="store_true", help="make the IDs final, once the whole Specification is joined"
+    )
     parser.add_argument("--chunks", type=Path, default=DEFAULT_CHUNKS)
     parser.add_argument("--conversion", type=Path, default=DEFAULT_CONVERSION)
     parser.add_argument("--requirements", type=Path, default=DEFAULT_REQUIREMENTS)
@@ -74,6 +78,7 @@ def main(argv: list[str] | None = None) -> int:
             for finding in findings:
                 if finding.kind != "refused":  # what is refused got no ID
                     finding.about = ids.get(finding.about, finding.about)
+            requirements.frozen |= args.freeze
             write_requirements(args.requirements, requirements)
             everything = Citable(list(chunks.values()), vocabulary)
             args.metrics.parent.mkdir(parents=True, exist_ok=True)

@@ -71,10 +71,10 @@ class Deriving:
         )  # fmt: skip
         assert code == 0
 
-    def ground(self, *requirements: object, of: str = "all", check: bool = False, **lists) -> int:
+    def ground(self, *requirements: object, of: str = "all", check: bool = False, freeze: bool = False, **lists) -> int:
         path = self.root / "answer.json"
         path.write_text(json.dumps({"requirements": requirements, **lists}))
-        return main([*self.arguments(path, of), *(["--check"] if check else [])])
+        return main([*self.arguments(path, of), *(["--check"] if check else []), *(["--freeze"] if freeze else [])])
 
     def arguments(self, answer: Path, of: str = "all") -> list[str]:
         return [
@@ -120,7 +120,7 @@ def test_a_requirement_is_kept_with_the_clause_and_pages_of_what_it_cites(derivi
     assert deriving.ground(requirement("6.1-1", "6.2-1", "6.2-2", "Figure 1", "Clause 4.7")) == 0
 
     [kept] = deriving.kept()
-    assert kept["id"] == "6.2/R1"  # most of it stands there
+    assert (kept["id"], kept["clause"]) == ("R1", "6.2")  # most of it stands there
     assert kept["pages"] == [1, 3, 4, 5]
     assert kept["from"] == ["6.1-1", "6.2-1", "6.2-2", "Figure 1", "Clause 4.7"]
     assert (kept["status"], kept["rejection_reason"]) == ("needs_review", "")
@@ -147,7 +147,7 @@ def test_what_cannot_be_cited_is_taken_off_and_the_rest_is_kept(deriving, cited,
 
     assert deriving.kept()[0]["from"] == ["6.2-1"]
     [(_, about, message)] = deriving.findings("citation")
-    assert about == "6.2/R1" and cited in message and reason in message
+    assert about == "R1" and cited in message and reason in message
 
 
 def test_a_requirement_needs_something_that_binds(deriving):
@@ -178,7 +178,7 @@ def test_an_invalid_requirement_is_refused_and_the_others_are_kept(deriving):
         requirement("6.2-2", id="R9"),
         requirement("6.2-2", id="R9"),
     )
-    assert deriving.ids() == ["6.2/R1"]
+    assert deriving.ids() == ["R1"]
     refused = deriving.findings("refused")
     assert [about for _, about, _ in refused] == ["R1", "R2", "R3", "R9"]
     for (_, _, message), named in zip(refused, ["passes", "strength", "rule", "used twice"], strict=True):
@@ -239,7 +239,7 @@ def test_where_labels_bind_the_label_gives_the_text_below_it_its_level(deriving)
     )  # fmt: skip
     deriving.ground(requirement("3.1-3", strength="MAY"), requirement("3.1-5", strength="MAY"))
     [(_, about, message)] = deriving.findings("strength")
-    assert about == "3.1/R1" and "SHALL" in message
+    assert about == "R1" and "SHALL" in message
     assert [about for _, about, _ in deriving.findings("binding")] == ["3.1-2", "3.1-4"]
     assert [about for _, about, _ in deriving.findings("unexplained")] == ["3.1-1"]
 
@@ -253,7 +253,7 @@ def test_a_value_no_requirement_holds_is_reported(deriving):
         requirement("6.2-1", name="Beeps", parameters=["beeps (5)"]),
     )
     values = deriving.findings("value")
-    assert {about for _, about, _ in values} == {"6.2/R1", "6.2/R2"}
+    assert {about for _, about, _ in values} == {"R1", "R2"}
     assert all("6.2-1 has 8, which" in message for _, _, message in values)
 
 
@@ -289,7 +289,7 @@ def test_a_permission_names_the_requirements_whose_checkers_must_allow_it(derivi
         ],
     )
     [kept] = deriving.file()["permission"]
-    assert kept["requirements"] == ["6.2/R1"] and kept["from"] == ["6.2-2"]
+    assert kept["requirements"] == ["R1"] and kept["from"] == ["6.2-2"]
     refused = {about: message for _, about, message in deriving.findings("refused")}
     assert "M5, which is not kept" in refused["permission 2"]
     assert "nothing in these Chunks" in refused["permission 3"]
@@ -312,23 +312,39 @@ TWO = (
 def test_derived_again_a_requirement_keeps_its_id_whatever_the_order(deriving, capsys):
     deriving.chunks(clause("6.2", "The door shall close in 5 s. The lamp shall be lit."))
     deriving.ground(*TWO)
-    assert [(r["id"], r["name"]) for r in deriving.kept()] == [("6.2/R1", "Closing"), ("6.2/R2", "Lamp")]
+    assert [(r["id"], r["name"]) for r in deriving.kept()] == [("R1", "Closing"), ("R2", "Lamp")]
 
     # Cited the other way round, and both reworded: the wording tells them apart.
     closing = requirement("6.2-1", "6.2-2", name="Closing in time", passes="The door is closed within 5 s.")
     lamp = requirement("6.2-1", name="Lamp signal", passes="The lamp is lit while the door is open.")
     deriving.ground(lamp, closing)
     assert [(r["id"], r["name"]) for r in deriving.kept()] == [
-        ("6.2/R1", "Closing in time"), ("6.2/R2", "Lamp signal")
+        ("R1", "Closing in time"), ("R2", "Lamp signal")
     ]  # fmt: skip
 
 
-def test_what_is_not_derived_any_more_goes_and_its_id_is_not_reused(deriving, capsys):
+LOCK = requirement("6.2-3", name="Lock", passes="The bolt is out.")
+
+
+def test_once_frozen_an_id_is_neither_changed_nor_reused(deriving, capsys):
     deriving.chunks(clause("6.2", "The door shall close in 5 s. The lamp shall be lit. It shall lock."))
-    deriving.ground(*TWO)
-    deriving.ground(TWO[0], requirement("6.2-3", name="Lock", passes="The bolt is out."))
-    assert deriving.ids() == ["6.2/R1", "6.2/R3"]
-    assert "6.2/R2: not derived any more, removed" in capsys.readouterr().out
+    deriving.ground(*TWO, freeze=True)
+    deriving.ground(TWO[0], LOCK)
+    assert deriving.ids() == ["R1", "R3"]
+    assert "R2: not derived any more, removed" in capsys.readouterr().out
+
+
+def test_until_frozen_the_ids_follow_the_printed_order(deriving):
+    deriving.chunks(clause("6.2", "The door shall close in 5 s. The lamp shall be lit. It shall lock. It may creak."))
+    may = permission("6.2-4", requirements=["R1"])
+    deriving.ground(LOCK, permissions=[may])
+    deriving.edit('"needs_review"', '"accepted"')
+
+    deriving.ground(LOCK, TWO[0], permissions=[may])
+    assert [(r["id"], r["name"], r["status"]) for r in deriving.kept()] == [
+        ("R1", "Closing", "needs_review"), ("R2", "Lock", "accepted")
+    ]  # fmt: skip
+    assert deriving.file()["permission"][0]["requirements"] == ["R2"]
 
 
 def test_a_review_holds_while_the_text_is_the_same_and_outlives_the_requirement(deriving, capsys):
@@ -342,10 +358,10 @@ def test_a_review_holds_while_the_text_is_the_same_and_outlives_the_requirement(
 
     deriving.ground(TWO[0] | {"rule": "It closes in 5 s, always."})
     assert [(r["id"], r["status"]) for r in deriving.kept()] == [
-        ("6.2/R1", "needs_review"), ("6.2/R2", "accepted")
+        ("R1", "needs_review"), ("R2", "accepted")
     ]  # fmt: skip
     printed = capsys.readouterr().out
-    assert "6.2/R1: its text changed" in printed and "6.2/R2: not derived any more, kept" in printed
+    assert "R1: its text changed" in printed and "R2: not derived any more, kept" in printed
 
 
 def test_only_what_comes_from_the_same_chunks_is_replaced(deriving):
@@ -360,9 +376,9 @@ def test_only_what_comes_from_the_same_chunks_is_replaced(deriving):
     )  # fmt: skip
     deriving.ground(requirement("6-1", name="Other"), of="1")
     file = deriving.file()
-    assert [(r["id"], r["name"]) for r in file["requirement"]] == [("6/R1", "Other"), ("7/R1", "Door closes")]
+    assert [(r["id"], r["name"]) for r in file["requirement"]] == [("R1", "Other"), ("R2", "Door closes")]
     assert [q["question"] for q in file["question"]] == ["When?"]
-    assert file["permission"][0]["requirements"] == ["7/R1"]
+    assert file["permission"][0]["requirements"] == ["R2"]
 
 
 def test_a_requirement_belongs_to_the_chunks_it_cites(deriving):
@@ -382,13 +398,13 @@ def test_checking_keeps_nothing(deriving, capsys):
 # -- The files --------------------------------------------------------------------------
 
 
-def test_requirements_are_written_in_the_specifications_clause_order(deriving):
+def test_requirements_are_numbered_in_printed_order(deriving):
     ids = ["Annex A", "A.2", "10.1", "6.10", "6", "6.9", "B.1", "A.10"]
     deriving.chunks(*(clause(i, "It shall stop.") for i in ids))
     deriving.ground(*(requirement(f"{i}-1") for i in ids))
-    assert deriving.ids() == [
-        f"{i}/R1" for i in ["6", "6.9", "6.10", "10.1", "Annex A", "A.2", "A.10", "B.1"]
-    ]
+    printed = ["6", "6.9", "6.10", "10.1", "Annex A", "A.2", "A.10", "B.1"]
+    assert [r["clause"] for r in deriving.kept()] == printed
+    assert deriving.ids() == [f"R{n}" for n in range(1, 9)]
 
 
 def test_any_text_survives_the_file(deriving):
@@ -404,10 +420,10 @@ def test_any_text_survives_the_file(deriving):
     ("old", "new", "named"),
     [
         ('status = "needs_review"', 'status = "rejected"', "needs a reason"),
-        ('id = "6.2/R1"', 'id = "6.2-1"', "no Requirement ID"),
-        ('id = "6.2/R2"', 'id = "6.2/R1"', "6.2/R1 is used twice"),
-        ('requirements = ["6.2/R1"]', 'requirements = ["6.2/R5"]', "unknown Requirement 6.2/R5"),
-        ("[last_number]", "[last_number", "requirements.toml"),
+        ('id = "R1"', 'id = "6.2-1"', "no Requirement ID"),
+        ('id = "R2"', 'id = "R1"', "R1 is used twice"),
+        ('requirements = ["R1"]', 'requirements = ["R5"]', "unknown Requirement R5"),
+        ("frozen = false", "frozen = no", "requirements.toml"),
     ],
 )
 def test_a_broken_edit_of_the_file_is_refused_and_left_alone(deriving, capsys, old, new, named):
@@ -470,4 +486,4 @@ def test_runs_at_the_same_time_lose_nothing(deriving):
         arguments = deriving.arguments(answer, str(n))
         runs.append(subprocess.Popen([sys.executable, "-m", "canary.mining.ground_cli", *arguments]))
     assert [run.wait() for run in runs] == [0] * len(runs)
-    assert deriving.ids() == [f"{n}/R1" for n in numbers]
+    assert deriving.ids() == [f"R{n}" for n in numbers]

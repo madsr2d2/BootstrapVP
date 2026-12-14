@@ -49,7 +49,7 @@ class Skill(FakeClaude):
         return json.loads(path.read_text())
 
     def report(self) -> str:
-        [path] = (self.root / "derive").glob("*/requirements.md")
+        [path] = (self.root / "derive").glob("*/report.md")
         return path.read_text()
 
 
@@ -96,7 +96,7 @@ def test_what_code_refuses_is_repaired_too(skill):
     )  # fmt: skip
     assert done.returncode == 0, done.stderr
     assert '"refused"' in skill.text(3) and '"6.2-9"' in skill.text(3)
-    assert "## R2 Locking" in skill.report()
+    assert [r["name"] for r in skill.answer()["requirements"]] == ["Closing", "Locking"]
 
 
 def test_after_two_rounds_the_rest_is_the_reviewers(skill):
@@ -104,7 +104,7 @@ def test_after_two_rounds_the_rest_is_the_reviewers(skill):
     done = skill.run(GOOD, finding("R1", "6.2-1"), repair(once), finding("R1", "6.2-1"), repair(twice))
     assert done.returncode == 0, done.stderr
     assert len(skill.asked()) == 5
-    assert "# Changed after the last Comparison\n\n- R1" in skill.report()
+    assert "# Changed after the last Comparison\n\n- R1 Closing" in skill.report()
 
 
 def test_a_rejected_finding_is_reported_with_its_reason_and_not_asked_again(skill):
