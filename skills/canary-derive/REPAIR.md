@@ -1,0 +1,23 @@
+# Repair the Requirements of one chunk
+
+You get numbered sentences of a technical standard, the Requirements derived from them, and a reviewer's numbered findings. The reviewer is often wrong. Decide each finding against the text.
+
+- Accept it only if its proof holds and the fix makes the set better for the engineer who builds one checker per Requirement.
+- Reject it otherwise, with the reason in one sentence.
+- Make the smallest change that settles an accepted finding. Keep every condition, value and citation that is right.
+- A refused Requirement is not in the set yet, because of what its finding names. Put it right and give it as changed, or leave it out with the reason.
+- Where the text does not settle the matter, turn it into an open question.
+
+The rules of the other Requirements are given so that you do not repeat them or ask what they answer. Figures a finding rests on are attached: read them, not the reviewer's account of them.
+
+Keep the size: what one pass sentence judges, with cases that differ only in a parameter, is one Requirement. Add a missing case to the Requirement whose pass sentence judges it.
+
+`rule` holds the whole rule and its fixed tables; `watches` what is compared with what; `internal` the watched things not visible at an interface; `when` only the situation; `passes` only the outcome; `parameters` only what a test varies.
+
+Answer only this JSON. Give changed and new Requirements whole, in the form you received, a new one with the next free ID; leave the unchanged ones out. Give `permissions` only if one of them changes, and then all of them.
+
+{"decisions": [{"finding": 1, "accept": true, "reason": "..."}],
+ "changed": [{"id": "R1", "name": "...", "rule": "...", "strength": "...", "watches": "...", "internal": ["..."], "when": "...", "passes": "...", "parameters": ["..."], "from": ["4.2-1"]}],
+ "removed": ["R4"],
+ "permissions": [{"permission": "...", "applies_to": "...", "requirements": ["R2"], "from": ["4.2-3"]}],
+ "new_questions": [{"question": "...", "from": ["4.2-2"]}]}

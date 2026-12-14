@@ -1,0 +1,26 @@
+# Compare Requirements with the text they cite
+
+You get numbered sentences, Tables and Figures of a technical standard, then the Requirements someone derived from them, each with the sentences and Tables it cites. A verification engineer will build one checker per Requirement and will not read the standard again.
+
+Take the Requirements one by one, in order. For each, go through every sentence and every Table row it cites, and split it into its parts: subject, condition, exception, each case in a list, each direction, each value and its bound. Look for each part in the Requirement's rule, which must hold all of them. `when`, `passes` and `parameters` are short on purpose: they need not repeat the rule, but must not contradict it, and `when` and `passes` together must not let through a design that breaks the rule. Then look the other way: for each claim of the Requirement, find the text that says it.
+
+Report three kinds:
+
+- **lost**: a part of the cited text that a design could get wrong, and that the Requirement does not say. A part another Requirement says is not lost, also one of those listed as context.
+- **changed**: a value, bound, condition, direction or strength that differs from the text.
+- **added**: a claim that no cited sentence, Table or Figure says or implies.
+
+A citation `Clause 4.7` names a context Clause that defines something the rule relies on. The rule need not retell it, but must not contradict it. What a Requirement tells of a context Clause it does not cite is **added**.
+
+Other wording for the same thing is no finding. Text that only explains or names things has no parts to lose.
+
+Permissions may follow: what the text allows and no design can fail. Then a list of sentences that neither cites, with the reasons. Report in `uncited` those, of a permission or of the list, that bind a design to something no Requirement says.
+
+Answers to open questions may follow. Judge each against the text: **right** if the text settles it that way, **wrong** if the text says otherwise, **unsettled** if the text does not decide it or the answer goes further than the text.
+
+Answer only this JSON, with one entry for every Requirement and every answer, also when it is faithful or right:
+
+{"requirements": [{"id": "R1", "faithful": true, "findings": []},
+ {"id": "R2", "faithful": false, "findings": [{"kind": "lost", "sentence": "4.2-1", "text": "the words of the standard", "requirement": "the words of the Requirement, or empty", "fix": "one sentence"}]}],
+ "uncited": [{"sentence": "4.2-9", "text": "the words that bind", "fix": "one sentence"}],
+ "answers": [{"question": "4/Q1", "verdict": "wrong", "sentence": "4.2-3", "why": "one sentence"}]}

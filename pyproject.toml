@@ -46,7 +46,7 @@ testpaths = ["tests"]
 addopts = "-ra"
 
 [tool.pyright]
-include = ["src", "tests"]
+include = ["src", "tests", "skills"]
 pythonVersion = "3.12"
 typeCheckingMode = "standard"
 

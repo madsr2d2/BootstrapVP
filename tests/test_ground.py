@@ -131,6 +131,7 @@ def test_a_requirement_is_kept_with_the_clause_and_pages_of_what_it_cites(derivi
     [
         ("6.2-9", "no such sentence"),
         ("6.2-N1", "Informative"),
+        ("6.2-N1 informative", "Informative"),
         ("Clause 6.4", "held back"),
         ("Table 8", "no such"),
     ],
@@ -265,6 +266,7 @@ def test_a_value_no_requirement_holds_is_reported(deriving):
         ("each fourth beep", "each fifth beep", True),
         ("a 13-bit code", "a code of 13 bits", False),
         ("the lamp AH2 (bit 7)", "the lamp, bit(7)", False),
+        ("a lamp (see 6.2 d), Exception 3)", "a lamp", False),
     ],
 )
 def test_a_value_is_found_however_it_is_written(deriving, printed, said, reported):

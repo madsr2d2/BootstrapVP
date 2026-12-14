@@ -64,6 +64,16 @@ The first prototype runs together took about 290,000 tokens. The last row took 1
 - **The Clause in an ID is the one most of the citations stand in.** It is mostly, not always, the one with the main rule.
 - **Mining's commands are gone**: `canary-queue` and the `canary-mine` skill. The 1,153 mined Requirements are kept locally as `mined-requirements.toml`.
 
+## As built: deriving one Chunk (#23)
+
+The `canary-derive` skill holds the three prompts and `derive.py`, which runs the loop for one Chunk: derive, `canary-ground`'s checks, Comparison, repair, at most twice. The script lives with the skill and not in the `canary` package, which still makes no model call.
+
+- **Each step is a fresh `claude -p` call** without tools, settings or memory. The Comparison so never sees how a Requirement came about, and a call costs what it is given and no more.
+- **The second Comparison reads only what the repair changed**, with the text that rests on and the other Requirements that cite the same.
+- **What code finds and a repair rejects is not repaired again.** It stays in the report, with the reason.
+- **A reply is kept under a fingerprint of what was asked**, so a stopped run goes on where it stopped. A call that could pass the token cap is not made. The estimate is generous, so a run may stop early, but not late.
+- **Tried on a Chunk the prompts had never seen** (6.6.12 of ISO 11898-1, 62 binding sentences): 18 Requirements, 14 of them black box, every binding sentence cited, one finding, accepted and repaired, 68,000 tokens.
+
 ## Not settled yet
 
 - Whether the same join, run twice, gives the same set. Three joins with changing prompts gave 20, 18 and 22. Reads of one Chunk cover the same rules but cut them differently: 27 and 30.

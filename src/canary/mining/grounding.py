@@ -46,6 +46,8 @@ _WORDS = {
     for value, word in enumerate(words.split(), start=2)
 }
 """Not ``one`` and ``first``, which are rarely a value."""
+_POINTER = re.compile(r"\b(?:exception|item|note)s? \d+", re.I)
+"""Names a part of a Clause, so its number is no value."""
 
 
 class Finding(BaseModel):
@@ -119,7 +121,8 @@ class Citable:
         """Why ``cited`` cannot be cited; None if it can."""
         if cited in self.evidence or cited in self.context:
             return None
-        if cited in self.informative:
+        # A model may copy the mark a Chunk prints behind the ID.
+        if cited.removesuffix(" informative") in self.informative:
             return "it is Informative, which imposes no obligation"
         if cited in self.unavailable:
             return self.unavailable[cited]
@@ -298,7 +301,7 @@ def _texts(value: object) -> Iterator[str]:
 
 def _values(text: str, citable: Citable) -> set[str]:
     """The numbers in ``text``, also those in words; not those that name a Clause or a Table."""
-    text = plain(text)
+    text = _POINTER.sub("", plain(text))
     referred = {r.id for r in find_references(text) if r.certain or clause_label(r.id) in citable.context}
     spelled = {_WORDS[word] for word in re.findall(r"\w+", text.lower()) if word in _WORDS}
     return (set(_NUMBER.findall(text)) | spelled) - referred
