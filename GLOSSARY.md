@@ -141,7 +141,7 @@ _Avoid_: Excluded Clause, skipped Clause
 ## Requirements
 
 **Requirement**:
-One behaviour a Specification demands that one checker can judge: one pass sentence, with cases that differ only in a parameter. It is derived from Normative text, Tables and Figures, cites each of them, and carries an ID such as `R12`, numbered in printed order. Once the whole Specification is joined the IDs are frozen: kept for as long as the Requirement exists, and never reused.
+One behaviour a Specification demands that one checker can judge: one pass sentence and one comparison, with cases that differ only in a parameter. It is derived from Normative text, Tables and Figures, cites each of them, and carries an ID such as `R12`, numbered in printed order. Once the whole Specification is joined the IDs are frozen: kept for as long as the Requirement exists, and never reused.
 _Avoid_: Rule, spec item, check
 
 **Parameter**:

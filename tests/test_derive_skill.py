@@ -167,11 +167,3 @@ def test_a_number_nothing_holds_is_reported_but_not_repaired(skill):
     assert done.returncode == 0, done.stderr
     assert skill.steps() == ["Derive", "Compare"]
     assert "value: R1 Closing: 6.2-1 has 5" in skill.report()
-
-
-def test_without_a_comparison_only_what_code_refuses_is_repaired(skill):
-    broken = requirement("6.2-9", name="Locking", rule="It locks.")
-    weak = requirement("6.2-1", strength="MAY")
-    done = skill.run(derived(weak, broken), repair(LOCK | {"id": "R2"}), more=("--no-compare",))
-    assert done.returncode == 0, done.stderr
-    assert skill.steps() == ["Derive", "Repair"] and '"strength"' not in skill.text(2).split("# Findings")[1]

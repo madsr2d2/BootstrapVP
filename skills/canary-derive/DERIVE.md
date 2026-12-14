@@ -19,9 +19,9 @@ Where the rule relies on a behaviour that a context Clause defines, name it as t
 
 ## The right size
 
-As few Requirements as can be, each judged by one checker. The test is the pass sentence: **two are one if a single pass sentence judges both and they differ only in a parameter**, such as a format, a role, a setting, a direction or a cause. What differs between the cases goes in the rule, one row per case, and the cases are values of the parameter.
+As few Requirements as can be, each judged by one checker. The test is the pass sentence: **two are one if a single pass sentence judges both by the same comparison and they differ only in a parameter**, such as a size, a setting or a cause. The same comparison means that the checker watches the same thing and compares it with the same thing. What differs between the cases goes in the rule, one row per case, and the cases are values of the parameter.
 
-A case is a parameter while it differs in a value or a position. A case that needs a calculation of its own, or has exceptions of its own, needs its own checker and is a Requirement of its own, also when its outcome is the same as another's.
+A case is a parameter while it differs in a value or a position. A case that needs a comparison or a calculation of its own, or has exceptions of its own, needs its own checker and is a Requirement of its own, also when its outcome is the same as another's.
 
 For a lift:
 
@@ -51,7 +51,7 @@ For the door: watches "door position, against the time since the request"; inter
 A Requirement once written is hard to extend, so settle the set first:
 
 1. `draft`: go through the chunk and note each behaviour in one line, with its strength and what it rests on.
-2. `plan`: go through the draft line by line. Could the pass sentence of a checker already in the plan, perhaps said a little more generally, judge this line too, at the same strength and without a calculation or exceptions of its own for this line? Then add the line to it, however far apart the two stand in the chunk. Otherwise start a new checker. When all lines are placed, hold the checkers against each other once more and join those that one pass sentence judges, by the same two conditions. Every draft line ends in exactly one checker or is a permission.
+2. `plan`: go through the draft line by line. Could the pass sentence of a checker already in the plan, perhaps said a little more generally, judge this line too, by the same comparison, at the same strength and without a calculation or exceptions of its own for this line? Then add the line to it, however far apart the two stand in the chunk. Otherwise start a new checker. When all lines are placed, hold the checkers against each other once more and join those that one pass sentence judges, on the same conditions. Every draft line ends in exactly one checker or is a permission.
 3. `requirements`: write one Requirement for each checker of the plan, in its order.
 4. `uncited`: list every numbered sentence that no Requirement or permission cites, each with the reason in a few words. A sentence that limits what a design does needs a Requirement, also when it has none of the binding words.
 

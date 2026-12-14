@@ -10,7 +10,7 @@ You get numbered sentences of a technical standard, the Requirements derived fro
 
 The rules of the other Requirements are given so that you do not repeat them or ask what they answer. Figures a finding rests on are attached: read them, not the reviewer's account of them.
 
-Keep the size: what one pass sentence judges, with cases that differ only in a parameter, is one Requirement. Add a missing case to the Requirement whose pass sentence judges it.
+Keep the size: what one pass sentence judges by one comparison, with cases that differ only in a parameter, is one Requirement. Add a missing case to the Requirement whose pass sentence judges it.
 
 `rule` holds the whole rule and its fixed tables; `watches` what is compared with what; `internal` the watched things not visible at an interface; `when` only the situation; `passes` only the outcome; `parameters` only what a test varies, each with a short, closed list of values, since full coverage is every combination of them.
 

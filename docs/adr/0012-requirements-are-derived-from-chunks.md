@@ -20,7 +20,7 @@ The first prototype runs together took about 290,000 tokens. The last row took 1
 
 ## What is decided
 
-- **A Requirement is one behaviour that one checker can judge**, and there are as few as can be. Two are one if a single pass sentence judges both and they differ only in a parameter: a format, a role, a setting, a cause. A case that needs a calculation or exceptions of its own is a Requirement of its own, also when its outcome is the same as another's. It is no longer atomic per sentence.
+- **A Requirement is one behaviour that one checker can judge**, and there are as few as can be. Two are one if a single pass sentence judges both by the same comparison, the same thing watched against the same thing, and they differ only in a parameter, such as a size, a setting or a cause. A case that needs a comparison, a calculation or exceptions of its own is a Requirement of its own, also when its outcome is the same as another's. It is no longer atomic per sentence.
 - **The model plans before it writes**: it notes each behaviour, sorts them into checkers, and then writes one Requirement per checker. A Requirement once written is hard to extend, so without a plan it starts a new one instead.
 - **A bare permission is not a Requirement.** No design can fail it. It goes to a list of its own, so that no checker flags what is allowed. Its limit ("not before ...") is a Requirement.
 - **Every sentence nothing cites has a reason.** One fault of the prototype was a mandatory limit stated without "shall" and silently left out.
@@ -88,6 +88,20 @@ The `canary-derive` skill holds the three prompts and `derive.py`, which runs th
 - **Nothing is stored between Chunks but the replies.** The set is worked out from them again, which costs nothing. `made-of.json` names the originals of each Requirement.
 - **A Clause cited whole is only named in the join** if its sentences are judged there with Requirements of their own. Such Clauses were about half the text a Comparison read.
 - **Two orders are compared by which originals end up together**, as their wording always differs.
+
+## As measured: fewer tokens (#30)
+
+Each run reports its tokens by step. Each idea was tried on Chunks already joined, or on derived sets with known faults.
+
+| Idea | Result | Decision |
+|---|---|---|
+| Write no prompt cache | No call shares a beginning with another, so the cache was only paid for. The price is now the plain one. | Adopted |
+| Report lost numbers, do not repair them | One false finding had cost 26,000 tokens. | Adopted |
+| Only name a Clause whose sentences are judged in the joined set | The text to compare fell from 73,000 to 50,000 characters. No false finding in the two Comparisons it was tried on. | Adopted |
+| Compare only the joined set, not each Chunk | It missed one of four known faults, with the Clause it broke in full in front of it. The Comparison of the Chunk had found it. It saved little inside the join. | Rejected |
+| Match several Chunks in one call (`--at-once`) | 45,278 tokens for match and write instead of 72,964 on one set of Chunks. On another, 67 Requirements became 36, and one of those joined nine and watched two different things. | Open: to be tried again with the size rule below |
+
+The last row showed a gap in the size rule: a pass sentence can be stretched with "and" over two comparisons. The rule now asks for **one comparison**: the checker watches one thing and compares it with one thing. It names no kind of behaviour, as that would fit the prompts to one protocol.
 
 ## Not settled yet
 

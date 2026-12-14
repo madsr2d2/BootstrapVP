@@ -146,8 +146,6 @@ class RequirementSet:
     answered: list[dict] = field(default_factory=list)
     """Those the Comparison found right, with the question as it was ``asked``."""
 
-    beside: tuple[list[str], list[str]] = ([], [])
-    """What the next Comparison judges besides Requirements: what it cites, and its lines."""
     unfinished: bool = False
     """Whether the run stopped before its last check or repair."""
 
@@ -177,14 +175,13 @@ class RequirementSet:
         """The Comparison's findings on what is unchecked, with the text that rests on."""
         kept = as_written(grounded)
         judged = {key: r for key, r in kept.items() if key in self.unchecked}
-        (more, lines), self.beside = self.beside, ([], [])
-        if not judged and not self.proposed and not lines:
+        if not judged and not self.proposed:
             return []
         questions = {q["id"]: q for q in self.answer.get("questions", []) if "id" in q}
         about = [questions[a["question"]] for a in self.proposed]
         giving = {i for a in self.proposed for i in a["by"]}
         cites = [i for r in judged.values() for i in r["from"]]
-        cites += [i for q in about for i in q["from"]] + more
+        cites += [i for q in about for i in q["from"]]
         cites += [i for key in giving if key in kept for i in kept[key]["from"]]
         context = [
             rule(k, r)
@@ -194,7 +191,7 @@ class RequirementSet:
         asked = [
             self.text(cites),
             "# Requirements", *(line(key, r) for key, r in judged.items()),
-            "# Context: other Requirements that cite some of it too", *context, *lines,
+            "# Context: other Requirements that cite some of it too", *context,
         ]  # fmt: skip
         if self.proposed:
             asked.append("# Answers to open questions")
