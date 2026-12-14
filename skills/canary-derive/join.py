@@ -28,6 +28,7 @@ from canary.conversion.specification_profile import NormativeVocabulary, recorde
 from canary.mining.chunks import Chunk
 from canary.mining.chunks_cli import DEFAULT_OUT as DEFAULT_CHUNKS
 from canary.mining.grounding import Citable, Finding, ground, values_in
+from canary.mining.references import clause_label
 
 DEFAULT_DERIVED = Path("out/derive")
 DEFAULT_OUT = Path("out/join")
@@ -306,19 +307,20 @@ class Join(RequirementSet):
 
     def by_code(self, found: Iterable[Finding]) -> list[dict]:
         """Only on what changed: the rest was settled when its Chunk was derived."""
-        findings = super().by_code(f for f in found if f.about in self.unchecked)
-        settled = {(f["id"], f["fix"]) for f in self.rejected}
+        return super().by_code(f for f in found if f.about in self.unchecked)
+
+    def _lost_numbers(self) -> Iterable[str]:
+        """Numbers of its parts that a merged Requirement has not. For the reviewer: the
+        Comparison judges what is lost, and most numbers found here are only written otherwise."""
         for name, requirement in self._by_id().items():
-            parts = self.made[name].of if name in self.made else []
-            if name not in self.unchecked or len(parts) < 2:
-                continue
             said = " ".join(str(v) for k, v in requirement.items() if k not in ("id", "from"))
-            for part in parts:
+            for part in self.made[name].of if len(self.made[name].of) > 1 else []:
                 lost = values_in(self.parts[part]["rule"], self.citable) - values_in(said, self.citable)
-                message = f"{part}, which it was written from, has {', '.join(sorted(lost))}; this has not"
-                if lost and (name, message) not in settled:
-                    findings.append({"id": name, "kind": "lost", "fix": message})
-        return findings
+                if lost:
+                    yield f"{name} {requirement['name']}: {part} {self.parts[part]['name']} has {', '.join(sorted(lost))}"
+
+    def judged_elsewhere(self, label: str) -> bool:
+        return label in {clause_label(i) for i in self.citable.clause_ids}
 
     def near(self, wrong: dict[str, dict], others: dict[str, dict]) -> tuple[dict[str, dict], list[dict]]:
         """Those that rest on the same Clauses: the whole set would be too much."""
@@ -372,6 +374,7 @@ class Join(RequirementSet):
                 + "".join(f"; covers {o} {self.parts[o]['name']}" for o in m.covers)
                 for i, m in self.made.items() if len(m.of) > 1 or m.covers
             ]),
+            ("Numbers a merge may have lost", list(self._lost_numbers())),
             ("Matches not carried out", [self._by_name(why) for why in self.refused]),
         ])  # fmt: skip
         self.answer["questions"] = in_work

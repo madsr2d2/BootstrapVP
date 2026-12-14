@@ -225,7 +225,7 @@ class RequirementSet:
         # Every Figure a finding names, and those of the Requirement only if it names none.
         shown = [i for i in named if i.startswith("Figure")] or [i for i in cites if i.startswith("Figure")]
         asked = [
-            self.text([i for i in dict.fromkeys(cites + named) if not i.startswith("Figure") or i in shown]),
+            self.text([i for i in dict.fromkeys(cites + named) if not i.startswith("Figure") or i in shown], named),
             "# Requirements", *(line(i, r) for i, r in wrong.items()),
             "# The other Requirements", *(rule(i, r) for i, r in others.items()),
             "# Permissions", *(json.dumps(p, ensure_ascii=False) for p in permissions),
@@ -249,9 +249,14 @@ class RequirementSet:
             permission["requirements"] = [i for i in permission.get("requirements", []) if i not in removed]
         self.answer["questions"] = self.answer.get("questions", []) + reply.get("new_questions", [])
 
-    def text(self, cites: Iterable[str]) -> str:
-        """What ``cites`` name, each once, in printed order."""
-        wanted = set(cites)
+    def judged_elsewhere(self, label: str) -> bool:
+        """Whether a Clause cited whole need only be named."""
+        return False
+
+    def text(self, cites: Iterable[str], needed: Iterable[str] = ()) -> str:
+        """What ``cites`` name, each once, in printed order. A Clause cited whole is only named
+        if its sentences are judged elsewhere, unless it is ``needed``."""
+        wanted, needed = set(cites), set(needed)
         parts = [f"[{i}] {e.text}" for i, e in self.citable.evidence.items() if i in wanted]
         clauses: dict[str, str] = {}
         for chunk in self.chunks:
@@ -261,7 +266,11 @@ class RequirementSet:
             for own in chunk.clauses:
                 whole = [own.title, *(p.text for p in own.passages)]
                 clauses.setdefault(clause_label(own.clause_id), "\n\n".join(whole))
-        parts += [f"[{label}] {text}" for label, text in clauses.items() if label in wanted]
+        for label, whole in clauses.items():
+            if label in wanted and self.judged_elsewhere(label) and label not in needed:
+                whole = whole.split("\n")[0] + " (its sentences are judged with the Requirements that cite them)"
+            if label in wanted:
+                parts.append(f"[{label}] {whole}")
         return "\n\n".join(parts)
 
     def figures(self, cites: Iterable[str]) -> list[BundleFigure]:

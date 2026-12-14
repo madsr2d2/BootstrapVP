@@ -159,16 +159,35 @@ def test_a_covered_requirement_leaves_its_citations_to_those_that_cover_it(skill
     assert skill.answer()["permissions"][0]["requirements"] == ["001/R1", "002/R1"]
 
 
-def test_a_value_lost_in_a_merge_is_repaired(skill):
-    lossy = written("The doors close in 5 s.")
+LOSSY = written("The doors close in 5 s.")
+
+
+def test_what_a_comparison_finds_in_a_merge_is_repaired(skill):
+    found = {"kind": "lost", "sentence": "2-1", "text": "", "requirement": "", "fix": "Add 7 s."}
+    lost = {"requirements": [{"id": "M1", "faithful": False, "findings": [found]}]}
     better = BOTH | {"id": "M1", "from": ["1-1", "2-1"]}
-    repaired = {"decisions": [{"finding": n, "accept": True, "reason": "Right."} for n in (1, 2)], "changed": [better]}
-    done = skill.run(match(["001/R1", "002/R1"]), lossy, verdicts("M1"), repaired, verdicts("M1"))
+    repaired = {"decisions": [{"finding": 1, "accept": True, "reason": "Right."}], "changed": [better]}
+    done = skill.run(match(["001/R1", "002/R1"]), LOSSY, lost, repaired, verdicts("M1"))
     assert done.returncode == 0, done.stderr
     assert skill.steps() == ["Match", "Write", "Compare", "Repair", "Compare"]
-    assert "002/R1, which it was written from, has 7" in skill.text(4)
     assert "# The other Requirements\n\n001/R2 Lock" in skill.text(4) and "Shine" in skill.text(4)
     assert "in 7 s" in skill.joined()["M1"]["rule"]
+
+
+def test_a_number_lost_in_a_merge_is_reported_but_not_repaired(skill):
+    assert skill.run(match(["001/R1", "002/R1"]), LOSSY, verdicts("M1")).returncode == 0
+    assert skill.steps() == ["Match", "Write", "Compare"]
+    assert "- M1 Doors close: 002/R1 Rear has 7" in skill.report()
+
+
+def test_a_clause_whose_sentences_are_judged_in_the_set_is_only_named(skill):
+    [path] = (skill.root / "derive").glob("002-*/answer.json")
+    answer = json.loads(path.read_text())
+    answer["requirements"][0]["from"].append("Clause 2")
+    path.write_text(json.dumps(answer))
+    assert skill.run(match(["001/R1", "002/R1"]), BOTH, verdicts("M1")).returncode == 0
+    assert "[Clause 2] Doors 2 (its sentences are judged" in skill.text(3)
+    assert "It should shine." not in skill.text(3)
 
 
 @pytest.mark.parametrize(("verdict", "closed"), [("right", True), ("unsettled", False)])
