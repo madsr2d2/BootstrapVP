@@ -72,6 +72,7 @@ The `canary-derive` skill holds the three prompts and `derive.py`, which runs th
 - **Each step is a fresh `claude -p` call** without tools, settings or memory. The Comparison so never sees how a Requirement came about, and a call costs what it is given and no more.
 - **The second Comparison reads only what the repair changed**, with the text that rests on and the other Requirements that cite the same.
 - **What code finds and a repair rejects is not repaired again.** It stays in the report, with the reason.
+- **A number no Requirement holds is not repaired, only reported.** On four Chunks of clause 6 every such finding the repair judged was an ordinal or the count of a list, and they made the repair dear. Numbers a merge loses from its parts are still repaired.
 - **A reply is kept under a fingerprint of what was asked**, so a stopped run goes on where it stopped. A call that could pass the token cap is not made. The estimate is generous, so a run may stop early, but not late.
 - **Tried on a Chunk the prompts had never seen** (6.6.12 of ISO 11898-1, 62 binding sentences): 18 Requirements, 14 of them black box, every binding sentence cited, one finding, accepted and repaired, 68,000 tokens.
 

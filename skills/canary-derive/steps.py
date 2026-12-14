@@ -121,6 +121,9 @@ class RequirementSet:
     answered: list[dict] = field(default_factory=list)
     """Those the Comparison found right, with the question as it was ``asked``."""
 
+    unfinished: bool = False
+    """Whether the run stopped before its last check or repair."""
+
     def settle(self) -> None:
         """Check what is unchecked and repair what is found, at most ``ROUNDS`` times."""
         for _ in range(ROUNDS):
@@ -134,12 +137,13 @@ class RequirementSet:
 
     def by_code(self, found: Iterable[Finding]) -> list[dict]:
         """The code's findings a repair can settle. The Comparison judges uncited sentences, and
-        a citation that was taken off is settled already, as is what a repair rejected."""
+        a citation that was taken off is settled already, as is what a repair rejected. A number
+        that no Requirement holds is for the reviewer: nearly all are ordinals and counts of a list."""
         settled = {(f["id"], f["fix"]) for f in self.rejected}
         return [
             {"id": f.about, "kind": f.kind, "fix": f.message}
             for f in found
-            if f.kind in ("refused", "strength", "value") and (f.about, f.message) not in settled
+            if f.kind in ("refused", "strength") and (f.about, f.message) not in settled
         ]
 
     def compare(self, grounded: GroundedSet) -> list[dict]:
@@ -248,7 +252,9 @@ class RequirementSet:
         """``answer.json`` for ``canary-ground``, and ``report.md`` on the run: what a reviewer
         cannot see in ``requirements.toml``."""
         grounded, findings = ground(self.answer, self.citable)
-        (out / "answer.json").write_text(json.dumps(self.answer, ensure_ascii=False, indent=1) + "\n")
+        # Under another name, so that no join takes it for a finished one.
+        answer = "unfinished.json" if self.unfinished else "answer.json"
+        (out / answer).write_text(json.dumps(self.answer, ensure_ascii=False, indent=1) + "\n")
         lines = [f"# How the Requirements of {title} were made"]
         names = {r.key: f"{r.key} {r.requirement.name}" for r in grounded.requirements}
         for heading, items in (
@@ -269,7 +275,7 @@ class RequirementSet:
             f"{len(findings)} findings left by code; {len(self.rejected)} rejected by the repair; "
             f"{len(self.unchecked)} changed after the last Comparison; {self.model.used()} tokens."
         )
-        print(f"Wrote {out / 'report.md'} and {out / 'answer.json'}")
+        print(f"Wrote {out / 'report.md'} and {out / answer}")
 
 
 def as_written(grounded: GroundedSet) -> dict[str, dict]:

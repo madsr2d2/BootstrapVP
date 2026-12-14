@@ -237,7 +237,8 @@ class Join(RequirementSet):
 
     def by_code(self, found: Iterable[Finding]) -> list[dict]:
         """Only on what changed: the rest was settled when its Chunk was derived."""
-        findings = [f for f in found if f.about in self.unchecked]
+        findings = super().by_code(f for f in found if f.about in self.unchecked)
+        settled = {(f["id"], f["fix"]) for f in self.rejected}
         for name, requirement in self._by_id().items():
             parts = self.made[name].of if name in self.made else []
             if name not in self.unchecked or len(parts) < 2:
@@ -245,10 +246,10 @@ class Join(RequirementSet):
             said = " ".join(str(v) for k, v in requirement.items() if k not in ("id", "from"))
             for part in parts:
                 lost = values_in(self.parts[part]["rule"], self.citable) - values_in(said, self.citable)
-                if lost:
-                    message = f"{part}, which it was written from, has {', '.join(sorted(lost))}; this has not"
-                    findings.append(Finding(kind="value", about=name, message=message))
-        return super().by_code(findings)
+                message = f"{part}, which it was written from, has {', '.join(sorted(lost))}; this has not"
+                if lost and (name, message) not in settled:
+                    findings.append({"id": name, "kind": "lost", "fix": message})
+        return findings
 
     def near(self, wrong: dict[str, dict], others: dict[str, dict]) -> tuple[dict[str, dict], list[dict]]:
         """Those that rest on the same Clauses: the whole set would be too much."""

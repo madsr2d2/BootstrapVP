@@ -129,6 +129,8 @@ def test_the_cap_stops_before_the_call_and_a_later_run_pays_only_for_the_rest(sk
         stopped = skill.run(*replies, cap=cap)
         assert stopped.returncode == 3 and "over the cap" in stopped.stderr
         assert len(skill.asked()) == calls
+        assert not list(skill.root.glob("derive/*/answer.json"))
+    assert list(skill.root.glob("derive/*/unfinished.json"))
     for _ in range(2):
         assert skill.run(*replies).returncode == 0
         assert len(skill.asked()) == 2
@@ -157,3 +159,11 @@ def test_the_answer_is_what_canary_ground_takes(skill):
         arguments += [f"--{name}", str(skill.root / f"kept-{name}")]
     assert ground(arguments) == 0
     assert (skill.root / "kept-requirements").read_text().count("[[requirement]]") == 2
+
+
+def test_a_number_nothing_holds_is_reported_but_not_repaired(skill):
+    vague = requirement("6.2-1", rule="It closes in time.")
+    done = skill.run(GOOD | {"requirements": [vague, LOCK]}, faithful("R1", "R2"))
+    assert done.returncode == 0, done.stderr
+    assert skill.steps() == ["Derive", "Compare"]
+    assert "value: R1 Closing: 6.2-1 has 5" in skill.report()

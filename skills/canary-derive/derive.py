@@ -96,6 +96,9 @@ def main(argv: list[str] | None = None) -> int:
         derivation.run()
     except Stopped as stopped:
         print(f"Stopped: {stopped}", file=sys.stderr)
+        if derivation.answer:
+            derivation.unfinished = True
+            derivation.report(chunk.name, out)
         return 3
     derivation.report(chunk.name, out)
     return 0
