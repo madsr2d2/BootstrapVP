@@ -8,6 +8,7 @@ import json
 import math
 import os
 import re
+import struct
 import subprocess
 import tempfile
 from collections.abc import Iterable, Sequence
@@ -25,9 +26,8 @@ MODEL = "claude-opus-5-5"
 ROUNDS = 2
 """Comparisons and repairs at most. What is still found then is the reviewer's."""
 
-CHARACTERS_PER_TOKEN = 2.5
-"""Low on purpose: an estimate must not be under what a call takes."""
-TOKENS_PER_FIGURE = 2500
+CHARACTERS_PER_TOKEN = 2.15
+"""The least seen in five derivations, where it was 2.16 to 2.55: an estimate must not be low."""
 ROOM = {"derive": 25_000, "compare": 6_000, "repair": 6_000, "match": 12_000, "write": 4_000}
 """Tokens a reply may take, reasoning included."""
 
@@ -72,7 +72,7 @@ class Model:
         kept = self.out / f"reply-{step}-{asked.hexdigest()[:12]}.json"
         if not kept.exists():
             need = math.ceil((len(prompt) + len(text)) / CHARACTERS_PER_TOKEN)
-            need += TOKENS_PER_FIGURE * len(images) + ROOM[step]
+            need += sum(_image_tokens(image) for _, image in images) + ROOM[step]
             if (used := self.used()) + need > self.cap:
                 raise Stopped(
                     f"{used} tokens used, and the next call ({step}) may take {need}: over the cap of "
@@ -111,6 +111,13 @@ class Model:
                     raise Stopped(f"the model call failed: {event.get('result')}")
                 return event
         raise Stopped(f"the model call gave no result: {done.stderr.strip()[-500:]}")
+
+
+def _image_tokens(png: bytes) -> int:
+    """About what an image takes: its pixels, scaled down to 1568 on the long side, over 750."""
+    width, height = struct.unpack(">II", png[16:24]) if png[1:4] == b"PNG" else (1568, 1568)
+    scale = min(1, 1568 / max(width, height))
+    return math.ceil(width * height * scale**2 / 750)
 
 
 def _tokens(reply: dict) -> int:
