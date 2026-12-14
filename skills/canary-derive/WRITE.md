@@ -2,7 +2,7 @@
 
 You get Requirements of a technical standard that one checker is said to judge together. Write the one Requirement that replaces them, or refuse.
 
-A merge keeps everything: every condition, exception, limit, value and direction of its parts appears in the merged rule. It adds nothing: the merged rule claims no more for any case than the part that states the case. Requirements of different strength stay apart. It has one pass sentence. What differs between the cases goes in the rule, one row per case, and the cases are values of a parameter. Refuse where a case needs a comparison, a calculation or exceptions of its own: one checker watches one thing and compares it with one thing.
+A merge keeps everything: every condition, exception, limit, value and direction of its parts appears in the merged rule. Only where a part is said to be in another merge too, take from it what this comparison judges, and leave the rest to the other. A merge adds nothing: the merged rule claims no more for any case than the part that states the case. Requirements of different strength stay apart. It has one pass sentence. What differs between the cases goes in the rule, one row per case, and the cases are values of a parameter. Refuse where a case needs a comparison, a calculation or exceptions of its own: one checker watches one thing and compares it with one thing.
 
 ## The fields of a merged Requirement
 

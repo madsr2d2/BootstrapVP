@@ -130,51 +130,78 @@ class Join(RequirementSet):
         self._take_in_repairs()
 
     def _merge(self, groups: list[dict]) -> None:
-        taken: set[str] = set()
-        for group in groups:
-            names = list(dict.fromkeys(group["of"]))
-            requirements = self._by_id()
-            unknown = [i for i in names if i not in requirements and i not in taken]
-            if unknown or taken & set(names) or len(names) < 2:
-                why = f"{unknown[0]} is unknown" if unknown else "one is in another group, or is alone"
-                self._refuse("merge", names, why)
-                continue
-            taken |= set(names)
-            strengths = {requirements[i]["strength"] for i in names}
-            if len(strengths) > 1:
-                self._refuse("merge", names, f"they differ in strength: {', '.join(sorted(strengths))}")
-                continue
-            made = [self.made[i] for i in names]
-            parts = list(dict.fromkeys(i for m in made for i in m.of))
-            if frozenset(parts) in self.tried:
-                continue
-            shown = [
-                {"id": i, "clauses": sorted(self._clauses(self.parts[i]))}
-                | {k: v for k, v in self.parts[i].items() if k not in ("id", "from")}
-                for i in parts
-            ]
-            written = self.model.ask(
-                "write",
-                f"The one pass sentence said to judge them: {group['passes']}\n\n"
-                + "\n".join(json.dumps(r, ensure_ascii=False) for r in shown),
-            )
-            cites = list(dict.fromkeys(c for i in names for c in requirements[i]["from"]))
-            # What the model gives as strength and citations is not asked for and not used.
-            written |= {"id": (name := self._next_id()), "strength": strengths.pop(), "from": cites}
-            if not (why := written.get("refused")):
-                _, findings = ground({"requirements": [written]}, self.citable)
-                why = next((f.message for f in findings if f.kind == "refused"), None)
-            if why:
-                self.tried.add(frozenset(parts))
-                self._refuse("merge", names, why)
-                continue
-            self.names[name] = written
-            self.made[name] = Made(
-                of=parts,
-                covers=list(dict.fromkeys(i for m in made for i in m.covers)),
-                was={i for m in made for i in m.was} | {i for i in names if i not in self.parts},
-            )
-            self._replace(names, [name], written)
+        """Write one Requirement for each group. One that makes several comparisons may be in
+        several groups: it leaves the set when all of them are written, and not before."""
+        members = [list(dict.fromkeys(group["of"])) for group in groups]
+        before = self._by_id()
+        became: dict[str, list[str]] = {}
+        failed: set[str] = set()
+        seen: set[frozenset[str]] = set()
+        for group, names in zip(groups, members, strict=True):
+            name = None
+            if unknown := [i for i in names if i not in before]:
+                self._refuse("merge", names, f"{unknown[0]} is unknown")
+            elif len(names) < 2 or frozenset(names) in seen:
+                self._refuse("merge", names, "one is alone, or the same are in another group")
+            else:
+                elsewhere = [g for g, m in zip(groups, members, strict=True) if m is not names]
+                name = self._write_one(group, names, elsewhere)
+            seen.add(frozenset(names))
+            for i in names:
+                if name:
+                    became.setdefault(i, []).append(name)
+                else:
+                    failed.add(i)
+        for i, by in became.items():
+            if i not in failed:
+                self._replace([i], by)
+
+    def _write_one(self, group: dict, names: list[str], elsewhere: list[dict]) -> str | None:
+        """Put the Requirement written from ``names`` into the set, beside them. Its ID, if any."""
+        requirements = self._by_id()
+        strengths = {requirements[i]["strength"] for i in names}
+        if len(strengths) > 1:
+            self._refuse("merge", names, f"they differ in strength: {', '.join(sorted(strengths))}")
+            return None
+        made = [self.made[i] for i in names]
+        parts = list(dict.fromkeys(i for m in made for i in m.of))
+        if frozenset(parts) in self.tried:
+            return None
+        shown = [
+            {"id": i, "clauses": sorted(self._clauses(self.parts[i]))}
+            | {k: v for k, v in self.parts[i].items() if k not in ("id", "from")}
+            for i in parts
+        ]
+        shared = []
+        for i in parts:
+            passes = [g["passes"] for g in elsewhere if i in g["of"]]
+            passes += [requirements[k]["passes"] for k, m in self.made.items() if k not in names and i in m.of and k != i]
+            shared += [f"{i} is also part of the one judged by: {p}" for p in dict.fromkeys(passes)]
+        said = [f"The one pass sentence said to judge them: {group['passes']}"]
+        if group.get("watches") and group.get("against"):
+            said.insert(0, f"The one comparison: {group['watches']}, against {group['against']}")
+        asked = [*said, *shared, "", *(json.dumps(r, ensure_ascii=False) for r in shown)]
+        written = self.model.ask("write", "\n".join(asked))
+        cites = list(dict.fromkeys(c for i in names for c in requirements[i]["from"]))
+        # What the model gives as strength and citations is not asked for and not used.
+        written |= {"id": (name := self._next_id()), "strength": strengths.pop(), "from": cites}
+        if not (why := written.get("refused")):
+            _, findings = ground({"requirements": [written]}, self.citable)
+            why = next((f.message for f in findings if f.kind == "refused"), None)
+        if why:
+            self.tried.add(frozenset(parts))
+            self._refuse("merge", names, why)
+            return None
+        self.names[name] = written
+        self.made[name] = Made(
+            of=parts,
+            covers=list(dict.fromkeys(i for m in made for i in m.covers)),
+            was={i for m in made for i in m.was} | {i for i in names if i not in self.parts},
+        )
+        listed = self.answer["requirements"]
+        listed.insert(next(n for n, r in enumerate(listed) if r["id"] in names), written)
+        self.unchecked.add(name)
+        return name
 
     def _cover(self, covered: list[dict]) -> None:
         for item in covered:
@@ -206,12 +233,9 @@ class Join(RequirementSet):
             open_ones.remove(item["question"])
             self.proposed.append({"question": item["question"], "answer": item["answer"], "by": by})
 
-    def _replace(self, names: list[str], by: list[str], written: dict | None = None) -> None:
-        """Take ``names`` out of the set. ``written``, if any, takes the place of the first."""
-        listed = self.answer["requirements"]
-        place = next(n for n, r in enumerate(listed) if r["id"] in names)
-        listed[place:place] = [written] if written else []
-        self.answer["requirements"] = [r for r in listed if r["id"] not in names]
+    def _replace(self, names: list[str], by: list[str]) -> None:
+        """Take ``names`` out of the set, for ``by``, which are in it."""
+        self.answer["requirements"] = [r for r in self.answer["requirements"] if r["id"] not in names]
         self.unchecked = (self.unchecked - set(names)) | set(by)
         for name in names:
             del self.made[name]

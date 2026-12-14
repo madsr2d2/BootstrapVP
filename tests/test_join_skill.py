@@ -138,10 +138,25 @@ def test_a_match_that_cannot_be_is_not_carried_out(skill, reply, why):
     assert why in skill.report().split("# Matches not carried out")[1]
 
 
-def test_an_id_in_two_groups_is_used_once(skill):
-    done = skill.run(match(["001/R1", "002/R1"], ["001/R1", "001/R2"]), BOTH, verdicts("M1"))
+TWO = match(["001/R1", "002/R1"], ["001/R1", "001/R2"])
+TWO["groups"][1] |= {"passes": "It is locked.", "watches": "the lock", "against": "the door position"}
+
+
+def test_a_requirement_with_two_comparisons_goes_into_two_merges(skill):
+    done = skill.run(TWO, BOTH, written("The front door closes in 5 s and locks."), verdicts("M1", "M2"))
     assert done.returncode == 0, done.stderr
-    assert "one is in another group" in skill.report()
+    assert skill.steps() == ["Match", "Write", "Write", "Compare"]
+    assert "001/R1 is also part of the one judged by: It is locked." in skill.text(2)
+    assert "001/R1 is also part of the one judged by: It is closed in time." in skill.text(3)
+    assert "The one comparison: the lock, against the door position" in skill.text(3)
+    assert set(skill.joined()) == {"M1", "M2", "002/R2"}
+    assert skill.answer()["permissions"][0]["requirements"] == ["M1", "M2"]
+
+
+def test_a_requirement_stays_when_one_of_its_two_merges_is_refused(skill):
+    done = skill.run(TWO, BOTH, {"refused": "Two things."}, verdicts("M1"))
+    assert done.returncode == 0, done.stderr
+    assert set(skill.joined()) == {"M1", "001/R1", "001/R2", "002/R2"}
 
 
 def test_the_writer_may_refuse_a_merge(skill):

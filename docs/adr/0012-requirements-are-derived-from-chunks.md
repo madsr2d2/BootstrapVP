@@ -80,7 +80,7 @@ The `canary-derive` skill holds the three prompts and `derive.py`, which runs th
 
 `join.py` of the same skill folds in one Chunk after the other: match, write, code checks, Comparison, repair. With more than two Chunks, one last match looks through the whole list.
 
-- **A match is carried out only if code agrees**: every ID known and in one group, all of one strength. What is not carried out is reported.
+- **A match is carried out only if code agrees**: every ID known, all of one strength. A Requirement that makes two comparisons may be in two groups, and leaves the set only when both are written. What is not carried out is reported.
 - **A group that holds a merged Requirement reopens it**: it is written anew from all its original parts, and loses what a repair did to the merged text. A match cannot split a merge by itself.
 - **A merge takes over the citations of all it replaces**, and a covered Requirement leaves its citations to those that cover it. So nothing cited gets lost, and the Comparison sees what must still be said.
 - **An answer closes a question only if the Comparison finds it right.** A contradiction becomes an open question that cites both sides.
@@ -102,6 +102,8 @@ Each run reports its tokens by step. Each idea was tried on Chunks already joine
 | Match several Chunks in one call (`--at-once`) | 45,278 tokens for match and write instead of 72,964 on one set of Chunks. On another, 67 Requirements became 36, and one of those joined nine and watched two different things. | Open: to be tried again with the size rule below |
 
 The last row showed a gap in the size rule: a pass sentence can be stretched with "and" over two comparisons. The rule now asks for **one comparison**: the checker watches one thing and compares it with one thing. It names no kind of behaviour, as that would fit the prompts to one protocol.
+
+The rule alone was not enough: matched again, the merge of nine came back with a pass sentence about "one side" and "the other". **Each group must now name what is watched, and against what, before its pass sentence.** The merge of nine became two, one for each comparison, and the 67 Requirements become 42. One of the nine had made both comparisons itself, so it is in both merges.
 
 ## Not settled yet
 

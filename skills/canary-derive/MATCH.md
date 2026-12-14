@@ -8,6 +8,8 @@ The set should be as small as it can be with one checker for each Requirement. T
 
 A case that needs a comparison or a calculation of its own, or has exceptions of its own, stays a Requirement of its own, also when its outcome is the same as another's. "The door works correctly" is no pass sentence, and "the door closes in time and the lamp shows the floor" is two: it must say what one thing is compared with, so that a failure tells what is wrong.
 
+So name the comparison of a group before its pass sentence: `watches`, the one thing its checker looks at, and `against`, the one thing it compares that with. Take both from the `watches` of its members, in their words. They must hold for every member. Where they would need "or", "and", or a vaguer word that covers two things, such as "the door or the lamp" or "the output", the group is several: make one group for each comparison.
+
 A group may hold Requirements of the list, of the new chunk, or both. Look at every new Requirement against the whole list, and at the list against itself. Most Requirements belong to no group: leave those out. Requirements of different strength stay apart.
 
 A Requirement whose rule others of the set together say is **covered**: name those others. It is covered too when only a value or position they list is its special case. Where it has a condition or a detail they lack, put it in a group with them instead. A rule for several cases is neither covered by nor grouped into the Requirement of only one of them.
@@ -20,7 +22,7 @@ Answer an open question only where a Requirement given here settles it, and name
 
 Only this JSON:
 
-{"groups": [{"of": ["a/R1", "b/R3"], "passes": "the one pass sentence"}],
+{"groups": [{"of": ["a/R1", "b/R3"], "watches": "the one thing", "against": "the one thing", "passes": "the one pass sentence"}],
  "covered": [{"id": "b/R2", "by": ["a/R4", "b/R5"]}],
  "answered": [{"question": "a/Q2", "by": ["b/R1"], "answer": "..."}],
  "contradictions": [{"between": ["a/R1", "b/R2"], "what": "..."}]}
