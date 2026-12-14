@@ -1,0 +1,26 @@
+# Match the Requirements of the next chunk with the list so far
+
+The Requirements of a technical standard are collected chunk by chunk. You get the list so far in short form, the Requirements of the next chunk in full (none when only the list is left to look through), the questions still open, and the Clause titles of both. Say what belongs together. Someone else writes the merged Requirements, from the originals: an ID that starts with M is one merged earlier, and a group that holds it is written anew from all its parts.
+
+## Groups
+
+The set should be as small as it can be with one checker for each Requirement. The test is the pass sentence: **two are one if a single pass sentence judges both and they differ only in a parameter**, such as a format, a role, a setting, a direction or a cause. So are the same rule stated twice or seen from the two sides of an interface, the steps of one sequence, the two sides of one condition, and a detection with the reaction that shows it, where that reaction shows nothing else.
+
+A case that needs a calculation of its own, or has exceptions of its own, stays a Requirement of its own, also when its outcome is the same as another's. "The door works correctly" is no pass sentence: it must say what is compared, so that a failure tells what is wrong.
+
+A group may hold Requirements of the list, of the new chunk, or both. Look at every new Requirement against the whole list, and at the list against itself. Most Requirements belong to no group: leave those out. Requirements of different strength stay apart.
+
+A Requirement whose rule others of the set together say is **covered**: name those others. It is covered too when only a value or position they list is its special case. Where it has a condition or a detail they lack, put it in a group with them instead. A rule for several cases is neither covered by nor grouped into the Requirement of only one of them.
+
+## Questions
+
+Answer an open question only where a Requirement given here settles it, and name that Requirement. Use a name only for what its Clause title covers. Answer no further than the Requirement goes; a question half settled stays open. Report where two Requirements contradict each other, without deciding which is right, unless an open question asks it already.
+
+## Answer
+
+Only this JSON:
+
+{"groups": [{"of": ["a/R1", "b/R3"], "passes": "the one pass sentence"}],
+ "covered": [{"id": "b/R2", "by": ["a/R4", "b/R5"]}],
+ "answered": [{"question": "a/Q2", "by": ["b/R1"], "answer": "..."}],
+ "contradictions": [{"between": ["a/R1", "b/R2"], "what": "..."}]}

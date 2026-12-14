@@ -1,9 +1,7 @@
-"""The canary-derive skill's script, against a ``claude`` that replies what the test says."""
+"""The canary-derive skill's derive.py, against a ``claude`` that replies what the test says."""
 
 import json
-import os
 import subprocess
-import sys
 from pathlib import Path
 
 import pytest
@@ -12,57 +10,13 @@ from canary.conversion.specification_profile import record_specification_profile
 from canary.mining.bundles import BundleBlock, BundleClause, BundleFigure, ClauseBundle
 from canary.mining.chunks_cli import main as write_chunks
 from canary.mining.render import write_bundles
+from fake_claude import FakeClaude, derived, faithful, finding, repair, requirement
 from specification_profiles import ISO
 
-SCRIPT = Path(__file__).resolve().parents[1] / "skills/canary-derive/derive.py"
-CLAUDE = """#!{python}
-import json, pathlib, sys
-root = pathlib.Path({root!r})
-asked = len(list(root.glob("asked-*.json"))) + 1
-(root / f"asked-{{asked}}.json").write_text(json.dumps(
-    {{"prompt": sys.argv[sys.argv.index("--system-prompt") + 1],
-      "content": json.loads(sys.stdin.read())["message"]["content"]}}))
-reply = json.loads((root / "replies.json").read_text())[asked - 1]
-takes = reply.pop("tokens", 1000)
-print("noise")
-print(json.dumps({{"type": "result", "is_error": False, "result": "Here it is: " + json.dumps(reply),
-    "usage": {{"input_tokens": takes - 100, "cache_read_input_tokens": 50, "output_tokens": 50}}}}))
-"""
 
-
-def requirement(*cites: str, **fields) -> dict:
-    return {
-        "name": "Closing", "rule": "The door closes in 5 s.", "strength": "SHALL",
-        "watches": "door position", "internal": [], "when": "A request arrives.",
-        "passes": "The door is closed.", "parameters": [], "from": list(cites), **fields,
-    }  # fmt: skip
-
-
-def derived(*requirements: dict, **lists) -> dict:
-    return {"draft": [], "plan": [], "requirements": list(requirements), **lists}
-
-
-def faithful(*ids: str) -> dict:
-    return {"requirements": [{"id": i, "faithful": True, "findings": []} for i in ids]}
-
-
-def finding(key: str, sentence: str, fix: str = "Say it.") -> dict:
-    """One finding on ``key``, and no other Requirement at fault."""
-    found = {"kind": "lost", "sentence": sentence, "text": "", "requirement": "", "fix": fix}
-    others = [v for v in faithful("R1", "R2")["requirements"] if v["id"] != key]
-    return {"requirements": [{"id": key, "faithful": False, "findings": [found]}, *others]}
-
-
-def repair(*changed: dict, accept: bool = True, **fields) -> dict:
-    return {
-        "decisions": [{"finding": 1, "accept": accept, "reason": "Because."}],
-        "changed": list(changed), "removed": [], "new_questions": [], **fields,
-    }  # fmt: skip
-
-
-class Skill:
+class Skill(FakeClaude):
     def __init__(self, root: Path):
-        self.root = root
+        super().__init__(root)
         clause = BundleClause(
             clause_id="6.2", title="Doors", page_start=1, page_end=2, subclauses=[],
             blocks=[
@@ -83,33 +37,12 @@ class Skill:
             "--bundles", str(root / "bundles"), "--conversion", str(root),
             "--held-back", str(root / "held-back.toml"), "--out", str(root / "chunks"),
         ])  # fmt: skip
-        (root / "bin").mkdir()
-        claude = root / "bin/claude"
-        claude.write_text(CLAUDE.format(python=sys.executable, root=str(root)))
-        claude.chmod(0o755)
 
     def run(self, *replies: dict, cap: int = 100_000) -> subprocess.CompletedProcess[str]:
-        """Run the script; ``replies`` are all the model ever gives, from the first call on."""
-        (self.root / "replies.json").write_text(json.dumps(replies))
-        return subprocess.run(
-            [
-                sys.executable, str(SCRIPT), "1", "--cap", str(cap), "--chunks", str(self.root / "chunks"),
-                "--conversion", str(self.root), "--out", str(self.root / "derive"),
-            ],
-            env=os.environ | {"PATH": f"{self.root / 'bin'}:{os.environ['PATH']}"},
-            capture_output=True, text=True,
+        return self.run_script(
+            "derive.py", "1", "--cap", str(cap), "--chunks", str(self.root / "chunks"),
+            "--conversion", str(self.root), "--out", str(self.root / "derive"), replies=replies,
         )  # fmt: skip
-
-    def asked(self) -> list[dict]:
-        paths = sorted(self.root.glob("asked-*.json"))
-        return [json.loads(path.read_text()) for path in paths]
-
-    def text(self, call: int) -> str:
-        return self.asked()[call - 1]["content"][0]["text"]
-
-    def images(self, call: int) -> list[str]:
-        content = self.asked()[call - 1]["content"]
-        return [c["text"] for c, after in zip(content, content[1:]) if after["type"] == "image"]
 
     def answer(self) -> dict:
         [path] = (self.root / "derive").glob("*/answer.json")
@@ -132,7 +65,7 @@ GOOD = derived(requirement("6.2-1"), LOCK, uncited=[{"sentence": "6.2-3", "why":
 def test_a_faithful_set_takes_two_calls_and_no_repair(skill):
     done = skill.run(GOOD, faithful("R1", "R2"))
     assert done.returncode == 0, done.stderr
-    assert [a["prompt"].splitlines()[0].split()[1] for a in skill.asked()] == ["Derive", "Compare"]
+    assert skill.steps() == ["Derive", "Compare"]
     assert skill.images(1) == skill.images(2) == ["Figure 1 — Door", "Figure 2 — Door"]
     assert "6.2-3: a colour" in skill.text(2)
     assert [r["id"] for r in skill.answer()["requirements"]] == ["R1", "R2"]

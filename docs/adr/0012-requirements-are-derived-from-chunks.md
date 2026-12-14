@@ -74,6 +74,18 @@ The `canary-derive` skill holds the three prompts and `derive.py`, which runs th
 - **A reply is kept under a fingerprint of what was asked**, so a stopped run goes on where it stopped. A call that could pass the token cap is not made. The estimate is generous, so a run may stop early, but not late.
 - **Tried on a Chunk the prompts had never seen** (6.6.12 of ISO 11898-1, 62 binding sentences): 18 Requirements, 14 of them black box, every binding sentence cited, one finding, accepted and repaired, 68,000 tokens.
 
+## As built: the join (#24)
+
+`join.py` of the same skill folds in one Chunk after the other: match, write, code checks, Comparison, repair. With more than two Chunks, one last match looks through the whole list.
+
+- **A match is carried out only if code agrees**: every ID known and in one group, all of one strength. What is not carried out is reported.
+- **A group that holds a merged Requirement reopens it**: it is written anew from all its original parts, and loses what a repair did to the merged text. A match cannot split a merge by itself.
+- **A merge takes over the citations of all it replaces**, and a covered Requirement leaves its citations to those that cover it. So nothing cited gets lost, and the Comparison sees what must still be said.
+- **An answer closes a question only if the Comparison finds it right.** A contradiction becomes an open question that cites both sides.
+- **A repair sees the other Requirements of the same Clauses**, not the whole set, which grows with each Chunk.
+- **Nothing is stored between Chunks but the replies.** The set is worked out from them again, which costs nothing. `made-of.json` names the originals of each Requirement.
+- **Two orders are compared by which originals end up together**, as their wording always differs.
+
 ## Not settled yet
 
 - Whether the same join, run twice, gives the same set. Three joins with changing prompts gave 20, 18 and 22. Reads of one Chunk cover the same rules but cut them differently: 27 and 30.

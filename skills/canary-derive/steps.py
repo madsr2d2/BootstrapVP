@@ -1,0 +1,297 @@
+"""What deriving and joining share: the model calls, and the loop of checks and repairs."""
+
+from __future__ import annotations
+
+import base64
+import hashlib
+import json
+import math
+import re
+import subprocess
+import tempfile
+from collections.abc import Iterable, Sequence
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from canary.mining.bundles import BundleFigure
+from canary.mining.chunks import Chunk
+from canary.mining.grounding import Citable, Finding, ground
+from canary.mining.references import clause_label
+from canary.mining.requirements import GroundedSet
+
+HERE = Path(__file__).parent
+MODEL = "claude-opus-5-5"
+ROUNDS = 2
+"""Comparisons and repairs at most. What is still found then is the reviewer's."""
+
+CHARACTERS_PER_TOKEN = 2.5
+"""Low on purpose: an estimate must not be under what a call takes."""
+TOKENS_PER_FIGURE = 2500
+ROOM = {"derive": 25_000, "compare": 6_000, "repair": 6_000, "match": 12_000, "write": 4_000}
+"""Tokens a reply may take, reasoning included."""
+
+
+class Stopped(Exception):
+    """Why the run cannot go on. What it paid for is kept."""
+
+
+@dataclass
+class Model:
+    """Asks Claude, and keeps every reply."""
+
+    out: Path
+    cap: int
+    model: str
+
+    def used(self) -> int:
+        """Tokens of every kept reply, whether this run paid for it or an earlier one."""
+        return sum(_tokens(json.loads(p.read_text())) for p in self.out.glob("reply-*.json"))
+
+    def ask(self, step: str, text: str, figures: Sequence[BundleFigure] = (), crops: Path = Path()) -> dict:
+        prompt = (HERE / f"{step.upper()}.md").read_text()
+        images = [(f.caption, (crops / f.crop_path).read_bytes()) for f in figures]
+        asked = hashlib.sha256("\0".join([self.model, prompt, text]).encode())
+        for caption, image in images:
+            asked.update(caption.encode() + image)
+        kept = self.out / f"reply-{step}-{asked.hexdigest()[:12]}.json"
+        if not kept.exists():
+            need = math.ceil((len(prompt) + len(text)) / CHARACTERS_PER_TOKEN)
+            need += TOKENS_PER_FIGURE * len(images) + ROOM[step]
+            if (used := self.used()) + need > self.cap:
+                raise Stopped(
+                    f"{used} tokens used, and the next call ({step}) may take {need}: over the cap of "
+                    f"{self.cap}. Run again with a higher --cap to go on from here."
+                )
+            kept.write_text(json.dumps(self._call(prompt, text, images)))
+        reply = json.loads(kept.read_text())
+        print(f"{step}: {_tokens(reply)} tokens; {self.used()} of {self.cap} used")
+        found = re.search(r"\{.*\}", reply["result"], re.S)
+        try:
+            return json.loads(found[0] if found else "")
+        except ValueError as error:
+            raise Stopped(f"the reply in {kept} is no JSON ({error}): delete it to ask again") from error
+
+    def _call(self, prompt: str, text: str, images: list[tuple[str, bytes]]) -> dict:
+        content: list[dict] = [{"type": "text", "text": text}]
+        for caption, image in images:
+            data = base64.b64encode(image).decode()
+            source = {"type": "base64", "media_type": "image/png", "data": data}
+            content += [{"type": "text", "text": caption}, {"type": "image", "source": source}]
+        message = {"type": "user", "message": {"role": "user", "content": content}}
+        done = subprocess.run(
+            [
+                "claude", "-p", "--model", self.model, "--effort", "medium", "--system-prompt", prompt,
+                "--tools", "", "--strict-mcp-config", "--setting-sources", "", "--no-session-persistence",
+                "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
+            ],
+            input=json.dumps(message) + "\n", capture_output=True, text=True, cwd=tempfile.gettempdir(),
+        )  # fmt: skip
+        for line in reversed(done.stdout.splitlines()):
+            event = json.loads(line) if line.startswith("{") else {}
+            if event.get("type") == "result":
+                if event.get("is_error"):
+                    raise Stopped(f"the model call failed: {event.get('result')}")
+                return event
+        raise Stopped(f"the model call gave no result: {done.stderr.strip()[-500:]}")
+
+
+def _tokens(reply: dict) -> int:
+    kinds = ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens", "output_tokens")
+    return sum(reply["usage"].get(kind, 0) for kind in kinds)
+
+
+@dataclass
+class RequirementSet:
+    """The Requirements of one or more Chunks on their way through checks and repairs."""
+
+    chunks: list[Chunk]
+    crops: Path
+    """What the Figures' paths start from."""
+    citable: Citable
+    model: Model
+    answer: dict = field(default_factory=dict)
+    """As ``canary-ground`` takes it, each Requirement with its ID in it."""
+    rejected: list[dict] = field(default_factory=list)
+    """Findings a repair did not accept, with its reason."""
+    unchecked: set[str] = field(default_factory=set)
+    """Requirements no Comparison has seen as they are now."""
+    proposed: list[dict] = field(default_factory=list)
+    """Answers to open questions that no Comparison has judged: ``question``, the ID of one in
+    ``answer``, ``answer``, and ``by``, the Requirements that give it."""
+    answered: list[dict] = field(default_factory=list)
+    """Those the Comparison found right, with the question as it was ``asked``."""
+
+    def settle(self) -> None:
+        """Check what is unchecked and repair what is found, at most ``ROUNDS`` times."""
+        for _ in range(ROUNDS):
+            grounded, found = ground(self.answer, self.citable)
+            findings = self.by_code(found) + self.compare(grounded)
+            if not findings:
+                return
+            for place, finding in enumerate(findings, start=1):
+                finding["finding"] = place
+            self.repair(grounded, findings)
+
+    def by_code(self, found: Iterable[Finding]) -> list[dict]:
+        """The code's findings a repair can settle. The Comparison judges uncited sentences, and
+        a citation that was taken off is settled already, as is what a repair rejected."""
+        settled = {(f["id"], f["fix"]) for f in self.rejected}
+        return [
+            {"id": f.about, "kind": f.kind, "fix": f.message}
+            for f in found
+            if f.kind in ("refused", "strength", "value") and (f.about, f.message) not in settled
+        ]
+
+    def compare(self, grounded: GroundedSet) -> list[dict]:
+        """The Comparison's findings on what is unchecked, with the text that rests on."""
+        kept = as_written(grounded)
+        judged = {key: r for key, r in kept.items() if key in self.unchecked}
+        if not judged and not self.proposed:
+            return []
+        questions = {q["id"]: q for q in self.answer.get("questions", []) if "id" in q}
+        about = [questions[a["question"]] for a in self.proposed]
+        giving = {i for a in self.proposed for i in a["by"]}
+        cites = [i for r in judged.values() for i in r["from"]]
+        cites += [i for q in about for i in q["from"]]
+        cites += [i for key in giving if key in kept for i in kept[key]["from"]]
+        context = [
+            rule(k, r)
+            for k, r in kept.items()
+            if k not in judged and (k in giving or set(r["from"]) & set(cites))
+        ]
+        asked = [
+            self.text(cites),
+            "# Requirements", *(line(key, r) for key, r in judged.items()),
+            "# Context: other Requirements that cite some of it too", *context,
+        ]  # fmt: skip
+        if self.proposed:
+            asked.append("# Answers to open questions")
+            for answer, question in zip(self.proposed, about, strict=True):
+                asked.append(json.dumps(answer | {"asked": question["question"]}, ensure_ascii=False))
+        reply = self.model.ask("compare", "\n\n".join(asked), self.figures(cites), self.crops)
+        right = {a["question"] for a in reply.get("answers", []) if a["verdict"] == "right"}
+        for answer, question in zip(self.proposed, about, strict=True):
+            if answer["question"] in right:
+                self.answered.append(answer | {"asked": question["question"]})
+                self.answer["questions"].remove(question)
+        self.proposed = []
+        return self.found_in(reply)
+
+    def found_in(self, reply: dict) -> list[dict]:
+        """A Comparison's findings. What it gave a verdict on is checked now."""
+        self.unchecked -= {verdict["id"] for verdict in reply["requirements"]}
+        findings = [{"id": v["id"], **f} for v in reply["requirements"] for f in v["findings"]]
+        return findings + [{"id": None, "kind": "uncited", **u} for u in reply.get("uncited", [])]
+
+    def near(self, wrong: dict[str, dict], others: dict[str, dict]) -> tuple[dict[str, dict], list[dict]]:
+        """Which of the ``others`` a repair of ``wrong`` sees, and which Permissions."""
+        return others, self.answer.get("permissions", [])
+
+    def repair(self, grounded: GroundedSet, findings: list[dict]) -> None:
+        requirements = {r["id"]: r for r in self.answer["requirements"]}
+        kept = as_written(grounded)
+        # As grounded, or as handed in where it was refused.
+        wrong = {i: kept.get(i) or r for i, r in requirements.items() if i in {f["id"] for f in findings}}
+        others, permissions = self.near(wrong, {i: r for i, r in kept.items() if i not in wrong})
+        said = json.dumps([{k: v for k, v in f.items() if k != "requirement"} for f in findings])
+        citable = (*self.citable.evidence, *self.citable.context)
+        named = [i for i in citable if re.search(rf"(?<![\w.]){re.escape(i)}(?![.-]?\w)", said)]
+        cites = [i for r in wrong.values() for i in r.get("from", [])]
+        # Every Figure a finding names, and those of the Requirement only if it names none.
+        shown = [i for i in named if i.startswith("Figure")] or [i for i in cites if i.startswith("Figure")]
+        asked = [
+            self.text([i for i in dict.fromkeys(cites + named) if not i.startswith("Figure") or i in shown]),
+            "# Requirements", *(line(i, r) for i, r in wrong.items()),
+            "# The other Requirements", *(rule(i, r) for i, r in others.items()),
+            "# Permissions", *(json.dumps(p, ensure_ascii=False) for p in permissions),
+            "# Findings", *(json.dumps(f, ensure_ascii=False) for f in findings),
+        ]  # fmt: skip
+        reply = self.model.ask("repair", "\n\n".join(asked), self.figures(shown), self.crops)
+        by_number = {f["finding"]: f for f in findings}
+        for decision in reply["decisions"]:
+            if not decision["accept"] and decision["finding"] in by_number:
+                self.rejected.append(by_number[decision["finding"]] | {"why_rejected": decision["reason"]})
+        changed = {r["id"]: r for r in reply["changed"]}
+        removed = set(reply.get("removed", [])) - set(changed)
+        self.unchecked = (self.unchecked | set(changed)) - removed
+        self.answer["requirements"] = [
+            r for i, r in (requirements | changed).items() if i not in removed
+        ]
+        if reply.get("permissions"):
+            untouched = [p for p in self.answer.get("permissions", []) if p not in permissions]
+            self.answer["permissions"] = untouched + reply["permissions"]
+        for permission in self.answer.get("permissions", []):
+            permission["requirements"] = [i for i in permission.get("requirements", []) if i not in removed]
+        self.answer["questions"] = self.answer.get("questions", []) + reply.get("new_questions", [])
+
+    def text(self, cites: Iterable[str]) -> str:
+        """What ``cites`` name, each once, in printed order."""
+        wanted = set(cites)
+        parts = [f"[{i}] {e.text}" for i, e in self.citable.evidence.items() if i in wanted]
+        clauses: dict[str, str] = {}
+        for chunk in self.chunks:
+            for clause in chunk.context:
+                whole = [clause.title, *(b.markdown for b in clause.blocks)]
+                clauses.setdefault(clause_label(clause.clause_id), "\n\n".join(whole))
+            for own in chunk.clauses:
+                whole = [own.title, *(p.text for p in own.passages)]
+                clauses.setdefault(clause_label(own.clause_id), "\n\n".join(whole))
+        parts += [f"[{label}] {text}" for label, text in clauses.items() if label in wanted]
+        return "\n\n".join(parts)
+
+    def figures(self, cites: Iterable[str]) -> list[BundleFigure]:
+        wanted = set(cites)
+        found = {f"Figure {f.number}": f for chunk in self.chunks for f in chunk.figures}
+        return [figure for name, figure in found.items() if name in wanted]
+
+    def report(self, title: str, out: Path, more: Iterable[tuple[str, list[str]]] = ()) -> None:
+        """``answer.json`` for ``canary-ground``, ``requirements.md`` to read."""
+        grounded, findings = ground(self.answer, self.citable)
+        (out / "answer.json").write_text(json.dumps(self.answer, ensure_ascii=False, indent=1) + "\n")
+        lines = [f"# Requirements of {title}"]
+        for item in grounded.requirements:
+            r = item.requirement
+            lines += [
+                f"## {item.key} {r.name} ({r.strength})", r.rule,
+                "\n".join([
+                    f"- Watches: {r.watches}",
+                    f"- Internal: {'; '.join(r.internal) or 'nothing, black box'}",
+                    f"- When: {r.when}", f"- Passes: {r.passes}",
+                    f"- Parameters: {'; '.join(r.parameters) or 'none'}", f"- From: {', '.join(r.cites)}",
+                ]),
+            ]  # fmt: skip
+        for heading, items in (
+            ("Permissions", [f"{p.permission} ({', '.join(p.cites)})" for p in grounded.permissions]),
+            ("Open questions", [f"{q.question} ({', '.join(q.cites)})" for q in grounded.questions]),
+            ("Still found by code", [f"{f.kind}: {f.about}: {f.message}" for f in findings]),
+            ("Changed after the last Comparison", sorted(self.unchecked)),
+            ("Findings the repair rejected", [
+                f"{f['id']} {f['kind']} {f.get('sentence', '')}: {f['fix']} **Rejected:** {f['why_rejected']}"
+                for f in self.rejected
+            ]),
+            *more,
+            ("Cited by none", [f"{u.sentence}: {u.why}" for u in grounded.uncited]),
+        ):  # fmt: skip
+            lines += [f"# {heading}", "\n".join(f"- {item}" for item in items) or "None."]
+        (out / "requirements.md").write_text("\n\n".join(lines) + "\n")
+        black_box = sum(r.requirement.black_box for r in grounded.requirements)
+        print(
+            f"{title}: {len(grounded.requirements)} Requirements, {black_box} black box; "
+            f"{len(grounded.permissions)} Permissions; {len(grounded.questions)} open questions; "
+            f"{len(findings)} findings left by code; {len(self.rejected)} rejected by the repair; "
+            f"{len(self.unchecked)} changed after the last Comparison; {self.model.used()} tokens."
+        )
+        print(f"Wrote {out / 'requirements.md'} and {out / 'answer.json'}")
+
+
+def as_written(grounded: GroundedSet) -> dict[str, dict]:
+    """The grounded Requirements by their ID, as a model writes them."""
+    return {r.key: r.requirement.model_dump(by_alias=True) for r in grounded.requirements}
+
+
+def line(key: str, requirement: dict) -> str:
+    return json.dumps({"id": key} | requirement, ensure_ascii=False)
+
+
+def rule(key: str, requirement: dict) -> str:
+    return f"{key} {requirement['name']} ({requirement['strength']}): {requirement['rule']}"

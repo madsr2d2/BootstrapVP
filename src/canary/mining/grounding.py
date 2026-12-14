@@ -278,9 +278,9 @@ def _disagrees(
                 *(r.requirement for r in all_of_it.requirements), *all_of_it.permissions
             )
             if sentence.id in item.cites
-            for value in _values(" ".join(_texts(item.model_dump(exclude={"cites"}))), citable)
+            for value in values_in(" ".join(_texts(item.model_dump(exclude={"cites"}))), citable)
         }  # fmt: skip
-        if lost := sorted(_values(sentence.text, citable) - held):
+        if lost := sorted(values_in(sentence.text, citable) - held):
             yield Finding(
                 kind="value",
                 about=grounded.key,
@@ -299,7 +299,7 @@ def _texts(value: object) -> Iterator[str]:
         yield str(value)
 
 
-def _values(text: str, citable: Citable) -> set[str]:
+def values_in(text: str, citable: Citable) -> set[str]:
     """The numbers in ``text``, also those in words; not those that name a Clause or a Table."""
     text = _POINTER.sub("", plain(text))
     referred = {r.id for r in find_references(text) if r.certain or clause_label(r.id) in citable.context}

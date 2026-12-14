@@ -1,12 +1,12 @@
 ---
 name: canary-derive
-description: Derive the Requirements of a Specification's Chunks, with a Comparison against the text and a repair.
+description: Derive the Requirements of a Specification's Chunks and join them into one set, each step compared with the text and repaired.
 disable-model-invocation: true
 ---
 
 # Derive Requirements from Chunks
 
-`derive.py` runs the whole loop for one Chunk: derive, compare, repair, at most two rounds. Each step is a fresh model call with its own prompt (`DERIVE.md`, `COMPARE.md`, `REPAIR.md`). You choose the Chunks, hold the token budget and report. Terms are in `GLOSSARY.md`, the design in `docs/adr/0012-requirements-are-derived-from-chunks.md`.
+`derive.py` runs the whole loop for one Chunk: derive, compare, repair, at most two rounds. Each step is a fresh model call with its own prompt (`DERIVE.md`, `COMPARE.md`, `REPAIR.md`). `join.py` then folds the Chunks into one set: match (`MATCH.md`), write (`WRITE.md`), compare, repair. You choose the Chunks, hold the token budget and report. Terms are in `GLOSSARY.md`, the design in `docs/adr/0012-requirements-are-derived-from-chunks.md`.
 
 Chunks and everything derived from them hold licensed text. They stay in the gitignored files the commands write: put only counts, Clause IDs and Requirement IDs in commits and issues.
 
@@ -23,9 +23,9 @@ Done when you know the numbers of the Chunks to derive.
 
 ## 2. Budget
 
-Agree a token cap for each Chunk with the user before the first call. A Chunk of 15,000 characters with five Figures takes 55,000 to 90,000 tokens.
+Agree the token caps with the user before the first call: one for each Chunk, and one for the join. A Chunk of 15,000 characters with five Figures takes 55,000 to 90,000 tokens.
 
-Done when the user has approved the Chunks and the cap.
+Done when the user has approved the Chunks and the caps.
 
 ## 3. Derive
 
@@ -39,8 +39,26 @@ A run may take ten minutes. Exit code 3 means it stopped, at the cap or at a fai
 
 Done when every Chunk has an `answer.json` and a `requirements.md` in `out/derive/`.
 
-## 4. Report
+## 4. Join
 
-For each Chunk, give the counts the script prints: Requirements, black box, Permissions, open questions, findings left, findings rejected, tokens. Point the user to `requirements.md`, where what needs a human comes after the Requirements: open questions, what code still finds, Requirements changed after the last Comparison, and rejected findings.
+```sh
+uv run python skills/canary-derive/join.py <numbers, or all> --cap <tokens>
+```
 
-The answers are not in `requirements.toml` yet: the Chunks are joined first (#24). For a single Chunk, `uv run canary-ground out/derive/<Chunk>/answer.json --of <number>` puts it there.
+It stops, goes on and keeps replies as `derive.py` does. A Chunk added later at the end costs only its own fold and the last match. To see how much the order decides, join once more from last to first, with a cap of its own:
+
+```sh
+uv run python skills/canary-derive/join.py <the same numbers> --cap <tokens> --reverse --against out/join
+```
+
+Then put the joined set in `specs/local/requirements.toml`, naming the same Chunks:
+
+```sh
+uv run canary-ground out/join/answer.json --of <the same numbers>
+```
+
+Done when `canary-ground` has written the joined set, and every `binding` finding it prints is in your report.
+
+## 5. Report
+
+Give the counts the scripts print: Requirements, black box, Permissions, open questions, findings left and rejected, merges and covered Requirements, matches not carried out, tokens, and the agreement of the two orders if both ran. Point the user to `out/join/requirements.md`, where what needs a human comes after the Requirements. `out/join/made-of.json` names the originals of each Requirement, so that a merge can be undone.

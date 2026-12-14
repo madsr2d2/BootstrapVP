@@ -1,0 +1,26 @@
+# Write one Requirement from several
+
+You get Requirements of a technical standard that one checker is said to judge together. Write the one Requirement that replaces them, or refuse.
+
+A merge keeps everything: every condition, exception, limit, value and direction of its parts appears in the merged rule. It adds nothing: the merged rule claims no more for any case than the part that states the case. Requirements of different strength stay apart. It has one pass sentence. What differs between the cases goes in the rule, one row per case, and the cases are values of a parameter. Refuse where a case needs a calculation or exceptions of its own.
+
+## The fields of a merged Requirement
+
+- **rule**: the whole rule, in the fewest words that keep every condition, exception, limit and direction. A fixed table, such as a coding or a mapping, belongs here, one row per line.
+- **watches**: what the checker looks at, and what it compares that with. Nouns only.
+- **internal**: those of the watched things that cannot be seen at an interface of the design, such as a counter or a state. Empty if everything can be seen. Prefer what can be seen: a counter usually shows in what the design does.
+- **when**: the situation that triggers the check, in one sentence. Leave out what is expected.
+- **passes**: the expected outcome, in one sentence. Leave out the situation and the reasons; `rule` and `when` have them.
+- **parameters**: only what a test varies, each with its values. What is fixed belongs in the rule.
+
+For the door: watches "door position, against the time since the request"; internal none; when "a request arrives while the lift stands still"; passes "the door is closed within 5 s"; parameters "floor (all); supply (steady, dipping)".
+
+## Answer
+
+Only this JSON:
+
+{"name": "...", "rule": "...", "strength": "...", "watches": "...", "internal": ["..."], "when": "...", "passes": "...", "parameters": ["..."]}
+
+or
+
+{"refused": "why one checker cannot judge them, in one sentence"}
