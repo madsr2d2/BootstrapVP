@@ -6,6 +6,7 @@ import base64
 import hashlib
 import json
 import math
+import os
 import re
 import subprocess
 import tempfile
@@ -47,6 +48,21 @@ class Model:
         """Tokens of every kept reply, whether this run paid for it or an earlier one."""
         return sum(_tokens(json.loads(p.read_text())) for p in self.out.glob("reply-*.json"))
 
+    def by_step(self) -> str:
+        """What each step took: calls, tokens in, tokens out, and the price as reported."""
+        steps: dict[str, list[float]] = {}
+        for path in self.out.glob("reply-*.json"):
+            reply = json.loads(path.read_text())
+            out = reply["usage"].get("output_tokens", 0)
+            found = (1, _tokens(reply) - out, out, reply.get("total_cost_usd", 0))
+            total = steps.setdefault(path.name.split("-")[1], [0, 0, 0, 0])
+            steps[path.name.split("-")[1]] = [a + b for a, b in zip(total, found, strict=True)]
+        ordered = sorted(steps.items(), key=lambda item: -(item[1][1] + item[1][2]))
+        return "\n".join(
+            f"  {step}: {n:.0f} calls, {into:.0f} tokens in, {out:.0f} out, ${price:.2f}"
+            for step, (n, into, out, price) in ordered
+        )
+
     def ask(self, step: str, text: str, figures: Sequence[BundleFigure] = (), crops: Path = Path()) -> dict:
         prompt = (HERE / f"{step.upper()}.md").read_text()
         images = [(f.caption, (crops / f.crop_path).read_bytes()) for f in figures]
@@ -85,6 +101,8 @@ class Model:
                 "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
             ],
             input=json.dumps(message) + "\n", capture_output=True, text=True, cwd=tempfile.gettempdir(),
+            # No two calls share a beginning, so a cache would only be written, at twice the price.
+            env=os.environ | {"DISABLE_PROMPT_CACHING": "1"},
         )  # fmt: skip
         for line in reversed(done.stdout.splitlines()):
             event = json.loads(line) if line.startswith("{") else {}
@@ -121,6 +139,8 @@ class RequirementSet:
     answered: list[dict] = field(default_factory=list)
     """Those the Comparison found right, with the question as it was ``asked``."""
 
+    beside: tuple[list[str], list[str]] = ([], [])
+    """What the next Comparison judges besides Requirements: what it cites, and its lines."""
     unfinished: bool = False
     """Whether the run stopped before its last check or repair."""
 
@@ -150,13 +170,14 @@ class RequirementSet:
         """The Comparison's findings on what is unchecked, with the text that rests on."""
         kept = as_written(grounded)
         judged = {key: r for key, r in kept.items() if key in self.unchecked}
-        if not judged and not self.proposed:
+        (more, lines), self.beside = self.beside, ([], [])
+        if not judged and not self.proposed and not lines:
             return []
         questions = {q["id"]: q for q in self.answer.get("questions", []) if "id" in q}
         about = [questions[a["question"]] for a in self.proposed]
         giving = {i for a in self.proposed for i in a["by"]}
         cites = [i for r in judged.values() for i in r["from"]]
-        cites += [i for q in about for i in q["from"]]
+        cites += [i for q in about for i in q["from"]] + more
         cites += [i for key in giving if key in kept for i in kept[key]["from"]]
         context = [
             rule(k, r)
@@ -166,7 +187,7 @@ class RequirementSet:
         asked = [
             self.text(cites),
             "# Requirements", *(line(key, r) for key, r in judged.items()),
-            "# Context: other Requirements that cite some of it too", *context,
+            "# Context: other Requirements that cite some of it too", *context, *lines,
         ]  # fmt: skip
         if self.proposed:
             asked.append("# Answers to open questions")
@@ -275,6 +296,7 @@ class RequirementSet:
             f"{len(findings)} findings left by code; {len(self.rejected)} rejected by the repair; "
             f"{len(self.unchecked)} changed after the last Comparison; {self.model.used()} tokens."
         )
+        print(self.model.by_step())
         print(f"Wrote {out / 'report.md'} and {out / answer}")
 
 

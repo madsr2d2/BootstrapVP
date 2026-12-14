@@ -251,3 +251,27 @@ def test_the_joined_answer_is_what_canary_ground_takes(skill):
         arguments += [f"--{name}", str(skill.root / f"kept-{name}")]
     assert ground(arguments) == 0
     assert (skill.root / "kept-requirements").read_text().count("[[requirement]]") == 3
+
+
+def test_several_chunks_are_matched_in_one_call(skill):
+    done = skill.run(match(["001/R1", "002/R1", "003/R1"]), ALL_THREE, verdicts("M1"), chunks="all", more=("--at-once", "9"))
+    assert done.returncode == 0, done.stderr
+    assert skill.steps() == ["Match", "Write", "Compare"]
+    assert "compare: 1 calls, 950 tokens in, 50 out" in done.stdout
+
+
+def test_comparing_last_judges_everything_once(skill):
+    answered = {"question": "Q1", "by": ["001/R1"], "answer": "7 s."}
+    judged = verdicts("M1", "001/R2", "002/R2", answers=[{"question": "Q1", "verdict": "right"}])
+    done = skill.run(
+        match(["001/R1", "002/R1"], answered=[answered]), BOTH, match(), match(), judged,
+        chunks="1 2 3", more=("--compare-last",),
+    )  # fmt: skip
+    assert done.returncode == 0, done.stderr
+    assert skill.steps() == ["Match", "Write", "Match", "Match", "Compare"]
+    assert "How fast" not in skill.text(3)  # its answer waits for the Comparison
+    compared = skill.text(5)
+    assert all(f'"id": "{i}"' in compared for i in ("M1", "001/R2", "002/R2", "003/R1"))
+    assert '"permission": "It creaks."' in compared and "[1-3] It may creak." in compared
+    assert '"by": ["M1"]' in compared and not skill.answer()["questions"]
+    assert "- 003/R1 Hatch" in skill.report().split("# Changed after")[1]  # got no verdict

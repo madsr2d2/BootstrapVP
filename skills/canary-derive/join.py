@@ -32,6 +32,8 @@ from canary.mining.grounding import Citable, Finding, ground, values_in
 DEFAULT_DERIVED = Path("out/derive")
 DEFAULT_OUT = Path("out/join")
 REVERSED_OUT = Path("out/join-reversed")
+PART = 25_000
+"""Characters of text that one Comparison of the joined set gets: about the largest Chunk."""
 
 
 @dataclass
@@ -61,18 +63,21 @@ class Join(RequirementSet):
     """Parts that were found not to be one, so that they are not written again."""
     names: dict[str, dict] = field(default_factory=dict)
     """Every merged Requirement there ever was, for its name."""
+    compare_last: bool = False
+    """Whether nothing is compared until the whole set is joined."""
+    pending: list[dict] = field(default_factory=list)
+    """Answers that wait for that Comparison."""
     merged: int = 0
     asked: int = 0
 
-    def start(self, number: str, chunk: Chunk, answer: dict) -> None:
-        """Take the first Chunk's Requirements as they are."""
-        self._add(number, chunk, answer)
-
-    def fold(self, number: str, chunk: Chunk, answer: dict) -> None:
-        """Join the next Chunk's Requirements with the set."""
+    def fold(self, chunks: list[tuple[str, Chunk, dict]]) -> None:
+        """Join the next Chunks' Requirements with the set. Those of one Chunk alone stay as
+        they are: deriving planned them together."""
         before = set(self.made)
-        self._add(number, chunk, answer)
-        self._match(before)
+        for number, chunk, answer in chunks:
+            self._add(number, chunk, answer)
+        if before or len(chunks) > 1:
+            self._match(before)
 
     def look_through(self) -> None:
         """Match the whole list with itself, for pairs the order hid."""
@@ -86,6 +91,8 @@ class Join(RequirementSet):
             name = f"{number}/{key}"
             self.parts[name] = requirement
             self.made[name] = Made(of=[name])
+            if self.compare_last:
+                self.unchecked.add(name)
             self.answer["requirements"].append({"id": name} | requirement)
         for permission in grounded.permissions:
             written = permission.model_dump(by_alias=True)
@@ -110,11 +117,12 @@ class Join(RequirementSet):
             for i, r in requirements.items()
             if i not in so_far
         ]
+        waiting = {a["question"] for a in self.pending}
         asked = [
             "# Clause titles", *(f"{c.clause_id} {c.title}" for chunk in self.chunks for c in chunk.clauses),
             "\n# The list so far", *(json.dumps(r, ensure_ascii=False) for r in listed),
             "\n# Requirements of the next chunk", *(json.dumps(r, ensure_ascii=False) for r in new),
-            "\n# Open questions", *(f"{q['id']}: {q['question']}" for q in self.answer["questions"]),
+            "\n# Open questions", *(f"{q['id']}: {q['question']}" for q in self.answer["questions"] if q["id"] not in waiting),
         ]  # fmt: skip
         matched = self.model.ask("match", "\n".join(asked))
         self._merge(matched.get("groups", []))
@@ -126,8 +134,69 @@ class Join(RequirementSet):
                 question = f"{', '.join(between)} contradict each other: {found['what']}"
                 self._question({"question": question, "from": list(dict.fromkeys(cites))})
         self._answers(matched.get("answered", []))
-        self.settle()
-        self._take_in_repairs()
+        if self.compare_last:
+            self.pending += self.proposed
+            self.proposed = []
+        else:
+            self.settle()
+            self._take_in_repairs()
+
+    def compare_all(self) -> None:
+        """Compare the joined set with the text, part by part in printed order, and repair it."""
+        parts = self._in_parts()
+        clauses = [{c for i in part for c in self._clauses(self._by_id()[i])} for part in parts]
+        unplaced = [*self._uncited_and_permitted()]
+        left: set[str] = set()
+        for number, (part, own) in enumerate(zip(parts, clauses, strict=True), start=1):
+            self.unchecked = set(part)
+            here = [a | {"by": self._holders(a["by"])} for a in self.pending]
+            self.proposed = [a for a in here if set(a["by"]) & set(part) or number == len(parts)]
+            judged = {a["question"] for a in self.proposed}
+            self.pending = [a for a in self.pending if a["question"] not in judged]
+            beside = [u for u in unplaced if u[0] in own or number == len(parts)]
+            unplaced = [u for u in unplaced if u not in beside]
+            lines = [line for _, _, line in beside]
+            self.beside = ([i for _, cites, _ in beside for i in cites], ["# Permissions, and cited by none", *lines] if lines else [])
+            self.settle()
+            self._take_in_repairs()
+            left |= self.unchecked
+        self.unchecked = left
+
+    def _in_parts(self) -> list[list[str]]:
+        """The Requirements in printed order, as many together as ``PART`` characters allow."""
+        place = {i: n for n, i in enumerate(self.citable.evidence)}
+        requirements = self._by_id()
+
+        def first(name: str) -> int:
+            cited = [i for i in requirements[name]["from"] if i in place]
+            clauses = [self.citable.evidence[i].clause_id for i in cited]
+            main = max(clauses, key=clauses.count)
+            return min(place[i] for i in cited if self.citable.evidence[i].clause_id == main)
+
+        parts: list[list[str]] = []
+        cites: list[str] = []
+        for name in sorted(requirements, key=first):
+            cites = cites + requirements[name]["from"]
+            if not parts or len(self.text(cites)) > PART:
+                parts.append([])
+                cites = requirements[name]["from"]
+            parts[-1].append(name)
+        return parts
+
+    def _uncited_and_permitted(self) -> Iterable[tuple[str, list[str], str]]:
+        """Each Permission, and each sentence nothing cites: its Clause, what to show, its line."""
+        grounded, _ = ground(self.answer, self.citable)
+        for permission in grounded.permissions:
+            own = next(i for i in permission.cites if i in self.citable.evidence)
+            line = json.dumps(permission.model_dump(by_alias=True), ensure_ascii=False)
+            yield self.citable.evidence[own].clause_id, permission.cites, line
+        why = {u.sentence: u.why for u in grounded.uncited}
+        cited = {i for p in grounded.permissions for i in p.cites}
+        cited |= {i for r in grounded.requirements for i in r.requirement.cites}
+        for sentence in self.citable.sentences():
+            if sentence.id not in cited:
+                reason = why.get(sentence.id, "no reason given")
+                yield sentence.clause_id, [sentence.id], f"{sentence.id}: {reason}"
 
     def _merge(self, groups: list[dict]) -> None:
         taken: set[str] = set()
@@ -197,7 +266,7 @@ class Join(RequirementSet):
             self._replace([name], by)
 
     def _answers(self, answered: list[dict]) -> None:
-        open_ones = {q["id"] for q in self.answer["questions"]}
+        open_ones = {q["id"] for q in self.answer["questions"]} - {a["question"] for a in self.pending}
         for item in answered:
             by = self._holders(item["by"])
             if item["question"] not in open_ones or not by:
@@ -320,6 +389,21 @@ class Join(RequirementSet):
         )
 
 
+def together(derived: list[tuple[str, Chunk, dict]], at_once: int) -> list[list[tuple[str, Chunk, dict]]]:
+    """The Chunks of each fold: one, or as many as hold no more than ``at_once`` Requirements."""
+    folds: list[list[tuple[str, Chunk, dict]]] = []
+    count = 0
+    for item in derived:
+        new = len(item[2]["requirements"])
+        if folds and count + new <= at_once:
+            folds[-1].append(item)
+            count += new
+        else:
+            folds.append([item])
+            count = new
+    return folds
+
+
 def agreement(one: Path, other: Path) -> str:
     """How far two joins of the same Chunks put the same originals together."""
     sets = [json.loads((out / "made-of.json").read_text())["made"] for out in (one, other)]
@@ -339,6 +423,13 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("chunks", nargs="+", metavar="chunk", help="numbers of derived Chunks, or 'all'")
     parser.add_argument("--cap", type=int, required=True, help="tokens the join may take in all")
     parser.add_argument("--reverse", action="store_true", help=f"last Chunk first, in {REVERSED_OUT}")
+    parser.add_argument(
+        "--at-once", type=int, default=0, metavar="REQUIREMENTS",
+        help="fold several Chunks together, up to this many Requirements (an experiment, #30)",
+    )  # fmt: skip
+    parser.add_argument(
+        "--compare-last", action="store_true", help="compare only the whole joined set (an experiment, #30)"
+    )
     parser.add_argument("--against", type=Path, help="another join to compare the result with")
     parser.add_argument("--model", default=MODEL)
     parser.add_argument("--derived", type=Path, default=DEFAULT_DERIVED)
@@ -377,27 +468,27 @@ def main(argv: list[str] | None = None) -> int:
     vocabulary = profile.normative_vocabulary
     join = Join(
         chunks=[], crops=args.chunk_files, citable=Citable([], vocabulary), vocabulary=vocabulary,
-        model=Model(out, args.cap, args.model),
+        model=Model(out, args.cap, args.model), compare_last=args.compare_last,
         answer={"requirements": [], "permissions": [], "questions": [], "uncited": []},
     )  # fmt: skip
     done: list[str] = []
     stopped = None
-    for step, (number, chunk, answer) in enumerate(derived):
-        try:
-            (join.fold if step else join.start)(number, chunk, answer)
-        except Stopped as why:
-            stopped = why
-            break
-        done.append(chunk.name)
-        join.write(", ".join(done), out)  # kept should a later step stop
-    if not stopped and len(derived) > 2:
-        try:
+    folds = together(derived, args.at_once)
+    try:
+        for fold in folds:
+            join.fold(fold)
+            done += [chunk.name for _, chunk, _ in fold]
+            join.write(", ".join(done), out)  # kept should a later step stop
+        if len(folds) > 2:
             join.look_through()
+        if args.compare_last:
+            join.compare_all()
+        if len(folds) > 2 or args.compare_last:
             join.write(", ".join(done), out)
-        except Stopped as why:
-            stopped = why
+    except Stopped as why:
+        stopped = why
     if stopped:
-        left = "the last match is" if len(done) == len(derived) else f"{len(derived) - len(done)} Chunks are"
+        left = "the last step is" if len(done) == len(derived) else f"{len(derived) - len(done)} Chunks are"
         print(f"Stopped, {left} still to do: {stopped}", file=sys.stderr)
         return 3
     if args.against:

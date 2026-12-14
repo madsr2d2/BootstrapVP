@@ -13,6 +13,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -22,7 +23,7 @@ from canary.conversion.cli import DEFAULT_OUT as DEFAULT_CONVERSION
 from canary.conversion.specification_profile import recorded_specification_profile
 from canary.mining.chunks import Chunk
 from canary.mining.chunks_cli import DEFAULT_OUT as DEFAULT_CHUNKS
-from canary.mining.grounding import Citable
+from canary.mining.grounding import Citable, Finding
 from canary.mining.requirements import GroundedSet
 
 DEFAULT_OUT = Path("out/derive")
@@ -34,6 +35,8 @@ class Derivation(RequirementSet):
 
     markdown: str
     """The Chunk as a model reads it."""
+    with_comparison: bool = True
+    """Without, only what code refuses is repaired, and the join compares."""
     read_whole: bool = False
     """Whether a Comparison has seen the whole Chunk."""
 
@@ -45,8 +48,14 @@ class Derivation(RequirementSet):
         self.unchecked = {r["id"] for r in self.answer["requirements"]}
         self.settle()
 
+    def by_code(self, found: Iterable[Finding]) -> list[dict]:
+        findings = super().by_code(found)
+        return [f for f in findings if self.with_comparison or f["kind"] == "refused"]
+
     def compare(self, grounded: GroundedSet) -> list[dict]:
         """First on everything, with the whole Chunk, then only on what a repair changed."""
+        if not self.with_comparison:
+            return []
         if self.read_whole:
             return super().compare(grounded)
         self.read_whole = True
@@ -68,6 +77,9 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("chunk", help="the number of the Chunk, as its file in out/chunks is named")
     parser.add_argument("--cap", type=int, required=True, help="tokens this Chunk may take in all")
+    parser.add_argument(
+        "--no-compare", action="store_true", help="leave it to join.py --compare-last (an experiment, #30)"
+    )
     parser.add_argument("--model", default=MODEL)
     parser.add_argument("--chunks", type=Path, default=DEFAULT_CHUNKS)
     parser.add_argument("--conversion", type=Path, default=DEFAULT_CONVERSION)
@@ -88,6 +100,7 @@ def main(argv: list[str] | None = None) -> int:
     derivation = Derivation(
         chunks=[chunk],
         markdown=paths[0].with_suffix(".md").read_text(),
+        with_comparison=not args.no_compare,
         crops=args.chunks,
         citable=Citable([chunk], profile.normative_vocabulary),
         model=Model(out, args.cap, args.model),

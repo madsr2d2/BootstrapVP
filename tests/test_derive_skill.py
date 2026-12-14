@@ -38,10 +38,10 @@ class Skill(FakeClaude):
             "--held-back", str(root / "held-back.toml"), "--out", str(root / "chunks"),
         ])  # fmt: skip
 
-    def run(self, *replies: dict, cap: int = 100_000) -> subprocess.CompletedProcess[str]:
+    def run(self, *replies: dict, cap: int = 100_000, more: tuple[str, ...] = ()) -> subprocess.CompletedProcess[str]:
         return self.run_script(
             "derive.py", "1", "--cap", str(cap), "--chunks", str(self.root / "chunks"),
-            "--conversion", str(self.root), "--out", str(self.root / "derive"), replies=replies,
+            "--conversion", str(self.root), "--out", str(self.root / "derive"), *more, replies=replies,
         )  # fmt: skip
 
     def answer(self) -> dict:
@@ -167,3 +167,11 @@ def test_a_number_nothing_holds_is_reported_but_not_repaired(skill):
     assert done.returncode == 0, done.stderr
     assert skill.steps() == ["Derive", "Compare"]
     assert "value: R1 Closing: 6.2-1 has 5" in skill.report()
+
+
+def test_without_a_comparison_only_what_code_refuses_is_repaired(skill):
+    broken = requirement("6.2-9", name="Locking", rule="It locks.")
+    weak = requirement("6.2-1", strength="MAY")
+    done = skill.run(derived(weak, broken), repair(LOCK | {"id": "R2"}), more=("--no-compare",))
+    assert done.returncode == 0, done.stderr
+    assert skill.steps() == ["Derive", "Repair"] and '"strength"' not in skill.text(2).split("# Findings")[1]
