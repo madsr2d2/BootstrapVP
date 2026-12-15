@@ -16,7 +16,7 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
-from steps import MODEL, Model, RequirementSet, Stopped, as_written, line
+from steps import HARNESS, Model, RequirementSet, Stopped, as_written, default_model, line
 
 from canary.conversion.cli import DEFAULT_OUT as DEFAULT_CONVERSION
 from canary.conversion.specification_profile import recorded_specification_profile
@@ -68,7 +68,11 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("chunk", help="the number of the Chunk, as its file in out/chunks is named")
     parser.add_argument("--cap", type=int, required=True, help="tokens this Chunk may take in all")
-    parser.add_argument("--model", default=MODEL)
+    parser.add_argument(
+        "--harness", default=HARNESS,
+        help="agent harness: claude, agy, gemini, or a custom shell command (default: %(default)s)",
+    )
+    parser.add_argument("--model", default=None, help="model ID (defaults to the harness's default)")
     parser.add_argument("--chunks", type=Path, default=DEFAULT_CHUNKS)
     parser.add_argument("--conversion", type=Path, default=DEFAULT_CONVERSION)
     parser.add_argument("--out", type=Path, default=DEFAULT_OUT)
@@ -90,7 +94,7 @@ def main(argv: list[str] | None = None) -> int:
         markdown=paths[0].with_suffix(".md").read_text(),
         crops=args.chunks,
         citable=Citable([chunk], profile.normative_vocabulary),
-        model=Model(out, args.cap, args.model),
+        model=Model(out, args.cap, args.model or default_model(args.harness), harness=args.harness),
     )
     try:
         derivation.run()

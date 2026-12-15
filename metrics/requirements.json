@@ -1,20 +1,20 @@
 {
-  "requirements": 45,
-  "black_box": 27,
+  "requirements": 145,
+  "black_box": 74,
   "by_level": {
-    "SHALL": 45,
-    "SHOULD": 0,
+    "SHALL": 139,
+    "SHOULD": 6,
     "MAY": 0
   },
   "by_status": {
-    "needs_review": 45,
+    "needs_review": 145,
     "accepted": 0,
     "rejected": 0
   },
-  "permissions": 7,
-  "open_questions": 14,
+  "permissions": 41,
+  "open_questions": 42,
   "binding_sentences": {
     "all": 563,
-    "cited": 171
+    "cited": 557
   }
 }

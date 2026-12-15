@@ -292,3 +292,37 @@ def test_several_chunks_are_matched_in_one_call(skill):
     assert done.returncode == 0, done.stderr
     assert skill.steps() == ["Match", "Write", "Compare"]
     assert "compare: 1 calls, 950 tokens in, 50 out" in done.stdout
+
+
+def test_a_repair_cannot_overwrite_a_hidden_requirement(skill):
+    # Fold 1..3 together; M1 merges 001/R1 and 002/R1, leaving 003/R1 in another clause (hidden from near()).
+    # Repair on M1 adds a new Requirement that accidentally collides with ID "003/R1".
+    found = {"kind": "lost", "sentence": "2-1", "text": "", "requirement": "", "fix": "Split out extra rule."}
+    lost = {"requirements": [{"id": "M1", "faithful": False, "findings": [found]}]}
+    better = BOTH | {"id": "M1", "from": ["1-1", "2-1"]}
+    extra = named("Extra", "2-1", id="003/R1", rule="Extra rule from repair.")
+    repaired = {"decisions": [{"finding": 1, "accept": True, "reason": "Split."}], "changed": [better, extra]}
+    done = skill.run(
+        match(["001/R1", "002/R1"]), LOSSY, lost, repaired, verdicts("M1", "M2"),
+        chunks="all", more=("--at-once", "9"),
+    )
+    assert done.returncode == 0, done.stderr
+    joined = skill.joined()
+    assert joined["003/R1"]["name"] == "Hatch"  # untouched!
+    assert any(r["name"] == "Extra" and i != "003/R1" for i, r in joined.items())
+
+
+def test_reopening_a_repaired_merge_preserves_its_fix_as_a_note(skill):
+    found = {"kind": "lost", "sentence": "2-1", "text": "", "requirement": "", "fix": "Add 7 s."}
+    lost = {"requirements": [{"id": "M1", "faithful": False, "findings": [found]}]}
+    better = BOTH | {"id": "M1", "from": ["1-1", "2-1"]}
+    repaired = {"decisions": [{"finding": 1, "accept": True, "reason": "Right."}], "changed": [better]}
+    done = skill.run(
+        match(["001/R1", "002/R1"]), LOSSY, lost, repaired, verdicts("M1"),
+        match(["M1", "003/R1"]), ALL_THREE, verdicts("M2"), match(),
+        chunks="all",
+    )
+    assert done.returncode == 0, done.stderr
+    # Call 7 is the second Write (reopening M1 with 003/R1).
+    assert "Earlier repair on the merged Requirement" in skill.text(7)
+    assert "the rear door in 7 s." in skill.text(7)

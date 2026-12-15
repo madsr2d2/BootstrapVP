@@ -21,7 +21,7 @@ from dataclasses import dataclass, field
 from itertools import combinations
 from pathlib import Path
 
-from steps import MODEL, Model, RequirementSet, Stopped, as_written
+from steps import HARNESS, Model, RequirementSet, Stopped, as_written, default_model
 
 from canary.conversion.cli import DEFAULT_OUT as DEFAULT_CONVERSION
 from canary.conversion.specification_profile import NormativeVocabulary, recorded_specification_profile
@@ -62,6 +62,8 @@ class Join(RequirementSet):
     """Parts that were found not to be one, so that they are not written again."""
     names: dict[str, dict] = field(default_factory=dict)
     """Every merged Requirement there ever was, for its name."""
+    repaired_merges: set[str] = field(default_factory=set)
+    """Merged Requirements whose text was changed by a repair, so reopening preserves the fix."""
     merged: int = 0
     asked: int = 0
 
@@ -180,6 +182,12 @@ class Join(RequirementSet):
         said = [f"The one pass sentence said to judge them: {group['passes']}"]
         if group.get("watches") and group.get("against"):
             said.insert(0, f"The one comparison: {group['watches']}, against {group['against']}")
+        for i in names:
+            if i in self.repaired_merges:
+                said.append(
+                    f"Earlier repair on the merged Requirement of {', '.join(self.made[i].of)} "
+                    f"(preserve this fix): {requirements[i]['rule']}"
+                )
         asked = [*said, *shared, "", *(json.dumps(r, ensure_ascii=False) for r in shown)]
         written = self.model.ask("write", "\n".join(asked))
         cites = list(dict.fromkeys(c for i in names for c in requirements[i]["from"]))
@@ -284,6 +292,17 @@ class Join(RequirementSet):
 
     # -- Looking up -------------------------------------------------------------------------
 
+    def _after_repair(self, changed: set[str]) -> None:
+        for name in changed:
+            if name in self.made and len(self.made[name].of) > 1:
+                self.repaired_merges.add(name)
+
+    def _fresh_id(self, used: set[str]) -> str:
+        candidate = self._next_id()
+        while candidate in used:
+            candidate = self._next_id()
+        return candidate
+
     def _next_id(self) -> str:
         """One never used, also not by a repair, which names what it adds itself."""
         self.merged += 1
@@ -385,7 +404,11 @@ def main(argv: list[str] | None = None) -> int:
         help="fold several Chunks together, up to this many Requirements (default %(default)s)",
     )  # fmt: skip
     parser.add_argument("--against", type=Path, help="another join to compare the result with")
-    parser.add_argument("--model", default=MODEL)
+    parser.add_argument(
+        "--harness", default=HARNESS,
+        help="agent harness: claude, agy, gemini, or a custom shell command (default: %(default)s)",
+    )
+    parser.add_argument("--model", default=None, help="model ID (defaults to the harness's default)")
     parser.add_argument("--derived", type=Path, default=DEFAULT_DERIVED)
     parser.add_argument("--chunk-files", type=Path, default=DEFAULT_CHUNKS)
     parser.add_argument("--conversion", type=Path, default=DEFAULT_CONVERSION)
@@ -422,7 +445,7 @@ def main(argv: list[str] | None = None) -> int:
     vocabulary = profile.normative_vocabulary
     join = Join(
         chunks=[], crops=args.chunk_files, citable=Citable([], vocabulary), vocabulary=vocabulary,
-        model=Model(out, args.cap, args.model),
+        model=Model(out, args.cap, args.model or default_model(args.harness), harness=args.harness),
         answer={"requirements": [], "permissions": [], "questions": [], "uncited": []},
     )  # fmt: skip
     done: list[str] = []

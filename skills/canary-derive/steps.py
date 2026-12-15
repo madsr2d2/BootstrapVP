@@ -8,6 +8,7 @@ import json
 import math
 import os
 import re
+import shlex
 import struct
 import subprocess
 import tempfile
@@ -22,7 +23,18 @@ from canary.mining.references import clause_label
 from canary.mining.requirements import GroundedSet
 
 HERE = Path(__file__).parent
-MODEL = "claude-opus-5-5"
+HARNESS = os.environ.get("CANARY_HARNESS", "claude")
+DEFAULT_MODELS: dict[str, str] = {
+    "claude": "claude-opus-5-5",
+    "agy": "gemini-4-neon-medium",
+    "gemini": "auto",
+}
+MODEL = os.environ.get("CANARY_MODEL") or DEFAULT_MODELS.get(HARNESS, "claude-opus-5-5")
+
+
+def default_model(harness: str) -> str:
+    """The default model for ``harness``, overridden by ``CANARY_MODEL`` if set."""
+    return os.environ.get("CANARY_MODEL") or DEFAULT_MODELS.get(harness, "")
 ROUNDS = 2
 """Comparisons and repairs at most. What is still found then is the reviewer's."""
 
@@ -38,11 +50,12 @@ class Stopped(Exception):
 
 @dataclass
 class Model:
-    """Asks Claude, and keeps every reply."""
+    """Asks an agent harness, and keeps every reply."""
 
     out: Path
     cap: int
     model: str
+    harness: str = HARNESS
 
     def used(self) -> int:
         """Tokens of every kept reply, whether this run paid for it or an earlier one."""
@@ -66,7 +79,10 @@ class Model:
     def ask(self, step: str, text: str, figures: Sequence[BundleFigure] = (), crops: Path = Path()) -> dict:
         prompt = (HERE / f"{step.upper()}.md").read_text()
         images = [(f.caption, (crops / f.crop_path).read_bytes()) for f in figures]
-        asked = hashlib.sha256("\0".join([self.model, prompt, text]).encode())
+        parts = [self.model, prompt, text]
+        if self.harness != "claude":
+            parts.insert(0, self.harness)
+        asked = hashlib.sha256("\0".join(parts).encode())
         for caption, image in images:
             asked.update(caption.encode() + image)
         kept = self.out / f"reply-{step}-{asked.hexdigest()[:12]}.json"
@@ -81,13 +97,21 @@ class Model:
             kept.write_text(json.dumps(self._call(prompt, text, images)))
         reply = json.loads(kept.read_text())
         print(f"{step}: {_tokens(reply)} tokens; {self.used()} of {self.cap} used")
-        found = re.search(r"\{.*\}", reply["result"], re.S)
         try:
-            return json.loads(found[0] if found else "")
+            return _extract_json(reply["result"])
         except ValueError as error:
             raise Stopped(f"the reply in {kept} is no JSON ({error}): delete it to ask again") from error
 
     def _call(self, prompt: str, text: str, images: list[tuple[str, bytes]]) -> dict:
+        if self.harness == "claude":
+            return self._call_claude(prompt, text, images)
+        if self.harness == "agy":
+            return self._call_agy(prompt, text, images)
+        if self.harness == "gemini":
+            return self._call_gemini(prompt, text, images)
+        return self._call_command(prompt, text, images)
+
+    def _call_claude(self, prompt: str, text: str, images: list[tuple[str, bytes]]) -> dict:
         content: list[dict] = [{"type": "text", "text": text}]
         for caption, image in images:
             data = base64.b64encode(image).decode()
@@ -111,6 +135,158 @@ class Model:
                     raise Stopped(f"the model call failed: {event.get('result')}")
                 return event
         raise Stopped(f"the model call gave no result: {done.stderr.strip()[-500:]}")
+
+    def _call_agy(self, prompt: str, text: str, images: list[tuple[str, bytes]]) -> dict:
+        with tempfile.TemporaryDirectory(prefix="canary-agy-") as tmp:
+            body = _prompt_with_figures(prompt, text, images, Path(tmp), tool_hint="read_file")
+            payload = {"event": "user", "message": {"role": "user", "content": [{"type": "text", "text": body}]}}
+            cmd = [
+                "agy", "--disable-slash-commands",
+                "--input-format", "stream-json", "--output-format", "stream-json",
+            ]
+            if self.model:
+                cmd += ["--model", self.model]
+            if images:
+                cmd += ["--dangerously-skip-permissions", "--add-dir", tmp]
+            cmd += ["-p", ""]
+            done = subprocess.run(cmd, input=json.dumps(payload) + "\n", capture_output=True, text=True, cwd=tmp)
+        for line in reversed(done.stdout.splitlines()):
+            event = json.loads(line) if line.startswith("{") else {}
+            if event.get("event") == "result":
+                result = event.get("result") or {}
+                if result.get("status") != "SUCCESS":
+                    raise Stopped(f"the model call failed: {result.get('error') or result.get('status')}")
+                usage = result.get("usage") or {}
+                # In agy, total_tokens = input_tokens + output_tokens (output includes thinking; cache_read is inside input).
+                return {
+                    "type": "result",
+                    "is_error": False,
+                    "result": result.get("response", ""),
+                    "usage": {
+                        "input_tokens": usage.get("input_tokens", 0),
+                        "output_tokens": usage.get("output_tokens", 0),
+                    },
+                    "total_cost_usd": 0.0,
+                }
+        raise Stopped(f"the model call gave no result: {done.stderr.strip()[-500:]}")
+
+    def _call_gemini(self, prompt: str, text: str, images: list[tuple[str, bytes]]) -> dict:
+        with tempfile.TemporaryDirectory(prefix="canary-gemini-") as tmp:
+            body = _prompt_with_figures(prompt, text, images, Path(tmp), tool_hint="your file-reading tool")
+            cmd = ["gemini", "--skip-trust", "-o", "json"]
+            if self.model:
+                cmd += ["-m", self.model]
+            if images:
+                cmd += ["--approval-mode", "yolo", "--include-directories", tmp]
+            cmd += ["-p", "Follow the instructions and input provided on stdin. Output only valid JSON."]
+            done = subprocess.run(cmd, input=body, capture_output=True, text=True, cwd=tmp)
+        if done.returncode != 0:
+            raise Stopped(f"the model call failed (exit {done.returncode}): {done.stderr.strip()[-500:]}")
+        try:
+            data = _extract_json(done.stdout)
+        except ValueError as error:
+            raise Stopped(f"the model call gave no JSON result ({error}): {done.stderr.strip()[-500:]}") from error
+        models = (data.get("stats") or {}).get("models") or {}
+        into = sum((m.get("tokens") or {}).get("input", 0) for m in models.values())
+        out = sum(
+            (m.get("tokens") or {}).get("candidates", 0) + (m.get("tokens") or {}).get("thoughts", 0)
+            for m in models.values()
+        )
+        return {
+            "type": "result",
+            "is_error": False,
+            "result": data.get("response", ""),
+            "usage": {"input_tokens": into, "output_tokens": out},
+            "total_cost_usd": 0.0,
+        }
+
+    def _call_command(self, prompt: str, text: str, images: list[tuple[str, bytes]]) -> dict:
+        """Invoke a user-supplied harness command speaking JSON over stdin/stdout."""
+        with tempfile.TemporaryDirectory(prefix="canary-cmd-") as tmp:
+            saved = _write_figures(images, Path(tmp))
+            request = {
+                "model": self.model,
+                "system": prompt,
+                "text": text,
+                "images": [{"caption": caption, "path": str(path)} for caption, path in saved],
+            }
+            cmd = shlex.split(self.harness.format(model=self.model))
+            done = subprocess.run(cmd, input=json.dumps(request), capture_output=True, text=True, cwd=tmp)
+        if done.returncode != 0:
+            raise Stopped(f"the model call failed (exit {done.returncode}): {done.stderr.strip()[-500:]}")
+        raw = done.stdout.strip()
+        try:
+            parsed = json.loads(raw)
+        except ValueError:
+            return {"type": "result", "is_error": False, "result": raw, "usage": {}, "total_cost_usd": 0.0}
+        if isinstance(parsed, dict) and "result" in parsed and isinstance(parsed["result"], str):
+            parsed.setdefault("usage", {})
+            parsed.setdefault("total_cost_usd", 0.0)
+            return parsed
+        return {
+            "type": "result",
+            "is_error": False,
+            "result": json.dumps(parsed, ensure_ascii=False),
+            "usage": {},
+            "total_cost_usd": 0.0,
+        }
+
+
+def _write_figures(images: list[tuple[str, bytes]], directory: Path) -> list[tuple[str, Path]]:
+    saved: list[tuple[str, Path]] = []
+    for index, (caption, image) in enumerate(images, start=1):
+        path = directory / f"figure-{index}.png"
+        path.write_bytes(image)
+        saved.append((caption, path))
+    return saved
+
+
+def _prompt_with_figures(
+    prompt: str, text: str, images: list[tuple[str, bytes]], directory: Path, tool_hint: str
+) -> str:
+    parts = [prompt, text]
+    if images:
+        saved = _write_figures(images, directory)
+        lines = [
+            f"# Figures attached (inspect every image below using {tool_hint} before answering)",
+            *(f"- {caption}: {path}" for caption, path in saved),
+        ]
+        parts.append("\n".join(lines))
+    return "\n\n---\n\n".join(parts)
+
+
+def _extract_json(text: str) -> dict:
+    """Extract a JSON object from model output, tolerating prose or fenced blocks around it."""
+    stripped = text.strip()
+    if not stripped:
+        raise ValueError("empty response")
+    try:
+        parsed = json.loads(stripped)
+        if isinstance(parsed, dict):
+            return parsed
+    except ValueError:
+        pass
+    for block in re.findall(r"```(?:json)?\s*\n(.*?)```", stripped, re.S):
+        try:
+            parsed = json.loads(block.strip())
+            if isinstance(parsed, dict):
+                return parsed
+        except ValueError:
+            continue
+    decoder = json.JSONDecoder()
+    best: tuple[int, dict] | None = None
+    pos = stripped.find("{")
+    while pos != -1:
+        try:
+            parsed, end = decoder.raw_decode(stripped, pos)
+            if isinstance(parsed, dict) and (best is None or end - pos > best[0]):
+                best = (end - pos, parsed)
+        except ValueError:
+            pass
+        pos = stripped.find("{", pos + 1)
+    if best is not None:
+        return best[1]
+    raise ValueError("no JSON object found in response")
 
 
 def _image_tokens(png: bytes) -> int:
@@ -240,18 +416,45 @@ class RequirementSet:
         for decision in reply["decisions"]:
             if not decision["accept"] and decision["finding"] in by_number:
                 self.rejected.append(by_number[decision["finding"]] | {"why_rejected": decision["reason"]})
-        changed = {r["id"]: r for r in reply["changed"]}
+        visible = set(wrong) | set(others)
+        used_ids = set(requirements)
+        changed: dict[str, dict] = {}
+        renamed: dict[str, str] = {}
+        for item in reply["changed"]:
+            key = item["id"]
+            if key in requirements and key not in visible:
+                fresh = self._fresh_id(used_ids)
+                renamed[key] = fresh
+                item = item | {"id": fresh}
+                key = fresh
+            used_ids.add(key)
+            changed[key] = item
         removed = set(reply.get("removed", [])) - set(changed)
         self.unchecked = (self.unchecked | set(changed)) - removed
         self.answer["requirements"] = [
             r for i, r in (requirements | changed).items() if i not in removed
         ]
-        if reply.get("permissions"):
+        if "permissions" in reply and reply["permissions"] is not None:
             untouched = [p for p in self.answer.get("permissions", []) if p not in permissions]
-            self.answer["permissions"] = untouched + reply["permissions"]
+            updated = [
+                p | {"requirements": [renamed.get(i, i) for i in p.get("requirements", [])]}
+                for p in reply["permissions"]
+            ]
+            self.answer["permissions"] = untouched + updated
         for permission in self.answer.get("permissions", []):
             permission["requirements"] = [i for i in permission.get("requirements", []) if i not in removed]
         self.answer["questions"] = self.answer.get("questions", []) + reply.get("new_questions", [])
+        self._after_repair(set(changed))
+
+    def _fresh_id(self, used: set[str]) -> str:
+        """An ID not in ``used``, when a repair invents one that collides with a hidden Requirement."""
+        n = 1
+        while f"R{n}" in used:
+            n += 1
+        return f"R{n}"
+
+    def _after_repair(self, changed: set[str]) -> None:
+        """Hook for subclasses to record which Requirements a repair modified."""
 
     def judged_elsewhere(self, label: str) -> bool:
         """Whether a Clause cited whole need only be named."""

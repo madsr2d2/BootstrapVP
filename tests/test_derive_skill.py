@@ -167,3 +167,55 @@ def test_a_number_nothing_holds_is_reported_but_not_repaired(skill):
     assert done.returncode == 0, done.stderr
     assert skill.steps() == ["Derive", "Compare"]
     assert "value: R1 Closing: 6.2-1 has 5" in skill.report()
+
+
+def test_a_repair_can_delete_all_permissions(skill):
+    permission = {"permission": "It may creak.", "applies_to": "a door", "requirements": ["R1"], "from": ["6.2-3"]}
+    reply = repair(requirement("6.2-1", id="R1", rule="The door closes in 5 s."), permissions=[])
+    done = skill.run(GOOD | {"permissions": [permission]}, finding("R1", "6.2-1"), reply, faithful("R1"))
+    assert done.returncode == 0, done.stderr
+    assert skill.answer()["permissions"] == []
+
+
+def test_extract_json_handles_trailing_braces_and_fences():
+    import sys
+    from fake_claude import SKILL
+
+    sys.path.insert(0, str(SKILL))
+    try:
+        from steps import _extract_json
+    finally:
+        sys.path.pop(0)
+
+    assert _extract_json('Here is the answer:\n```json\n{"a": 1}\n```\nNote: {not json}') == {"a": 1}
+    assert _extract_json('{"a": 1, "b": {"c": 2}} trailing note with } brace') == {"a": 1, "b": {"c": 2}}
+
+
+def test_custom_command_harness_passes_prompt_and_image_paths(skill):
+    import sys
+
+    runner = skill.root / "bin/custom-harness"
+    runner.write_text(
+        f"#!{sys.executable}\n"
+        "import json, pathlib, sys\n"
+        f"root = pathlib.Path({str(skill.root)!r})\n"
+        "req = json.loads(sys.stdin.read())\n"
+        "idx = len(list(root.glob('custom-*.json'))) + 1\n"
+        "(root / f'custom-{idx}.json').write_text(json.dumps({\n"
+        "    'model': req['model'], 'images': [img['caption'] for img in req['images']],\n"
+        "    'exists': [pathlib.Path(img['path']).exists() for img in req['images']],\n"
+        "}))\n"
+        "reply = json.loads((root / 'replies.json').read_text())[idx - 1]\n"
+        "print(json.dumps({'result': json.dumps(reply), 'usage': {'input_tokens': 400, 'output_tokens': 100}}))\n"
+    )
+    runner.chmod(0o755)
+    done = skill.run(
+        GOOD, faithful("R1", "R2"),
+        more=("--harness", str(runner), "--model", "my-custom-model"),
+    )
+    assert done.returncode == 0, done.stderr
+    first = json.loads((skill.root / "custom-1.json").read_text())
+    assert first["model"] == "my-custom-model"
+    assert first["images"] == ["Figure 1 — Door", "Figure 2 — Door"]
+    assert first["exists"] == [True, True]
+    assert "1000 tokens" in done.stdout
