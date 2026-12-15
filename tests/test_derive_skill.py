@@ -243,3 +243,71 @@ def test_step_model_overrides_model_for_selected_step(skill):
     assert done.returncode == 0, done.stderr
     assert json.loads((skill.root / "step-1.json").read_text())["model"] == "big-model"
     assert json.loads((skill.root / "step-2.json").read_text())["model"] == "fast-model"
+
+
+def test_agy_and_gemini_harnesses_parse_replies_and_usage(skill):
+    import sys
+
+    agy_bin = skill.root / "bin/agy"
+    agy_bin.write_text(
+        f"#!{sys.executable}\n"
+        "import json, pathlib, sys\n"
+        f"root = pathlib.Path({str(skill.root)!r})\n"
+        "idx = len(list(root.glob('agy-*.json'))) + 1\n"
+        "(root / f'agy-{idx}.json').write_text(json.dumps(sys.argv[1:]))\n"
+        "reply = json.loads((root / 'replies.json').read_text())[idx - 1]\n"
+        "print(json.dumps({'event': 'result', 'result': {\n"
+        "    'status': 'SUCCESS', 'response': json.dumps(reply),\n"
+        "    'usage': {'input_tokens': 300, 'output_tokens': 75},\n"
+        "}}))\n"
+    )
+    agy_bin.chmod(0o755)
+    done = skill.run(GOOD, faithful("R1", "R2"), more=("--harness", "agy", "--model", "neon-test"))
+    assert done.returncode == 0, done.stderr
+    assert "750 tokens" in done.stdout
+    assert "--dangerously-skip-permissions" in json.loads((skill.root / "agy-1.json").read_text())
+
+    gemini_bin = skill.root / "bin/gemini"
+    gemini_bin.write_text(
+        f"#!{sys.executable}\n"
+        "import json, pathlib, sys\n"
+        f"root = pathlib.Path({str(skill.root)!r})\n"
+        "idx = len(list(root.glob('gem-*.json'))) + 1\n"
+        "(root / f'gem-{idx}.json').write_text(json.dumps(sys.argv[1:]))\n"
+        "reply = json.loads((root / 'replies.json').read_text())[idx - 1]\n"
+        "print(json.dumps({\n"
+        "    'response': json.dumps(reply),\n"
+        "    'stats': {'models': {'g': {'tokens': {'input': 200, 'candidates': 40, 'thoughts': 10}}}},\n"
+        "}))\n"
+    )
+    gemini_bin.chmod(0o755)
+    done = skill.run(
+        GOOD, faithful("R1", "R2"),
+        more=("--harness", "gemini", "--model", "gem-test", "--out", str(skill.root / "gem-out")),
+    )
+    assert done.returncode == 0, done.stderr
+    assert "500 tokens" in done.stdout
+    assert "--approval-mode" in json.loads((skill.root / "gem-1.json").read_text())
+
+    opencode_bin = skill.root / "bin/opencode"
+    opencode_bin.write_text(
+        f"#!{sys.executable}\n"
+        "import json, pathlib, sys\n"
+        f"root = pathlib.Path({str(skill.root)!r})\n"
+        "idx = len(list(root.glob('oc-*.json'))) + 1\n"
+        "(root / f'oc-{idx}.json').write_text(json.dumps(sys.argv[1:]))\n"
+        "reply = json.loads((root / 'replies.json').read_text())[idx - 1]\n"
+        "print(json.dumps({'type': 'text', 'part': {'text': json.dumps(reply)}}))\n"
+        "print(json.dumps({'type': 'step_finish', 'part': {\n"
+        "    'cost': 0.01, 'tokens': {'input': 100, 'output': 40, 'reasoning': 10, 'cache': {'read': 50, 'write': 0}},\n"
+        "}}))\n"
+    )
+    opencode_bin.chmod(0o755)
+    done = skill.run(
+        GOOD, faithful("R1", "R2"),
+        more=("--harness", "opencode", "--model", "deepseek/deepseek-flash", "--out", str(skill.root / "oc-out")),
+    )
+    assert done.returncode == 0, done.stderr
+    assert "400 tokens" in done.stdout
+    oc_args = json.loads((skill.root / "oc-1.json").read_text())
+    assert "--archived" in oc_args and oc_args.count("--file") == 2

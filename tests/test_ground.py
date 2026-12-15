@@ -510,3 +510,27 @@ def test_runs_at_the_same_time_lose_nothing(deriving):
         runs.append(subprocess.Popen([sys.executable, "-m", "canary.mining.ground_cli", *arguments]))
     assert [run.wait() for run in runs] == [0] * len(runs)
     assert deriving.ids() == [f"R{n}" for n in numbers]
+
+
+def test_regrounding_preserves_human_answers_to_open_questions(deriving):
+    deriving.chunks(clause("6.2", "The door shall close."))
+    question = {"question": "How fast?", "from": ["6.2-1"]}
+    deriving.ground(requirement("6.2-1"), questions=[question])
+
+    from canary.mining.requirements import read_requirements, write_requirements
+
+    req_file = read_requirements(deriving.requirements)
+    req_file.question[0] = req_file.question[0].model_copy(update={"answer": "Within 5 s."})
+    write_requirements(deriving.requirements, req_file)
+
+    deriving.ground(requirement("6.2-1"), questions=[question])
+    assert read_requirements(deriving.requirements).question[0].answer == "Within 5 s."
+
+
+def test_freeze_flag_alone_freezes_existing_requirements_file(deriving):
+    deriving.chunks(clause("6.2", "The door shall close."))
+    deriving.ground(requirement("6.2-1"))
+    assert deriving.file()["frozen"] is False
+
+    assert main(["--freeze", "--requirements", str(deriving.requirements)]) == 0
+    assert deriving.file()["frozen"] is True

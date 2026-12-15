@@ -15,7 +15,6 @@ import argparse
 import json
 import re
 import sys
-import unicodedata
 from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -40,7 +39,6 @@ _PROSE_AFTER_NUM = re.compile(
     r"^\s+(?:shows|illustrates|lists|defines|gives|provides|describes|summarizes|presents|is|are|was|were|contains|depicts|specifies|explains|below|above)\b",
     re.I,
 )
-_LINE_NUMBER_PREFIX = re.compile(r"^\d+\s+")
 
 _RFC_LEVELS: dict[str, NormativeLevel] = {
     "MUST": "SHALL",

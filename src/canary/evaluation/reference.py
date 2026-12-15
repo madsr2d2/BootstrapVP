@@ -14,9 +14,9 @@ from pydantic import BaseModel
 
 from canary.conversion.contents import contents_entries
 # Re-exported: Conversion scoring scores against the same Figure regions Conversion uses.
-from canary.conversion.figure_regions import (  # noqa: F401
-    FigureRegion,
-    load_figure_regions,
+from canary.conversion.figure_regions import (
+    FigureRegion as FigureRegion,
+    load_figure_regions as load_figure_regions,
 )
 from canary.conversion.records import FRONT_MATTER
 from canary.conversion.specification_profile import FigureNumber, SpecificationProfile

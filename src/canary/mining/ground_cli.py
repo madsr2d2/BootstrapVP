@@ -42,11 +42,10 @@ ALL = "all"
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("answer", type=Path, help="the JSON object a model handed in")
+    parser.add_argument("answer", nargs="?", type=Path, help="the JSON object a model handed in")
     parser.add_argument(
         "--of",
         nargs="+",
-        required=True,
         metavar="CHUNK",
         help=f"the numbers of the Chunks it was derived from, or '{ALL}'",
     )
@@ -60,6 +59,24 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--findings", type=Path, default=DEFAULT_FINDINGS)
     parser.add_argument("--metrics", type=Path, default=DEFAULT_METRICS)
     args = parser.parse_args(argv)
+
+    if args.answer is None:
+        if args.freeze and not args.check and not args.of:
+            try:
+                with _alone(args.requirements.parent):
+                    if not args.requirements.exists():
+                        raise ValueError(f"no requirements file at {args.requirements}")
+                    requirements = read_requirements(args.requirements)
+                    requirements.frozen = True
+                    write_requirements(args.requirements, requirements)
+            except (OSError, ValueError) as error:
+                print(f"Nothing written: {error}", file=sys.stderr)
+                return 2
+            print(f"Froze {args.requirements}, {len(requirements.requirement)} Requirements")
+            return 0
+        parser.error("answer and --of are required unless freezing an existing requirements file with --freeze")
+    if not args.of:
+        parser.error("the following arguments are required: --of")
 
     try:
         chunks = _read_chunks(args.chunks)

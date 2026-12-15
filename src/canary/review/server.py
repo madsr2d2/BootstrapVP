@@ -25,6 +25,7 @@ _API = "/api/verdicts/"  # followed by the tab's id
 _PAGE_API = re.compile(r"^/api/page/([1-9]\d*)\.png$")
 _MAX_BODY = 64 * 1024
 _PDF_PAGE_DPI = 130
+_PDF_LOCK = threading.Lock()
 
 
 @lru_cache(maxsize=64)
@@ -32,21 +33,30 @@ def _render_pdf_page(pdf_path: str, page_number: int) -> bytes | None:
     """Render 1-based ``page_number`` of ``pdf_path`` as PNG bytes; None if out of range."""
     import pymupdf
 
-    with pymupdf.open(pdf_path) as document:
+    with _PDF_LOCK, pymupdf.open(pdf_path) as document:
         if not 1 <= page_number <= len(document):
             return None
         return bytes(document[page_number - 1].get_pixmap(dpi=_PDF_PAGE_DPI).tobytes("png"))
 
 
 class _ReviewHandler(SimpleHTTPRequestHandler):
-    def __init__(self, *args, tabs: dict[str, ReviewTab], pdf: Path | None = None, **kwargs):
+    def __init__(
+        self,
+        *args,
+        tabs: dict[str, ReviewTab],
+        lock: threading.Lock,
+        pdf: Path | None = None,
+        **kwargs,
+    ):
         self.tabs = tabs
+        self.lock = lock
         self.pdf = pdf
         super().__init__(*args, **kwargs)
 
     def _tab(self) -> ReviewTab | None:
         """The tab whose verdicts this request is about, if any."""
-        return self.tabs.get(self.path.removeprefix(_API)) if self.path.startswith(_API) else None
+        path = self.path.split("?", 1)[0]
+        return self.tabs.get(path.removeprefix(_API)) if path.startswith(_API) else None
 
     def _reply(self, status: int, body: str, content_type: str = "text/plain") -> None:
         self._reply_bytes(status, body.encode(), f"{content_type}; charset=utf-8")
@@ -64,7 +74,9 @@ class _ReviewHandler(SimpleHTTPRequestHandler):
     def do_GET(self) -> None:
         path = self.path.split("?", 1)[0]
         if tab := self._tab():
-            self._reply(200, json.dumps([v.model_dump() for v in tab.load()]), "application/json")
+            with self.lock:
+                verdicts = [v.model_dump() for v in tab.load()]
+            self._reply(200, json.dumps(verdicts), "application/json")
         elif path == "/spec.pdf" and self.pdf is not None and self.pdf.exists():
             self._reply_bytes(200, self.pdf.read_bytes(), "application/pdf", cache="private, max-age=300")
         elif (match := _PAGE_API.match(path)) and self.pdf is not None and self.pdf.exists():
@@ -95,10 +107,11 @@ class _ReviewHandler(SimpleHTTPRequestHandler):
             problems = "; ".join(e["msg"] for e in error.errors())
             self._reply(400, f"not a verdict: {problems}")
             return
-        if not tab.is_current(verdict):
-            self._reply(409, "it changed since this page was made; reload")
-            return
-        tab.record(verdict)
+        with self.lock:
+            if not tab.is_current(verdict):
+                self._reply(409, "it changed since this page was made; reload")
+                return
+            tab.record(verdict)
         self._reply(200, "saved")
 
 
@@ -127,5 +140,11 @@ def make_server(
     """
     if not is_private_host(host):
         raise ValueError(f"{host} is not a private address (loopback, LAN or Tailscale)")
-    handler = partial(_ReviewHandler, directory=str(root), tabs={t.id: t for t in tabs}, pdf=pdf)
+    handler = partial(
+        _ReviewHandler,
+        directory=str(root),
+        tabs={t.id: t for t in tabs},
+        lock=threading.Lock(),
+        pdf=pdf,
+    )
     return ThreadingHTTPServer((host, port), handler)

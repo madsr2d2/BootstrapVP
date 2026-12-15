@@ -8,6 +8,7 @@ it back.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import time
 from pathlib import Path
@@ -21,6 +22,15 @@ CONVERSION_CACHE = Path("out/cache")
 TIMING_JSON = "timing.json"
 PROFILE_JSON = "profile.json"
 PROFILING_JSON = "profiling.json"
+SOURCE_JSON = "source.json"
+
+
+def _pdf_sha256(pdf: Path) -> str:
+    digest = hashlib.sha256()
+    with pdf.open("rb") as fh:
+        for chunk in iter(lambda: fh.read(1 << 20), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
 
 
 def timed(workdir: Path, run) -> float:
@@ -76,6 +86,15 @@ def run_docling(pdf: Path, workdir: Path, profile: ConversionProfile) -> Path:
                     f"{workdir} was converted under another profile (differs in "
                     f"{', '.join(sorted(levers))}); delete it to reconvert"
                 )
+        source = workdir / SOURCE_JSON
+        if source.exists() and pdf.exists():
+            recorded_source = json.loads(source.read_text())
+            if recorded_source.get("pdf_sha256") != _pdf_sha256(pdf):
+                other = recorded_source.get("name", "another PDF")
+                raise StaleConversion(
+                    f"{workdir} was converted from {other}, not {pdf.name}; "
+                    f"delete it or pass a different --docling cache to reconvert"
+                )
         _docling_markdown(workdir)
         return out
 
@@ -103,6 +122,9 @@ def run_docling(pdf: Path, workdir: Path, profile: ConversionProfile) -> Path:
 
     workdir.mkdir(parents=True, exist_ok=True)
     (workdir / PROFILE_JSON).write_text(profile.model_dump_json(indent=2))
+    (workdir / SOURCE_JSON).write_text(
+        json.dumps({"name": pdf.name, "pdf_sha256": _pdf_sha256(pdf)}, indent=2) + "\n"
+    )
     timed(workdir, convert)
     _docling_markdown(workdir)
     return out

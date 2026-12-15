@@ -7,6 +7,7 @@ import pytest
 from canary.conversion.runner import (
     PROFILE_JSON,
     PROFILING_JSON,
+    SOURCE_JSON,
     StaleConversion,
     recorded_profiling,
     run_docling,
@@ -44,3 +45,16 @@ def test_a_cached_conversion_made_under_another_profile_is_refused(tmp_path):
 
     with pytest.raises(StaleConversion, match="table_images"):
         run_docling(tmp_path / "spec.pdf", tmp_path, ConversionProfile(table_images=True))
+
+
+def test_a_cached_conversion_made_from_another_pdf_is_refused(tmp_path):
+    pdf_a = tmp_path / "spec-a.pdf"
+    pdf_b = tmp_path / "spec-b.pdf"
+    pdf_a.write_bytes(b"%PDF-1.4 spec A")
+    pdf_b.write_bytes(b"%PDF-1.4 spec B")
+    (tmp_path / DOCLING_JSON).write_text("{}")
+    (tmp_path / PROFILE_JSON).write_text(ConversionProfile().model_dump_json())
+    (tmp_path / SOURCE_JSON).write_text(json.dumps({"name": "spec-a.pdf", "pdf_sha256": "deadbeef"}))
+
+    with pytest.raises(StaleConversion, match="spec-a.pdf"):
+        run_docling(pdf_b, tmp_path, ConversionProfile())

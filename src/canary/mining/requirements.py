@@ -9,7 +9,9 @@ from __future__ import annotations
 
 import json
 import math
+import os
 import re
+import threading
 import tomllib
 from collections import Counter
 from collections.abc import Callable
@@ -251,8 +253,10 @@ class RequirementsFile(BaseModel):
             )
             for p in grounded.permissions
         ]  # fmt: skip
+        answers = {q.question: q.answer for q in self.question if q.answer.strip()}
         self.question = [q for q in self.question if not any(map(lies_in, q.cites))] + [
-            KeptQuestion(question=q.question, cites=q.cites) for q in grounded.questions
+            KeptQuestion(question=q.question, cites=q.cites, answer=answers.get(q.question, ""))
+            for q in grounded.questions
         ]
         self.uncited = [u for u in self.uncited if not lies_in(u.sentence)] + [
             KeptUncited(sentence=u.sentence, why=u.why) for u in grounded.uncited
@@ -351,7 +355,7 @@ def write_requirements(path: Path, requirements: RequirementsFile) -> None:
         for item in items:
             parts.append(_table(heading, item.model_dump(by_alias=True)))
     path.parent.mkdir(parents=True, exist_ok=True)
-    whole = path.with_suffix(".tmp")  # so that no other run reads it half written
+    whole = path.with_name(f".{path.name}.{os.getpid()}.{threading.get_ident()}.tmp")
     whole.write_text("\n".join(parts), encoding="utf-8")
     whole.replace(path)
 

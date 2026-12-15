@@ -233,3 +233,107 @@ def test_top_level_canary_cli_help_and_status(tmp_path, capsys):
     assert main(["status", "--conversion", str(tmp_path / "conv"), "--chunks", str(tmp_path / "chunks"), "--requirements", str(req_path)]) == 0
     out = capsys.readouterr().out
     assert "1 accepted, 1 needs_revision" in out and "revise.py" in out
+
+
+def test_review_server_handles_concurrent_verdict_posts_without_losing_updates(tmp_path):
+    from concurrent.futures import ThreadPoolExecutor
+
+    req_path = _sample_requirements(tmp_path / "requirements.toml")
+    out = tmp_path / "review"
+    out.mkdir()
+    server = make_server(
+        out,
+        tabs=[requirement_tab(req_path), question_tab(req_path)],
+        host="127.0.0.1",
+        port=0,
+    )
+    port = server.server_address[1]
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        base = f"http://127.0.0.1:{port}"
+        requests = [
+            (f"{base}/api/verdicts/requirements", {"id": "R1", "status": "accepted"}),
+            (f"{base}/api/verdicts/questions", {"question": "Does it beep?", "answer": "Yes."}),
+            (f"{base}/api/verdicts/requirements", {"id": "R2", "status": "rejected", "rejection_reason": "Duplicate."}),
+        ]
+        with ThreadPoolExecutor(max_workers=3) as pool:
+            results = list(pool.map(lambda item: _post_json(*item), requests))
+        assert [code for code, _ in results] == [200, 200, 200]
+        final = read_requirements(req_path)
+        by_id = {r.id: r for r in final.requirement}
+        assert by_id["R1"].status == "accepted"
+        assert by_id["R2"].status == "rejected"
+        assert final.question[0].answer == "Yes."
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+def test_revise_cannot_delete_hidden_requirement_and_keeps_permission_and_question_updates(tmp_path):
+    fake = FakeClaude(tmp_path)
+    c1 = BundleClause(
+        clause_id="6.2", title="Doors", page_start=1, page_end=1, subclauses=[],
+        blocks=[
+            BundleBlock(kind="text", markdown="The door shall close in 5 s.", page=1, informative=False),
+            BundleBlock(kind="text", markdown="It may creak.", page=1, informative=False),
+        ],
+        figures=[],
+    )
+    c2 = BundleClause(
+        clause_id="6.3", title="Locks", page_start=2, page_end=2, subclauses=[],
+        blocks=[BundleBlock(kind="text", markdown="It shall lock.", page=2, informative=False)],
+        figures=[],
+    )
+    write_bundles({0: ClauseBundle(clause=c1), 1: ClauseBundle(clause=c2)}, tmp_path / "bundles")
+    (tmp_path / "conv").mkdir()
+    record_specification_profile(ISO, tmp_path / "conv")
+    (tmp_path / "held-back.toml").write_text("clauses = []\n")
+    write_chunks([
+        "--bundles", str(tmp_path / "bundles"), "--conversion", str(tmp_path / "conv"),
+        "--held-back", str(tmp_path / "held-back.toml"), "--out", str(tmp_path / "chunks"),
+    ])
+    req_path = tmp_path / "requirements.toml"
+    write_requirements(
+        req_path,
+        RequirementsFile(
+            last_number=2,
+            requirement=[
+                Requirement(
+                    id="R1", name="Closing", rule="The door closes in 5 s.", strength="SHALL",
+                    watches="door position", internal=[], when="A request arrives.",
+                    passes="The door is closed within 5 s.", parameters=[],
+                    cites=["6.2-1"], pages=[1], status="needs_revision", review_note="Add permission and question.",
+                ),
+                Requirement(
+                    id="R2", name="Locking", rule="It locks.", strength="SHALL",
+                    watches="lock state", internal=[], when="Door closed.",
+                    passes="Door is locked.", parameters=[],
+                    cites=["6.3-1"], pages=[2], status="accepted",
+                ),
+            ],
+        ),
+    )
+
+    revised_r1 = requirement("6.2-1", id="R1", rule="The door closes in 5 s max.")
+    repair_reply = {
+        "decisions": [{"finding": 1, "accept": True, "reason": ""}],
+        "changed": [revised_r1],
+        "removed": ["R2"],  # R2 is in clause 6.3, hidden from repair: must NOT be deleted!
+        "permissions": [{"permission": "It may creak.", "applies_to": "a door", "requirements": ["R1"], "from": ["6.2-2"]}],
+        "new_questions": [{"question": "What about power loss?", "from": ["6.2-1"]}],
+    }
+    done = fake.run_script(
+        "revise.py", "--cap", "100000",
+        "--requirements", str(req_path),
+        "--chunks", str(tmp_path / "chunks"),
+        "--conversion", str(tmp_path / "conv"),
+        "--out", str(tmp_path / "revise"),
+        replies=(repair_reply, faithful("R1")),
+    )
+    assert done.returncode == 0, done.stderr
+    after = read_requirements(req_path)
+    assert [r.id for r in after.requirement] == ["R1", "R2"]
+    assert after.requirement[1].status == "accepted"
+    assert len(after.permission) == 1 and after.permission[0].requirements == ["R1"]
+    assert [q.question for q in after.question] == ["What about power loss?"]

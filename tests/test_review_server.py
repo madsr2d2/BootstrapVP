@@ -95,7 +95,7 @@ def test_a_verdict_posted_by_the_page_is_saved_and_listed(server):
     assert post(f"{url}/api/verdicts/figures", verdict(fingerprint(FIGURE))) == 200
 
     assert load_verdicts(path)[9].correct is True
-    with urllib.request.urlopen(f"{url}/api/verdicts/figures") as response:
+    with urllib.request.urlopen(f"{url}/api/verdicts/figures?t=1") as response:
         assert [v["number"] for v in json.load(response)] == [9]
 
 

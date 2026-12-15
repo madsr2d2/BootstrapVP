@@ -37,6 +37,7 @@ from canary.conversion.table_review import load_table_proposals, load_table_verd
 from canary.conversion.text_layer import TextLayer, load_text_layer
 from canary.conversion.text_review import load_miss_verdicts, miss_status
 from canary.review.page import (
+    _citation_index,
     figure_cards,
     formula_cards,
     miss_cards,
@@ -176,8 +177,13 @@ def main(argv: list[str] | None = None) -> int:
         "misses_left": sum(s == "undecided" for s in decided),
         "total_pages": len(layer.pages),
     }
-    req_cards = requirement_cards(args.requirements, args.pdf, args.chunks, args.conversion)
-    q_cards = question_cards(args.requirements, args.pdf, args.chunks, args.conversion)
+    cites_index = _citation_index(args.pdf, args.chunks, args.conversion) if args.requirements.exists() else {}
+    req_cards = requirement_cards(
+        args.requirements, args.pdf, args.chunks, args.conversion, cites_index=cites_index
+    )
+    q_cards = question_cards(
+        args.requirements, args.pdf, args.chunks, args.conversion, cites_index=cites_index
+    )
     index = write_review_page(
         args.out,
         {

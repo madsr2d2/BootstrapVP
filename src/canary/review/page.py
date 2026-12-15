@@ -400,13 +400,19 @@ def _citation_index(
 
 
 def requirement_cards(
-    requirements_path: Path, pdf: Path, chunks_dir: Path, conversion_dir: Path
+    requirements_path: Path,
+    pdf: Path,
+    chunks_dir: Path,
+    conversion_dir: Path,
+    *,
+    cites_index: dict[str, dict] | None = None,
 ) -> list[dict]:
     """One card per Requirement in ``requirements.toml``, with clickable citations and permissions."""
     if not requirements_path.exists():
         return []
     file = read_requirements(requirements_path)
-    cites_index = _citation_index(pdf, chunks_dir, conversion_dir)
+    if cites_index is None:
+        cites_index = _citation_index(pdf, chunks_dir, conversion_dir)
     perms_by_req: dict[str, list[dict]] = {}
     for perm in file.permission:
         entry = {"permission": perm.permission, "applies_to": perm.applies_to, "from": perm.cites}
@@ -452,13 +458,19 @@ def requirement_cards(
 
 
 def question_cards(
-    requirements_path: Path, pdf: Path, chunks_dir: Path, conversion_dir: Path
+    requirements_path: Path,
+    pdf: Path,
+    chunks_dir: Path,
+    conversion_dir: Path,
+    *,
+    cites_index: dict[str, dict] | None = None,
 ) -> list[dict]:
     """One card per open question in ``requirements.toml``, with clickable citations."""
     if not requirements_path.exists():
         return []
     file = read_requirements(requirements_path)
-    cites_index = _citation_index(pdf, chunks_dir, conversion_dir)
+    if cites_index is None:
+        cites_index = _citation_index(pdf, chunks_dir, conversion_dir)
     cards = []
     for idx, q in enumerate(file.question, start=1):
         citations = [

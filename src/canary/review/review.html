@@ -207,7 +207,7 @@ class Tab {
     // Verdicts kept in this browser win only where they are newer than the page's own.
     for (const v of Object.values(JSON.parse(localStorage.getItem(this.storeKey) || "{}"))) {
       const known = this.verdicts[this.kind.verdictKey(v)];
-      if (!known || v.reviewed_at > known.reviewed_at) this.verdicts[this.kind.verdictKey(v)] = v;
+      if (!known || !known.reviewed_at || v.reviewed_at > known.reviewed_at) this.verdicts[this.kind.verdictKey(v)] = v;
     }
   }
 
@@ -860,6 +860,8 @@ function bindPdfPane(card, rerender) {
   if (mode) mode.onclick = () => { pdfState.mode = pdfState.mode === "raw" ? "page" : "raw"; rerender(); };
 }
 
+let reqNote = "";
+
 const REQUIREMENTS = {
   id: "requirements", title: "Requirements", nouns: "requirements", file: "requirements-review.json",
   wide: true, stage: 2,
@@ -878,11 +880,12 @@ const REQUIREMENTS = {
   settled: ["verified", "wrong"],
   wrongLabel: () => "✗ Reject",
   correctLabel: () => "✓ Accept",
-  enter(card) {
+  enter(card, v) {
     const first = card.citations[0];
     pdfState.activeCite = 0;
     pdfState.page = (first && first.page) || (card.pages && card.pages[0]) || 1;
     pdfState.boxes = (first && first.boxes) || [];
+    reqNote = (v && (v.review_note || v.rejection_reason)) || "";
   },
   html(card, verdict, status, place) {
     const active = card.citations[pdfState.activeCite] || card.citations[0];
@@ -893,7 +896,6 @@ const REQUIREMENTS = {
       ? `<div class="cite-preview"><b>${escapeHtml(active.id)} (p. ${active.page}):</b> ${escapeHtml(active.text)}</div>` : "";
     const perms = card.permissions.length
       ? `<div class="perm-box"><b>Attached permissions (must not be flagged):</b><ul>${card.permissions.map((p) => `<li>${escapeHtml(p.permission)} <i>(${escapeHtml(p.applies_to)})</i></li>`).join("")}</ul></div>` : "";
-    const noteVal = (verdict && (verdict.review_note || verdict.rejection_reason)) || "";
     const left = `<div>
       <div class="head">
         <h2>${escapeHtml(card.id)} — ${escapeHtml(card.name)}</h2>
@@ -915,7 +917,7 @@ const REQUIREMENTS = {
       ${preview}
       ${perms}
       <h3>Note for model (Revise) or Rejection reason</h3>
-      <textarea id="req-note" class="note-area" placeholder="Leave instructions for the model to revise this Requirement on the next pass, or explain why it should be rejected...">${escapeHtml(noteVal)}</textarea>
+      <textarea id="req-note" class="note-area" placeholder="Leave instructions for the model to revise this Requirement on the next pass, or explain why it should be rejected...">${escapeHtml(reqNote)}</textarea>
       <div class="revise-bar">
         <button type="button" id="btn-revise">✎ Needs revision (save note for model)</button>
       </div>
@@ -924,6 +926,8 @@ const REQUIREMENTS = {
   },
   bind(card) {
     bindPdfPane(card, () => render());
+    const noteArea = $("req-note");
+    if (noteArea) noteArea.oninput = () => { reqNote = noteArea.value; };
     const rev = $("btn-revise");
     if (rev) rev.onclick = () => {
       const note = $("req-note").value.trim();
@@ -940,6 +944,8 @@ const REQUIREMENTS = {
   said: (v) => v.status === "accepted" ? `${v.id} accepted` : v.status === "needs_revision" ? `${v.id} marked for revision` : `${v.id} rejected`,
 };
 
+let qAnswer = "";
+
 const QUESTIONS = {
   id: "questions", title: "Open Questions", nouns: "open questions", file: "questions-review.json",
   wide: true, stage: 2,
@@ -955,11 +961,12 @@ const QUESTIONS = {
   settled: ["verified"],
   wrongLabel: () => "Clear answer",
   correctLabel: () => "✓ Save answer",
-  enter(card) {
+  enter(card, v) {
     const first = card.citations[0];
     pdfState.activeCite = 0;
     pdfState.page = (first && first.page) || 1;
     pdfState.boxes = (first && first.boxes) || [];
+    qAnswer = (v && v.answer) || card.answer || "";
   },
   html(card, verdict, status, place) {
     const active = card.citations[pdfState.activeCite] || card.citations[0];
@@ -968,7 +975,6 @@ const QUESTIONS = {
     ).join("");
     const preview = active && active.text
       ? `<div class="cite-preview"><b>${escapeHtml(active.id)} (p. ${active.page}):</b> ${escapeHtml(active.text)}</div>` : "";
-    const ansVal = (verdict && verdict.answer) || card.answer || "";
     const left = `<div>
       <div class="head">
         <h2>Question #${card.index}</h2>
@@ -980,11 +986,15 @@ const QUESTIONS = {
       <div class="chips">${citesHtml}</div>
       ${preview}
       <h3>Your answer (saved to requirements.toml)</h3>
-      <textarea id="q-answer" class="note-area" placeholder="Answer this ambiguity so future revision passes can resolve it...">${escapeHtml(ansVal)}</textarea>
+      <textarea id="q-answer" class="note-area" placeholder="Answer this ambiguity so future revision passes can resolve it...">${escapeHtml(qAnswer)}</textarea>
     </div>`;
     return `${gateBannerHtml()}<div class="sides">${left}${pdfPaneHtml()}</div>`;
   },
-  bind(card) { bindPdfPane(card, () => render()); },
+  bind(card) {
+    bindPdfPane(card, () => render());
+    const area = $("q-answer");
+    if (area) area.oninput = () => { qAnswer = area.value; };
+  },
   decide(card, correct) {
     if (!correct) return { question: card.question, answer: "" };
     const answer = $("q-answer").value.trim();

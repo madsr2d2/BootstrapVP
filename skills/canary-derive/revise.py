@@ -23,7 +23,13 @@ from canary.mining.chunks import Chunk
 from canary.mining.chunks_cli import DEFAULT_OUT as DEFAULT_CHUNKS
 from canary.mining.grounding import Citable, ground
 from canary.mining.references import clause_label
-from canary.mining.requirements import Requirement, read_requirements, write_requirements
+from canary.mining.requirements import (
+    KeptQuestion,
+    Permission,
+    Requirement,
+    read_requirements,
+    write_requirements,
+)
 
 DEFAULT_REQUIREMENTS = Path("specs/local/requirements.toml")
 DEFAULT_OUT = Path("out/revise")
@@ -125,12 +131,14 @@ def main(argv: list[str] | None = None) -> int:
     revised_ids = {rid for rid, _ in to_revise}
     updated_reqs: list[Requirement] = []
     seen_ids: set[str] = set()
+    id_map: dict[str, str] = {}
 
     for old in req_file.requirement:
         if old.id not in by_key:
             continue  # removed by repair
         gr = by_key[old.id]
         seen_ids.add(old.id)
+        id_map[old.id] = old.id
         new_fields = gr.requirement.model_dump()
         old_fields = {k: getattr(old, k) for k in new_fields}
         if old.id in revised_ids or new_fields != old_fields:
@@ -152,9 +160,11 @@ def main(argv: list[str] | None = None) -> int:
         if gr.key in seen_ids or gr.key in old_by_id:
             continue
         req_file.last_number += 1
+        new_id = f"R{req_file.last_number}"
+        id_map[gr.key] = new_id
         updated_reqs.append(
             Requirement(
-                id=f"R{req_file.last_number}",
+                id=new_id,
                 pages=gr.pages,
                 status="needs_review",
                 rejection_reason="",
@@ -163,12 +173,21 @@ def main(argv: list[str] | None = None) -> int:
             )
         )
 
-    kept_ids = {r.id for r in updated_reqs}
     req_file.requirement = updated_reqs
     req_file.permission = [
-        p.model_copy(update={"requirements": [i for i in p.requirements if i in kept_ids]})
-        for p in req_file.permission
+        Permission(
+            permission=p.permission,
+            applies_to=p.applies_to,
+            cites=p.cites,
+            requirements=[id_map[i] for i in p.requirements if i in id_map],
+        )
+        for p in grounded.permissions
     ]
+    existing_questions = {q.question for q in req_file.question}
+    for q in grounded.questions:
+        if q.question not in existing_questions:
+            req_file.question.append(KeptQuestion(question=q.question, cites=q.cites))
+            existing_questions.add(q.question)
     write_requirements(args.requirements, req_file)
     revision.report(
         "Human revision",

@@ -49,6 +49,7 @@ addopts = "-ra"
 
 [tool.pyright]
 include = ["src", "tests", "skills"]
+extraPaths = ["skills/canary-derive"]
 pythonVersion = "3.12"
 typeCheckingMode = "standard"
 

@@ -29,6 +29,7 @@ DEFAULT_MODELS: dict[str, str] = {
     "claude": "claude-opus-5-5",
     "agy": "gemini-4-neon-medium",
     "gemini": "auto",
+    "opencode": "deepseek/deepseek-flash",
 }
 MODEL = os.environ.get("CANARY_MODEL") or DEFAULT_MODELS.get(HARNESS, "claude-opus-5-5")
 
@@ -130,7 +131,9 @@ class Model:
         if run_call:
             try:
                 result = self._call(prompt, text, images, chosen)
-                kept.write_text(json.dumps(result))
+                tmp = kept.with_name(f".{kept.name}.{os.getpid()}.{threading.get_ident()}.tmp")
+                tmp.write_text(json.dumps(result))
+                tmp.replace(kept)
             finally:
                 with self._lock:
                     self._reserved -= need
@@ -148,6 +151,8 @@ class Model:
             return self._call_agy(prompt, text, images, model)
         if self.harness == "gemini":
             return self._call_gemini(prompt, text, images, model)
+        if self.harness == "opencode":
+            return self._call_opencode(prompt, text, images, model)
         return self._call_command(prompt, text, images, model)
 
     def _call_claude(self, prompt: str, text: str, images: list[tuple[str, bytes]], model: str) -> dict:
@@ -237,6 +242,61 @@ class Model:
             "result": data.get("response", ""),
             "usage": {"input_tokens": into, "output_tokens": out},
             "total_cost_usd": 0.0,
+        }
+
+    def _call_opencode(self, prompt: str, text: str, images: list[tuple[str, bytes]], model: str) -> dict:
+        with tempfile.TemporaryDirectory(prefix="canary-opencode-") as tmp:
+            saved = _write_figures(images, Path(tmp))
+            parts = [prompt, text]
+            if saved:
+                lines = [
+                    "# Figures attached (inspect every attached image before answering)",
+                    *(f"- {caption}: {path.name}" for caption, path in saved),
+                ]
+                parts.append("\n".join(lines))
+            body = "\n\n---\n\n".join(parts)
+            cmd = ["opencode", "run", "--format", "json", "--archived"]
+            if model:
+                cmd += ["--model", model]
+            for _, path in saved:
+                cmd += ["--file", str(path)]
+            done = subprocess.run(cmd, input=body, capture_output=True, text=True, cwd=tmp)
+        if done.returncode != 0:
+            raise Stopped(f"the model call failed (exit {done.returncode}): {done.stderr.strip()[-500:]}")
+        texts: list[str] = []
+        into = out = cache_read = cache_write = 0
+        cost = 0.0
+        for line in done.stdout.splitlines():
+            if not line.startswith("{"):
+                continue
+            event = json.loads(line)
+            kind = event.get("type")
+            part = event.get("part") or {}
+            if kind == "error":
+                raise Stopped(f"the model call failed: {event.get('error') or part}")
+            if kind == "text" and isinstance(part.get("text"), str):
+                texts.append(part["text"])
+            elif kind == "step_finish":
+                tokens = part.get("tokens") or {}
+                cache = tokens.get("cache") or {}
+                into += tokens.get("input", 0)
+                out += tokens.get("output", 0) + tokens.get("reasoning", 0)
+                cache_read += cache.get("read", 0)
+                cache_write += cache.get("write", 0)
+                cost += float(part.get("cost", 0.0) or 0.0)
+        if not texts:
+            raise Stopped(f"the model call gave no result: {done.stderr.strip()[-500:]}")
+        return {
+            "type": "result",
+            "is_error": False,
+            "result": "\n".join(texts),
+            "usage": {
+                "input_tokens": into,
+                "cache_creation_input_tokens": cache_write,
+                "cache_read_input_tokens": cache_read,
+                "output_tokens": out,
+            },
+            "total_cost_usd": cost,
         }
 
     def _call_command(self, prompt: str, text: str, images: list[tuple[str, bytes]], model: str) -> dict:
@@ -468,7 +528,7 @@ class RequirementSet:
                 key = fresh
             used_ids.add(key)
             changed[key] = item
-        removed = set(reply.get("removed", [])) - set(changed)
+        removed = (set(reply.get("removed", [])) & visible) - set(changed)
         self.unchecked = (self.unchecked | set(changed)) - removed
         self.answer["requirements"] = [
             r for i, r in (requirements | changed).items() if i not in removed
