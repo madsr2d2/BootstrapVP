@@ -10,6 +10,8 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+import urllib.error
+import urllib.request
 from pathlib import Path
 
 from canary.conversion.adapters import docling
@@ -97,7 +99,66 @@ def import_saved(saved: Path, tabs: list[ReviewTab]) -> None:
             print(f"Skipped verdicts on changed {tab.id}, review them again: {skipped}")
 
 
+def _format_reject_event(event: dict) -> str:
+    tab = event.get("tab", "")
+    key = event.get("key", "")
+    card = event.get("card") or {}
+    lines = [f"REJECTED [{tab}] {key}"]
+    for field in ("name", "caption", "page", "clause_id", "strength", "rule", "when", "passes", "watches", "latex", "question", "text"):
+        value = card.get(field)
+        if value not in (None, "", []):
+            lines.append(f"  {field}: {value}")
+    if cites := card.get("citations"):
+        cite_ids = ", ".join(f"{c.get('id')} (p.{c.get('page')})" for c in cites if isinstance(c, dict))
+        if cite_ids:
+            lines.append(f"  citations: {cite_ids}")
+    lines.append("Prompt the user for what is wrong, discuss until aligned, then apply edits with `uv run canary review update ...`.")
+    return "\n".join(lines)
+
+
+def wait_main(argv: list[str] | None = None) -> int:
+    """Block until the reviewer clicks Reject or Finish review in the browser."""
+    parser = argparse.ArgumentParser(
+        prog="canary review wait",
+        description="Wait for the next Reject or Finish review event from the running review server.",
+    )
+    parser.add_argument("--host", default="127.0.0.1")
+    parser.add_argument("--port", type=int, default=8765)
+    parser.add_argument("--timeout", type=float, default=None, help="Optional timeout in seconds")
+    args = parser.parse_args(argv)
+
+    url = f"http://{args.host}:{args.port}/api/next-event"
+    if args.timeout is not None:
+        url += f"?timeout={args.timeout}"
+    try:
+        with urllib.request.urlopen(url, timeout=None if args.timeout is None else args.timeout + 5) as resp:
+            if resp.status == 204:
+                print("Timed out waiting for review event.")
+                return 1
+            event = json.loads(resp.read().decode())
+    except urllib.error.URLError as error:
+        print(f"Could not reach review server at http://{args.host}:{args.port}/ ({error})", file=sys.stderr)
+        return 2
+
+    if event.get("event") == "done":
+        print("Review session finished.")
+        return 0
+    if event.get("event") == "reject":
+        print(_format_reject_event(event))
+        return 0
+    print(json.dumps(event))
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
+    args_list = list(sys.argv[1:] if argv is None else argv)
+    if args_list and args_list[0] == "update":
+        from canary.review.update import main as update_main
+
+        return update_main(args_list[1:])
+    if args_list and args_list[0] == "wait":
+        return wait_main(args_list[1:])
+
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--pdf", type=Path, default=DEFAULT_PDF)
     parser.add_argument(
@@ -131,7 +192,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--serve", action="store_true", help="serve for remote review (dev only)")
     parser.add_argument("--host", default="127.0.0.1", help="a private address, never public")
     parser.add_argument("--port", type=int, default=8765)
-    args = parser.parse_args(argv)
+    args = parser.parse_args(args_list)
 
     if not args.pdf.exists():
         print(f"Specification PDF not found: {args.pdf} (see ADR 0001)", file=sys.stderr)
@@ -178,29 +239,34 @@ def main(argv: list[str] | None = None) -> int:
         "total_pages": len(layer.pages),
     }
     cites_index = _citation_index(args.pdf, args.chunks, args.conversion) if args.requirements.exists() else {}
-    req_cards = requirement_cards(
-        args.requirements, args.pdf, args.chunks, args.conversion, cites_index=cites_index
-    )
-    q_cards = question_cards(
-        args.requirements, args.pdf, args.chunks, args.conversion, cites_index=cites_index
-    )
-    index = write_review_page(
-        args.out,
-        {
-            "figures": figure_cards(args.pdf, registry, verdicts, args.out),
+
+    def build_cards() -> dict[str, list[dict]]:
+        cur_verdicts = load_verdicts(args.verdicts)
+        cur_tables = load_table_verdicts(args.table_verdicts)
+        cur_formulas = load_formula_verdicts(args.formula_verdicts)
+        cur_misses = load_miss_verdicts(args.explanations)
+        return {
+            "figures": figure_cards(args.pdf, registry, cur_verdicts, args.out),
             "tables": table_cards(
-                args.pdf, tables, table_verdicts, args.out, load_table_proposals(args.table_proposals)
+                args.pdf, tables, cur_tables, args.out, load_table_proposals(args.table_proposals)
             ),
             "formulas": formula_cards(
-                args.pdf, formulas, formula_verdicts, args.out,
+                args.pdf, formulas, cur_formulas, args.out,
                 load_formula_proposals(args.formula_proposals),
             ),
-            "texts": miss_cards(args.pdf, misses, miss_verdicts, args.out),
-            "requirements": req_cards,
-            "questions": q_cards,
-        },
-        gate=gate,
-    )
+            "texts": miss_cards(args.pdf, misses, cur_misses, args.out),
+            "requirements": requirement_cards(
+                args.requirements, args.pdf, args.chunks, args.conversion, cites_index=cites_index
+            ),
+            "questions": question_cards(
+                args.requirements, args.pdf, args.chunks, args.conversion, cites_index=cites_index
+            ),
+        }
+
+    cards_by_tab = build_cards()
+    req_cards = cards_by_tab["requirements"]
+    q_cards = cards_by_tab["questions"]
+    index = write_review_page(args.out, cards_by_tab, gate=gate)
     print(
         f"{len(registry)} Figures: {statuses.count('verified')} verified, "
         f"{statuses.count('wrong')} wrong, {statuses.count('stale')} to recheck, "
@@ -241,6 +307,16 @@ def main(argv: list[str] | None = None) -> int:
             host=args.host,
             port=args.port,
             pdf=args.pdf,
+            reload_cards=build_cards,
+            watch_paths=[
+                args.verdicts,
+                args.table_verdicts,
+                args.table_proposals,
+                args.formula_verdicts,
+                args.formula_proposals,
+                args.explanations,
+                args.requirements,
+            ],
         )
         print(f"Serving on http://{args.host}:{args.port}/ (Ctrl-C to stop)", flush=True)
         try:

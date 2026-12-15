@@ -12,7 +12,7 @@
   header { position: sticky; top: 0; z-index: 3; background: #fff; border-bottom: 1px solid var(--line);
            padding: 8px 12px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
   nav { display: flex; flex-wrap: wrap; gap: 6px; flex: 1 1 auto; }
-  nav button { padding: 6px 12px; border-radius: 6px; border: 1px solid var(--line); background: #fff; }
+  nav button { padding: 6px 12px; border-radius: 6px; border: 1px solid var(--line); background: #fff; cursor: pointer; }
   nav button.on { background: #1f2328; color: #fff; border-color: #1f2328; }
   #progress { font-size: 14px; color: var(--muted); width: 100%; }
   #bar { height: 4px; background: var(--line); border-radius: 2px; width: 100%; overflow: hidden; }
@@ -30,7 +30,7 @@
   .caption { font-weight: 600; margin: 8px 0 12px; }
   h3 { font-size: 14px; color: var(--muted); font-weight: 600; margin: 14px 0 6px; text-transform: uppercase; letter-spacing: .03em; }
   .tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 6px 0; }
-  .tools button { padding: 8px 12px; border-radius: 6px; border: 1px solid var(--line); background: #fff; }
+  .tools button { padding: 8px 12px; border-radius: 6px; border: 1px solid var(--line); background: #fff; cursor: pointer; }
   .tools button.on { background: var(--edit); color: #fff; border-color: var(--edit); }
   .tools a { font-size: 14px; color: var(--edit); }
   .pagewrap { position: relative; background: #fff; border: 1px solid var(--line); user-select: none; -webkit-user-select: none; }
@@ -55,11 +55,9 @@
   .gridwrap td { border: 1px solid #8c959f; padding: 3px 7px; vertical-align: top; }
   .gridwrap td.blank { background: #f6f8fa; }
   .gridwrap td.badmark { color: var(--bad); font-weight: 700; }
-  textarea { width: 100%; min-height: 220px; font: 13px/1.5 ui-monospace, monospace; white-space: pre; overflow-x: auto; }
-  .problem { color: var(--bad); font-size: 14px; min-height: 1.4em; margin: 4px 0; }
   footer { position: fixed; bottom: 0; left: 0; right: 0; z-index: 3; background: #fff; border-top: 1px solid var(--line);
            display: grid; grid-template-columns: 1fr 2fr 2fr 1fr; gap: 8px; padding: 10px 12px calc(10px + env(safe-area-inset-bottom)); }
-  footer button { padding: 14px 0; border-radius: 8px; border: 1px solid var(--line); background: #fff; font-size: 17px; }
+  footer button { padding: 14px 0; border-radius: 8px; border: 1px solid var(--line); background: #fff; font-size: 17px; cursor: pointer; }
   #wrong { background: var(--bad); color: #fff; border-color: var(--bad); }
   #correct { background: var(--ok); color: #fff; border-color: var(--ok); }
   #mode { font-size: 13px; color: var(--muted); }
@@ -69,14 +67,12 @@
          background: #1f2328; color: #fff; display: none; }
   .converted { white-space: pre-wrap; overflow-wrap: anywhere; background: #fff; border: 1px solid var(--line); padding: 8px; margin: 0; font: inherit; }
   .reasons { border: 0; padding: 0; margin: 0; display: grid; gap: 8px; }
-  .reasons label { display: flex; gap: 10px; align-items: center; padding: 12px; background: #fff; border: 1px solid var(--line); border-radius: 8px; }
+  .reasons label { display: flex; gap: 10px; align-items: center; padding: 12px; background: #fff; border: 1px solid var(--line); border-radius: 8px; cursor: pointer; }
   .reasons label:has(:checked) { border-color: var(--ok); outline: 1px solid var(--ok); }
   .reasons input { width: 20px; height: 20px; margin: 0; }
-  #note, #tablenote, #formulanote { min-height: 80px; margin-top: 8px; padding: 8px; font: inherit; white-space: pre-wrap; }
   .proposal { border-left: 4px solid var(--edit); padding: 6px 10px; background: #fff; margin: 8px 0; }
   .formula { overflow-x: auto; background: #fff; border: 1px solid var(--line); padding: 14px 8px; font-size: 19px; }
   .formula .katex-display { margin: 0; }
-  #latex { min-height: 120px; white-space: pre-wrap; }
   sub, sup { line-height: 0; font-size: 75%; }
   .done { text-align: center; padding: 48px 12px; }
   .stage-sep { width: 1px; background: var(--line); align-self: stretch; margin: 0 4px; }
@@ -84,6 +80,7 @@
   .gate-banner { padding: 8px 12px; border-radius: 6px; margin-bottom: 12px; font-size: 14px; border: 1px solid var(--warn); background: #fff8c5; color: #5c3d00; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
   .gate-banner.ok { border-color: var(--ok); background: #dafbe1; color: #116329; }
   .gate-banner button { font-size: 13px; padding: 3px 8px; border-radius: 4px; border: 1px solid currentColor; background: transparent; color: inherit; cursor: pointer; }
+  .discuss-banner { padding: 10px 14px; border-radius: 6px; margin-bottom: 12px; font-size: 14px; border: 1px solid var(--edit); background: #ddf4ff; color: #0550ae; }
   .pill.revision { color: var(--edit); border-color: var(--edit); background: #ddf4ff; }
   .pill.bb { color: #116329; border-color: #1a7f37; background: #dafbe1; }
   .req-box { background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; margin-bottom: 10px; }
@@ -97,9 +94,6 @@
   .cite-btn.active { background: var(--edit); color: #fff; }
   .cite-preview { margin-top: 8px; padding: 8px 10px; border-left: 3px solid var(--edit); background: #f6f8fa; font-size: 14px; white-space: pre-wrap; }
   .perm-box { background: #fff8c5; border: 1px solid #d4a72c; border-radius: 6px; padding: 8px 10px; font-size: 14px; margin-top: 8px; }
-  .note-area { width: 100%; min-height: 84px; padding: 8px; font: 14px/1.4 system-ui, sans-serif; border: 1px solid var(--line); border-radius: 6px; white-space: pre-wrap; }
-  .revise-bar { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
-  .revise-bar button { padding: 8px 14px; border-radius: 6px; border: 1px solid var(--edit); background: var(--edit); color: #fff; cursor: pointer; font-weight: 600; }
   .pdf-frame { width: 100%; height: 78vh; border: 1px solid var(--line); background: #fff; }
   .box.cite { border: 2px solid var(--edit); background: rgba(9, 105, 218, .16); }
 </style>
@@ -118,8 +112,8 @@
 <div id="msg"></div>
 <footer>
   <button id="prev" type="button" aria-label="Previous">◀</button>
-  <button id="wrong" type="button">✗ Wrong</button>
-  <button id="correct" type="button">✓ Correct</button>
+  <button id="wrong" type="button">✗ Reject</button>
+  <button id="correct" type="button">✓ Accept</button>
   <button id="next" type="button" aria-label="Next">▶</button>
 </footer>
 <script type="application/json" id="figures">/*FIGURES*/[]</script>
@@ -135,6 +129,8 @@
 const MIN_SIZE = 0.01;  // smallest box side, as a fraction of the page
 const $ = (id) => document.getElementById(id);
 
+let discussing = null;  // { tab, key } when the reviewer clicked Reject to chat in terminal
+
 function flash(text) {
   const msg = $("msg");
   msg.textContent = text;
@@ -144,7 +140,7 @@ function flash(text) {
 }
 
 function escapeHtml(text) {
-  return text.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+  return String(text).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 }
 
 // Converted text for display: only its subscripts and superscripts are markup.
@@ -153,19 +149,9 @@ function textHtml(text) {
 }
 
 // ---------------------------------------------------------------------------
-// A tab holds its cards and verdicts. What it reviews is in `kind`:
-//   id, title, nouns, file   the data island and API name, the labels, the saved file
-//   filters                  [value, label, (card, status) => shown]
-//   key(card)                names the card's item; also the key of its verdict
-//   verdictKey(verdict)
-//   status(card, verdict)    "verified", "wrong" or "stale" ("unreviewed" without a verdict)
-//   enter(card, verdict, status)            the card comes on screen: reset what is being edited
-//   html(card, verdict, status, place), bind(card)                draw it
-//   words                    how it says each status, where not by its own name
-//   settled                  the statuses that need no more from the reviewer
-//   wrongLabel(), correctLabel()            what the ✗ and ✓ buttons do now
-//   decide(card, correct)    the verdict to store, or null if there is none yet
-//   said(verdict)            how to confirm it
+// A tab holds its cards and verdicts. All tabs share one unified Accept / Reject UX:
+//   ✓ Accept saves the verdict and advances to the next item.
+//   ✗ Reject wakes the terminal agent so you can discuss and update the card live.
 class Tab {
   constructor(kind) {
     this.kind = kind;
@@ -186,7 +172,10 @@ class Tab {
   }
   shown() {
     const keep = this.kind.filters.find(([value]) => value === this.filter)[2];
-    return this.cards.filter((card) => keep(card, this.status(card)));
+    return this.cards.filter((card) =>
+      keep(card, this.status(card))
+      || (discussing && discussing.tab === this.kind.id && String(discussing.key) === String(this.kind.key(card)))
+    );
   }
   card() { return this.shown()[this.position]; }
   count(status) { return this.cards.filter((c) => this.status(c) === status).length; }
@@ -332,7 +321,6 @@ const FIGURES = {
     if (v.fingerprint !== expected) return "stale";
     return v.correct ? "verified" : "wrong";
   },
-  // Show a drawn box from a current verdict, else the heuristic's.
   enter(card, v, status) {
     editing = false;
     box = card.heuristic_region ? card.heuristic_region.slice() : null;
@@ -354,7 +342,7 @@ const FIGURES = {
     const noRegion = box ? "" : '<div class="none">No region found for this Figure: tap “Adjust box” to draw it.</div>';
     const note = (verdict && verdict.note) || card.note || "";
     const noteShown = note && s !== "verified"
-      ? `<h3>Why it was marked wrong</h3><p>${escapeHtml(note)}</p>` : "";
+      ? `<h3>Note</h3><p>${escapeHtml(note)}</p>` : "";
     return `
       <div class="head"><h2>Figure ${card.number}</h2><span class="pill">p. ${card.page}</span>
         <span class="pill ${s}">${s}</span>${docling}${drawn ? '<span class="pill human">box drawn by hand</span>' : ""}</div>
@@ -366,20 +354,18 @@ const FIGURES = {
         ${drawn ? '<button id="reset" type="button">Reset to found box</button>' : ""}
         <a href="${card.page_image}" target="_blank">Open page full size</a>
       </div>
-      ${editing ? '<p class="hint edit">Drag the edges or corners, or drag inside the box to move it. Pinch outside the box to zoom. Then tap ✓ Correct.</p>' : ""}
+      ${editing ? '<p class="hint edit">Drag the edges or corners, or drag inside the box to move it. Then tap ✓ Accept.</p>' : ""}
       <div class="pagewrap${editing ? " editing" : ""}" id="pagewrap">
         <img src="${card.page_image}" alt="Page ${card.page}">
         ${box ? `<div class="box" data-edge="move"></div>${handles}` : ""}</div>
-      <p class="hint">Correct means: the box holds the whole drawing (labels and Key included), nothing from a neighbour, under this caption.</p>
+      <p class="hint">Accept means: the box holds the whole drawing (labels and Key included), nothing from a neighbour, under this caption. Click ✗ Reject to discuss other issues with the agent in your terminal.</p>
       <h3>Crop the vision model will get</h3>${noRegion}${crop}
       <div class="crop" style="padding:4px"><canvas id="preview" style="display:none"></canvas></div>
-      <p class="hint">A box you adjust is previewed from the page image; the full-resolution crop is re-cut when the page is regenerated.</p>
-      <p class="hint">Use ✗ Wrong only for what a box cannot fix: a wrong caption, a Figure split over two pages, drawings no single box can separate.</p>
       ${noteShown}`;
   },
   bind(card) {
     $("adjust").onclick = () => {
-      if (!box) box = [0.2, 0.2, 0.8, 0.5];  // a starting box to drag into place
+      if (!box) box = [0.2, 0.2, 0.8, 0.5];
       editing = !editing;
       render();
     };
@@ -389,66 +375,30 @@ const FIGURES = {
     placeBox();
     if (editing) bindDragging();
   },
-  wrongLabel: () => "✗ Wrong",
-  correctLabel: () => "✓ Correct",
-  decide(card, correct) {
-    if (correct && !box) {
+  accept(card) {
+    if (!box) {
       flash("Draw the box first: tap “Adjust box”.");
       return null;
     }
-    let note = "";
-    if (!correct) {
-      // A box fixes most problems; what is left needs saying.
-      note = (window.prompt("What's wrong that a box cannot fix? (e.g. wrong caption, Figure split over two pages)") || "").trim();
-      if (!note) return null;
-    }
-    // A box that differs from the heuristic's is recorded as drawn by hand.
-    const drawn = correct && !same(box, card.heuristic_region);
+    const drawn = !same(box, card.heuristic_region);
     const [w, h] = card.page_size;
     return {
       number: card.number,
       fingerprint: drawn ? card.pairing_fingerprint : card.fingerprint,
-      correct,
+      correct: true,
       region: drawn ? box.map((v, i) => Math.round(v * (i % 2 ? h : w) * 10) / 10) : null,
-      note,
+      note: "",
     };
   },
-  said: (v) => `Figure ${v.number}: ${v.correct ? (v.region ? "correct, with your box" : "correct") : "wrong"}`,
+  said: (v) => `Figure ${v.number}: ${v.region ? "accepted with your box" : "accepted"}`,
 };
 
 // Who a converted grid or formula comes from (canary.conversion.records.Source).
 const sourcePill = (card) => (card.source === "pdf" ? '<span class="pill">rebuilt from the PDF</span>' : '<span class="pill">read by docling</span>');
 
 // ---------------------------------------------------------------------------
-// Tables: are the rows, columns and cell texts as printed? If not, write the right cells.
-// Grids use the form of canary.conversion.grid: "^" is merged with the cell above, "<" with
-// the cell to the left, and a cell that prints just one of those has a backslash before it.
-let cellsText = null;  // the cells being written, one pipe row per line; null when not editing
-let tableNote = "";    // what the reviewer says is wrong, while editing
-
+// Tables: compare as-printed crop against converted or agent-proposed grid.
 const isMark = (cell) => cell === "^" || cell === "<";
-const sameGrid = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-
-function gridToText(grid) {
-  return grid.map((row) =>
-    `| ${row.map((c) => c.replace(/\s+/g, " ").trim().replace(/\|/g, "\\|")).join(" | ")} |`).join("\n");
-}
-
-function textToGrid(text) {
-  return text.split("\n").map((line) => line.trim()).filter(Boolean).map((line) =>
-    line.replace(/^\|/, "").replace(/(?<!\\)\|$/, "").split(/(?<!\\)\|/)
-      .map((c) => c.trim().replace(/\\\|/g, "|")));
-}
-
-// Why a grid cannot be saved, or "" (the server checks the same).
-function gridProblem(grid) {
-  if (!grid.some((row) => row.some((c) => c && !isMark(c)))) return "Write the cells first.";
-  const uneven = grid.findIndex((row) => row.length !== grid[0].length);
-  if (uneven > 0) return `Row ${uneven + 1} has ${grid[uneven].length} cells, row 1 has ${grid[0].length}.`;
-  if (grid[0].includes("^")) return "The first row has no row above to merge with (^).";
-  if (grid.some((row) => row[0] === "<")) return "The first column has no cell to its left to merge with (<).";
-  return "";
-}
 
 function gridHtml(grid) {
   const covered = new Set();
@@ -480,116 +430,51 @@ const TABLES = {
     if ((v.fingerprint !== card.fingerprint && v.fingerprint !== card.standing) || (v.correct && !card.grid.length)) return "stale";
     return v.correct || v.cells ? "verified" : "wrong";
   },
-  // Cells prepared for this grid, until the reviewer has settled it.
   proposed: (card) => (tab.status(card) !== "verified" ? card.proposal : null),
-  enter(card, v) { cellsText = null; tableNote = (v && v.note) || ""; },
+  enter() {},
   html(card, v, s, place) {
     const written = v && v.cells;
     const mine = written && s !== "stale";
     const name = card.caption ? card.key : `Uncaptioned table ${card.key.split("#").pop()} in ${card.clause_id}`;
     const proposal = this.proposed(card);
     const grid = mine ? v.cells : proposal ? proposal.cells : card.grid;
-    const note = v && v.note ? `<h3>Your note</h3><p>${escapeHtml(v.note)}</p>` : "";
+    const note = v && v.note ? `<h3>Note</h3><p>${escapeHtml(v.note)}</p>` : "";
     const converted = grid.length ? gridHtml(grid)
-      : '<div class="none">No grid was converted for this Table: write its cells.</div>';
-    const editor = `
-      <h3>What is wrong?</h3>
-      <textarea id="tablenote" aria-label="What is wrong" placeholder="Describe it here, or fix the cells below, or both."></textarea>
-      <div class="tools"><button id="later" type="button">Save the note only</button></div>
-      <h3>The right cells</h3>
-      <textarea id="cells" spellcheck="false" autocapitalize="off" aria-label="The right cells"></textarea>
-      <p class="problem" id="problem"></p>
-      <div class="tools">
-        ${card.grid.length ? '<button id="fromgrid" type="button">Reset to converted grid</button>' : ""}
-        ${written ? '<button id="fromverdict" type="button">Use the cells you wrote before</button>' : ""}
-        <button id="cancel" type="button">Cancel</button>
-      </div>
-      <p class="hint">One row per line: | cell | cell |. Merged cells: the text goes in the top-left cell,
-        then ^ in each cell it spans below and &lt; in each it spans to the right.
-        Subscripts and superscripts: t&lt;sub>q&lt;/sub>, x&lt;sup>13&lt;/sup>.
-        Write \\| for a printed |, and \\^ or \\&lt; for a cell that prints only that.</p>
-      <h3>Your cells, as a table</h3><div id="written"></div>`;
+      : '<div class="none">No grid was converted for this Table. Click ✗ Reject to discuss with the agent in your terminal.</div>';
     return `
       <div class="head"><h2>${escapeHtml(name)}</h2><span class="pill">p. ${card.page}</span>
         <span class="pill">Clause ${escapeHtml(card.clause_id)}</span>${sourcePill(card)}<span class="pill ${s}">${s}</span>
-        ${mine ? '<span class="pill human">cells written by hand</span>' : ""}</div>
+        ${mine ? '<span class="pill human">accepted proposal</span>' : ""}</div>
       <div class="hint">${place}</div>
       <div class="caption">${escapeHtml(card.caption)}</div>
       <div class="sides">
         <div><h3>As printed</h3>
           <a class="crop" href="${card.crop_image}" target="_blank"><img src="${card.crop_image}" alt="${escapeHtml(name)} as printed"></a>
           <div class="tools"><a href="${card.page_image}" target="_blank">Open page full size</a></div></div>
-        <div>${cellsText === null ? `<h3>${mine ? "Your cells" : proposal ? "Proposed cells" : "Converted grid"}</h3>
+        <div><h3>${mine ? "Accepted cells" : proposal ? "Proposed cells" : "Converted grid"}</h3>
           ${proposal && !mine ? `<div class="proposal">${escapeHtml(proposal.note)}</div>` : ""}${converted}${note}
           ${proposal && !mine ? `<details><summary>The converted grid they replace</summary>${card.grid.length ? gridHtml(card.grid) : "none"}</details>` : ""}
-          <p class="hint">Correct means: the rows and columns as printed, and each cell's text as printed.
-            Subscripts and superscripts count as text.
-            A merged cell's text may be repeated across its span or left blank. Which rows are headers does not matter.</p>` : editor}</div>
+          <p class="hint">Accept if rows, columns, and cell text match the print. Click ✗ Reject to discuss fixes with the agent in your terminal.</p></div>
       </div>`;
   },
-  bind(card) {
-    const area = $("cells");
-    if (!area) return;
-    const show = () => {
-      cellsText = area.value;
-      const grid = textToGrid(cellsText);
-      $("problem").textContent = gridProblem(grid);
-      $("written").innerHTML = grid.length ? gridHtml(grid) : "";
-    };
-    const fill = (grid) => { area.value = gridToText(grid); show(); };
-    $("tablenote").value = tableNote;
-    $("tablenote").oninput = () => { tableNote = $("tablenote").value; };
-    area.value = cellsText;
-    area.oninput = show;
-    show();
-    if ($("fromgrid")) $("fromgrid").onclick = () => fill(card.grid);
-    if ($("fromverdict")) $("fromverdict").onclick = () => fill(tab.verdict(card).cells);
-    $("cancel").onclick = () => { cellsText = null; render(); };
-    $("later").onclick = () => {
-      if (tableNote.trim()) commit({ key: card.key, fingerprint: card.fingerprint, correct: false, cells: null, note: tableNote.trim() });
-      else flash("Write what is wrong first.");
-    };
-  },
-  wrongLabel: () => (cellsText === null ? "✗ Wrong" : "✗ Save cells"),
-  correctLabel: () => (tab.card() && TABLES.proposed(tab.card()) ? "✓ Accept" : "✓ Correct"),
-  decide(card, correct) {
+  bind() {},
+  accept(card) {
     const proposal = this.proposed(card);
-    if (correct) {
-      if (proposal && cellsText === null)
-        return { key: card.key, fingerprint: card.fingerprint, correct: false, cells: proposal.cells, note: "" };
-      if (!card.grid.length) flash("There is no grid to confirm: write its cells with ✗ Wrong.");
-      else if (cellsText !== null) flash("You are writing cells: save them, or cancel first.");
-      else return { key: card.key, fingerprint: card.fingerprint, correct: true, cells: null, note: "" };
+    if (proposal) {
+      return { key: card.key, fingerprint: card.fingerprint, correct: false, cells: proposal.cells, note: "" };
+    }
+    if (!card.grid.length) {
+      flash("No grid yet: click ✗ Reject to have the agent propose cells in your terminal.");
       return null;
     }
-    if (cellsText === null) {
-      const v = tab.verdict(card);
-      const start = v && v.cells && tab.status(card) !== "stale" ? v.cells : proposal ? proposal.cells : card.grid;
-      cellsText = gridToText(start);
-      render();
-      $("tablenote").scrollIntoView({ block: "center" });
-      return null;
-    }
-    const cells = textToGrid(cellsText);
-    const problem = gridProblem(cells)
-      || (sameGrid(cells, textToGrid(gridToText(card.grid))) ? "These are the converted cells: fix them, save only the note, or cancel and press ✓ Correct." : "");
-    if (problem) {
-      flash(problem);
-      return null;
-    }
-    return { key: card.key, fingerprint: card.fingerprint, correct: false, cells, note: tableNote.trim() };
+    return { key: card.key, fingerprint: card.fingerprint, correct: true, cells: null, note: "" };
   },
-  said: (v) => `${v.key}: ${v.correct ? "correct" : v.cells ? "saved with your cells" : "wrong, note saved"}`,
+  said: (v) => `${v.key}: ${v.cells ? "proposal accepted" : "accepted"}`,
 };
 
 // ---------------------------------------------------------------------------
-// Formulas: does the converted LaTeX say what is printed?
-let latexText = null;   // the LaTeX being written; null when not editing
-let formulaNote = "";   // what the reviewer says is wrong, while editing
-
-// LaTeX drawn, or why it cannot be.
+// Formulas: compare as-printed crop against converted or agent-proposed LaTeX.
 function drawn(latex) {
-  // KaTeX sets a \tag at the far right, over a long formula on a phone: draw it in line.
   const inline = latex.replace(/\\tag\{([^{}]*)\}/, "\\qquad (\\text{$1})");
   try {
     return { html: katex.renderToString(inline, { displayMode: true, throwOnError: true, strict: false, trust: false }) };
@@ -602,8 +487,6 @@ function formulaHtml(latex) {
   return (html ? `<div class="formula">${html}</div>`
     : `<div class="none">Not valid LaTeX, so it cannot be drawn: ${escapeHtml(problem)}</div>`);
 }
-
-// Shrink each drawn formula until it fits its box, so that no part of it is out of sight.
 function fitFormulas() {
   for (const el of document.querySelectorAll(".formula")) {
     for (let size = 19; size >= 7; size -= 0.5) {
@@ -626,35 +509,18 @@ const FORMULAS = {
     if (v.fingerprint !== card.fingerprint) return "stale";
     return v.correct || v.latex ? "verified" : "wrong";
   },
-  // LaTeX prepared for this formula, until the reviewer has settled it.
   proposed: (card) => (tab.status(card) !== "verified" ? card.proposal : null),
-  enter(card, v) { latexText = null; formulaNote = (v && v.note) || ""; },
+  enter() {},
   html(card, v, s, place) {
     const mine = v && v.latex && s !== "stale";
     const proposal = this.proposed(card);
     const latex = mine ? v.latex : proposal ? proposal.latex : card.latex;
     const source = (text) => `<details><summary>Its LaTeX</summary><pre class="converted">${escapeHtml(text)}</pre></details>`;
-    const note = v && v.note ? `<h3>Your note</h3><p>${escapeHtml(v.note)}</p>` : "";
+    const note = v && v.note ? `<h3>Note</h3><p>${escapeHtml(v.note)}</p>` : "";
     const former = proposal ? card.latex : card.replaced;
     const replaced = !former ? "" : `
       <details><summary>What ${proposal ? "this replaces" : "docling's model read"}</summary>${formulaHtml(former)}
         <pre class="converted">${escapeHtml(former)}</pre></details>`;
-    const shown = `
-      <h3>${mine ? "Your LaTeX, drawn" : proposal ? "Proposed LaTeX, drawn" : "Converted LaTeX, drawn"}</h3>
-      ${formulaHtml(latex)}
-      ${proposal ? `<div class="proposal">${escapeHtml(proposal.note)}</div>` : ""}${note}
-      ${source(latex)}${replaced}
-      <p class="hint">Correct means: it says the same as the print, with every symbol, subscript, bracket and fraction in its place.
-        Upright or italic letters and spacing do not matter.
-        ${card.source === "pdf" ? "Small print level with the line, such as bit in t-bit, is taken for a subscript." : ""}</p>`;
-    const editor = `
-      <h3>What is wrong?</h3>
-      <textarea id="formulanote" aria-label="What is wrong" placeholder="Describe it here, or fix the LaTeX below, or both."></textarea>
-      <div class="tools"><button id="later" type="button">Save the note only</button></div>
-      <h3>The right LaTeX</h3>
-      <textarea id="latex" spellcheck="false" autocapitalize="off" aria-label="The right LaTeX"></textarea>
-      <div class="tools"><button id="cancel" type="button">Cancel</button></div>
-      <h3>Your LaTeX, drawn</h3><div id="written"></div>`;
     return `
       <div class="head"><h2>${escapeHtml(card.key)}</h2><span class="pill">p. ${card.page}</span>
         <span class="pill">Clause ${escapeHtml(card.clause_id)}</span>${sourcePill(card)}<span class="pill ${s}">${s}</span>
@@ -663,69 +529,39 @@ const FORMULAS = {
       <h3>As printed</h3>
       <a class="crop" href="${card.crop_image}" target="_blank"><img src="${card.crop_image}" alt="${escapeHtml(card.key)} as printed"></a>
       <div class="tools"><a href="${card.page_image}" target="_blank">Open page full size</a></div>
-      ${latexText === null ? shown : editor}`;
+      <h3>${mine ? "Accepted LaTeX, drawn" : proposal ? "Proposed LaTeX, drawn" : "Converted LaTeX, drawn"}</h3>
+      ${formulaHtml(latex)}
+      ${proposal ? `<div class="proposal">${escapeHtml(proposal.note)}</div>` : ""}${note}
+      ${source(latex)}${replaced}
+      <p class="hint">Accept if symbols, subscripts, brackets, and fractions match the print. Click ✗ Reject to discuss fixes with the agent in your terminal.</p>`;
   },
-  bind(card) {
+  bind() {
     fitFormulas();
-    document.fonts.ready.then(fitFormulas);  // widths change once the fonts are in
+    document.fonts.ready.then(fitFormulas);
     for (const details of document.querySelectorAll("#card details")) details.ontoggle = fitFormulas;
-    const area = $("latex");
-    if (!area) return;
-    const show = () => {
-      latexText = area.value;
-      $("written").innerHTML = latexText.trim() ? formulaHtml(latexText) : "";
-      fitFormulas();
-    };
-    $("formulanote").value = formulaNote;
-    $("formulanote").oninput = () => { formulaNote = $("formulanote").value; };
-    area.value = latexText;
-    area.oninput = show;
-    show();
-    $("cancel").onclick = () => { latexText = null; render(); };
-    $("later").onclick = () => {
-      if (formulaNote.trim()) commit({ key: card.key, fingerprint: card.fingerprint, correct: false, latex: null, note: formulaNote.trim() });
-      else flash("Write what is wrong first.");
-    };
   },
-  wrongLabel: () => (latexText === null ? "✗ Wrong" : "✗ Save LaTeX"),
-  correctLabel: () => (tab.card() && FORMULAS.proposed(tab.card()) ? "✓ Accept" : "✓ Correct"),
-  decide(card, correct) {
+  accept(card) {
     const proposal = this.proposed(card);
     const v = tab.verdict(card);
     const mine = v && v.latex && tab.status(card) !== "stale" ? v.latex : null;
-    const replace = (latex, note) => ({ key: card.key, fingerprint: card.fingerprint, correct: false, latex, note });
-    if (correct) {
-      if (latexText !== null) flash("You are writing LaTeX: save it, or cancel first.");
-      else if (mine || proposal) return replace(mine || proposal.latex, "");
-      else if (drawn(card.latex).problem) flash("This LaTeX is not valid: write the right one with ✗ Wrong.");
-      else return { key: card.key, fingerprint: card.fingerprint, correct: true, latex: null, note: "" };
+    if (mine || proposal) {
+      return { key: card.key, fingerprint: card.fingerprint, correct: false, latex: mine || proposal.latex, note: "" };
+    }
+    if (drawn(card.latex).problem) {
+      flash("Invalid LaTeX: click ✗ Reject to discuss a fix with the agent in your terminal.");
       return null;
     }
-    if (latexText === null) {
-      latexText = mine || (proposal ? proposal.latex : card.latex);
-      render();
-      $("formulanote").scrollIntoView({ block: "center" });
-      return null;
-    }
-    const latex = latexText.trim();
-    const { problem } = drawn(latex);
-    if (!latex || latex.includes("$")) flash("Write the formula's LaTeX, without $.");
-    else if (problem) flash(`Not valid LaTeX: ${problem}`);
-    else if (latex === card.latex) flash("This is the converted LaTeX: fix it, save only the note, or cancel and press ✓ Correct.");
-    else return replace(latex, formulaNote.trim());
-    return null;
+    return { key: card.key, fingerprint: card.fingerprint, correct: true, latex: null, note: "" };
   },
-  said: (v) => `${v.key}: ${v.correct ? "correct" : v.latex ? "saved with the right LaTeX" : "wrong, note saved"}`,
+  said: (v) => `${v.key}: ${v.latex ? "proposal accepted" : "accepted"}`,
 };
 
 // ---------------------------------------------------------------------------
-// Text misses: is it acceptable that the converted text departs from the page here? Explaining
-// one lets its Clause go to Mining; Must fix leaves it unexplained, for the repairs (#9).
-const REASONS = [  // as canary.conversion.text_review.Reason
+// Text misses: pick one of the 3 quick reasons and ✓ Accept, or ✗ Reject to discuss in terminal.
+const REASONS = [
   ["header or footer", "Header or footer"],
   ["formula layout", "Formula layout"],
   ["artefact", "Artefact"],
-  ["other", "Other, with a note"],
 ];
 const pickedReason = () => (document.querySelector('input[name="reason"]:checked') || {}).value;
 
@@ -769,32 +605,22 @@ const TEXTS = {
       <h3>${invented ? "Converted text, not printed like this in the box" : "Printed text, missing from the conversion"}</h3>
       <pre class="converted">${textHtml(card.text)}</pre>
       ${closeUp}
-      <h3>Why this is acceptable</h3>
+      <h3>Acceptable miss reason (pick one, then ✓ Accept)</h3>
       <fieldset class="reasons" aria-label="Why this is acceptable">${reasons}</fieldset>
-      <textarea id="note" aria-label="Note" placeholder="Why is this acceptable?"></textarea>
-      <p class="hint">Explain means: nothing a Requirement could rest on is wrong or missing here, so the Clause may go to Mining.
-        Must fix leaves the miss unexplained and its Clause out of Mining until Conversion is repaired.</p>
+      <p class="hint">Pick a reason and click ✓ Accept if harmless, or click ✗ Reject to discuss in your terminal.</p>
       ${onPage}`;
   },
-  bind(card) {
-    const v = tab.verdict(card);
-    const showNote = () => ($("note").style.display = pickedReason() === "other" ? "block" : "none");
-    $("note").value = (v && v.note) || "";
-    for (const input of document.querySelectorAll('input[name="reason"]')) input.onchange = showNote;
-    showNote();
+  bind() {},
+  accept(card) {
+    const reason = pickedReason();
+    if (!reason) {
+      flash("Pick a reason first, or click ✗ Reject to discuss in your terminal.");
+      return null;
+    }
+    return { page: card.page, box: card.box, kind: card.kind, fingerprint: card.fingerprint,
+             must_fix: false, reason, note: "" };
   },
-  wrongLabel: () => "✗ Must fix",
-  correctLabel: () => "✓ Explain",
-  decide(card, correct) {
-    const reason = correct ? pickedReason() : null;
-    const note = reason === "other" ? $("note").value.trim() : "";
-    if (correct && !reason) flash("Pick a reason first.");
-    else if (reason === "other" && !note) flash("Write a note saying why.");
-    else return { page: card.page, box: card.box, kind: card.kind, fingerprint: card.fingerprint,
-                  must_fix: !correct, reason, note };
-    return null;
-  },
-  said: (v) => (v.must_fix ? "Marked Must fix" : `Explained: ${v.reason}`),
+  said: (v) => `Explained: ${v.reason}`,
 };
 
 // ---------------------------------------------------------------------------
@@ -860,14 +686,11 @@ function bindPdfPane(card, rerender) {
   if (mode) mode.onclick = () => { pdfState.mode = pdfState.mode === "raw" ? "page" : "raw"; rerender(); };
 }
 
-let reqNote = "";
-
 const REQUIREMENTS = {
   id: "requirements", title: "Requirements", nouns: "requirements", file: "requirements-review.json",
   wide: true, stage: 2,
   filters: [
     ["todo", "To review", (c, s) => s === "unreviewed" || s === "revision"],
-    ["revision", "Needs revision (note for model)", (c, s) => s === "revision"],
     ["verified", "Accepted", (c, s) => s === "verified"],
     ["wrong", "Rejected", (c, s) => s === "wrong"],
     ["bb", "Black box only", (c) => c.black_box],
@@ -878,14 +701,11 @@ const REQUIREMENTS = {
   status: (c, v) => v.status === "accepted" ? "verified" : v.status === "rejected" ? "wrong" : v.status === "needs_revision" ? "revision" : "unreviewed",
   words: { verified: "accepted", wrong: "rejected", revision: "needs revision", unreviewed: "needs review" },
   settled: ["verified", "wrong"],
-  wrongLabel: () => "✗ Reject",
-  correctLabel: () => "✓ Accept",
-  enter(card, v) {
+  enter(card) {
     const first = card.citations[0];
     pdfState.activeCite = 0;
     pdfState.page = (first && first.page) || (card.pages && card.pages[0]) || 1;
     pdfState.boxes = (first && first.boxes) || [];
-    reqNote = (v && (v.review_note || v.rejection_reason)) || "";
   },
   html(card, verdict, status, place) {
     const active = card.citations[pdfState.activeCite] || card.citations[0];
@@ -896,6 +716,8 @@ const REQUIREMENTS = {
       ? `<div class="cite-preview"><b>${escapeHtml(active.id)} (p. ${active.page}):</b> ${escapeHtml(active.text)}</div>` : "";
     const perms = card.permissions.length
       ? `<div class="perm-box"><b>Attached permissions (must not be flagged):</b><ul>${card.permissions.map((p) => `<li>${escapeHtml(p.permission)} <i>(${escapeHtml(p.applies_to)})</i></li>`).join("")}</ul></div>` : "";
+    const rejReason = verdict && verdict.rejection_reason
+      ? `<div class="req-kv"><b>Rejection reason</b>${escapeHtml(verdict.rejection_reason)}</div>` : "";
     const left = `<div>
       <div class="head">
         <h2>${escapeHtml(card.id)} — ${escapeHtml(card.name)}</h2>
@@ -911,40 +733,20 @@ const REQUIREMENTS = {
         <div class="req-kv"><b>Watches</b>${escapeHtml(card.watches)}</div>
         ${card.internal.length ? `<div class="req-kv"><b>Internal state</b><div class="chips">${card.internal.map((x) => `<span class="chip">${escapeHtml(x)}</span>`).join("")}</div></div>` : ""}
         ${card.parameters.length ? `<div class="req-kv"><b>Parameters (coverage)</b><div class="chips">${card.parameters.map((x) => `<span class="chip">${escapeHtml(x)}</span>`).join("")}</div></div>` : ""}
+        ${rejReason}
       </div>
       <h3>Citations (click to jump in PDF)</h3>
       <div class="chips">${citesHtml}</div>
       ${preview}
       ${perms}
-      <h3>Note for model (Revise) or Rejection reason</h3>
-      <textarea id="req-note" class="note-area" placeholder="Leave instructions for the model to revise this Requirement on the next pass, or explain why it should be rejected...">${escapeHtml(reqNote)}</textarea>
-      <div class="revise-bar">
-        <button type="button" id="btn-revise">✎ Needs revision (save note for model)</button>
-      </div>
+      <p class="hint">Click ✓ Accept if accurate, or ✗ Reject to discuss and revise live with the agent in your terminal.</p>
     </div>`;
     return `${gateBannerHtml()}<div class="sides">${left}${pdfPaneHtml()}</div>`;
   },
-  bind(card) {
-    bindPdfPane(card, () => render());
-    const noteArea = $("req-note");
-    if (noteArea) noteArea.oninput = () => { reqNote = noteArea.value; };
-    const rev = $("btn-revise");
-    if (rev) rev.onclick = () => {
-      const note = $("req-note").value.trim();
-      if (!note) { flash("Write a note for the model first."); return; }
-      commit({ id: card.id, status: "needs_revision", rejection_reason: "", review_note: note });
-    };
-  },
-  decide(card, correct) {
-    if (correct) return { id: card.id, status: "accepted", rejection_reason: "", review_note: "" };
-    const reason = $("req-note").value.trim();
-    if (!reason) { flash("Write a rejection reason in the note box first."); return null; }
-    return { id: card.id, status: "rejected", rejection_reason: reason, review_note: "" };
-  },
-  said: (v) => v.status === "accepted" ? `${v.id} accepted` : v.status === "needs_revision" ? `${v.id} marked for revision` : `${v.id} rejected`,
+  bind(card) { bindPdfPane(card, () => render()); },
+  accept(card) { return { id: card.id, status: "accepted", rejection_reason: "", review_note: "" }; },
+  said: (v) => `${v.id} accepted`,
 };
-
-let qAnswer = "";
 
 const QUESTIONS = {
   id: "questions", title: "Open Questions", nouns: "open questions", file: "questions-review.json",
@@ -959,14 +761,11 @@ const QUESTIONS = {
   status: (c, v) => (v.answer && v.answer.trim()) ? "verified" : "unreviewed",
   words: { verified: "answered", wrong: "unanswered", unreviewed: "open" },
   settled: ["verified"],
-  wrongLabel: () => "Clear answer",
-  correctLabel: () => "✓ Save answer",
-  enter(card, v) {
+  enter(card) {
     const first = card.citations[0];
     pdfState.activeCite = 0;
     pdfState.page = (first && first.page) || 1;
     pdfState.boxes = (first && first.boxes) || [];
-    qAnswer = (v && v.answer) || card.answer || "";
   },
   html(card, verdict, status, place) {
     const active = card.citations[pdfState.activeCite] || card.citations[0];
@@ -975,6 +774,10 @@ const QUESTIONS = {
     ).join("");
     const preview = active && active.text
       ? `<div class="cite-preview"><b>${escapeHtml(active.id)} (p. ${active.page}):</b> ${escapeHtml(active.text)}</div>` : "";
+    const answer = (verdict && verdict.answer) || card.answer || "";
+    const answerBox = answer
+      ? `<h3>Agreed answer</h3><div class="req-box"><pre class="req-rule">${escapeHtml(answer)}</pre></div>`
+      : `<p class="hint">Click ✗ Reject to discuss this question with the agent in your terminal; the agreed answer will appear here live.</p>`;
     const left = `<div>
       <div class="head">
         <h2>Question #${card.index}</h2>
@@ -985,23 +788,21 @@ const QUESTIONS = {
       <h3>Citations (click to jump in PDF)</h3>
       <div class="chips">${citesHtml}</div>
       ${preview}
-      <h3>Your answer (saved to requirements.toml)</h3>
-      <textarea id="q-answer" class="note-area" placeholder="Answer this ambiguity so future revision passes can resolve it...">${escapeHtml(qAnswer)}</textarea>
+      ${answerBox}
     </div>`;
     return `${gateBannerHtml()}<div class="sides">${left}${pdfPaneHtml()}</div>`;
   },
-  bind(card) {
-    bindPdfPane(card, () => render());
-    const area = $("q-answer");
-    if (area) area.oninput = () => { qAnswer = area.value; };
-  },
-  decide(card, correct) {
-    if (!correct) return { question: card.question, answer: "" };
-    const answer = $("q-answer").value.trim();
-    if (!answer) { flash("Write an answer first."); return null; }
+  bind(card) { bindPdfPane(card, () => render()); },
+  accept(card) {
+    const v = tab.verdict(card);
+    const answer = ((v && v.answer) || card.answer || "").trim();
+    if (!answer) {
+      flash("No answer recorded yet: click ✗ Reject to discuss and record one in your terminal.");
+      return null;
+    }
     return { question: card.question, answer };
   },
-  said: (v) => v.answer ? "Answer saved" : "Answer cleared",
+  said: () => "Answer accepted",
 };
 
 // ---------------------------------------------------------------------------
@@ -1032,7 +833,7 @@ function render() {
   $("progress").textContent = `${tab.count("verified")} of ${cards.length} ${tab.word("verified")} · ${tab.count("wrong")} ${tab.word("wrong")}${stale ? ` · ${stale} to recheck` : ""}`;
   $("bar").firstElementChild.style.width = `${cards.length ? (100 * tab.settled()) / cards.length : 0}%`;
   $("mode").textContent = served
-    ? "Saving each verdict to the review server."
+    ? "Live review server connected — ✓ Accept saves immediately, ✗ Reject opens discussion in your terminal."
     : `Opened from disk: verdicts stay in this browser until you save them.${tab.unsaved ? " Unsaved changes." : ""}`;
   $("save").style.display = served ? "none" : "inline-block";
   $("finish").style.display = served ? "inline-block" : "none";
@@ -1044,40 +845,91 @@ function render() {
     main.innerHTML = !cards.length ? `<div class="done"><h2>No ${kind.nouns} to review yet</h2><p>Run canary-convert, then canary-review.</p></div>`
       : tab.filter === "todo" ? `<div class="done"><h2>Nothing left to review</h2><p>All ${cards.length} ${kind.nouns} are ${kind.settled.map((s) => tab.word(s)).join(" or ")}.</p></div>`
       : `<div class="done"><h2>No ${kind.nouns} match this filter</h2></div>`;
-    labelButtons();
     return;
   }
   tab.position = Math.max(0, Math.min(tab.position, list.length - 1));
   const card = list[tab.position];
-  if (tab.entered !== kind.key(card)) {
+  const cardKey = String(kind.key(card));
+  if (tab.entered !== cardKey) {
     kind.enter(card, tab.verdict(card), tab.status(card));
-    tab.entered = kind.key(card);
+    tab.entered = cardKey;
   }
-  main.innerHTML = kind.html(card, tab.verdict(card), tab.status(card), `${tab.position + 1} of ${list.length} shown`);
+  const activeDiscuss = discussing && discussing.tab === kind.id && String(discussing.key) === cardKey
+    ? `<div class="discuss-banner">💬 <b>Discussing in your terminal</b> — tell the agent what looks wrong. This card updates live as edits are applied; click <b>✓ Accept</b> once you're happy.</div>`
+    : "";
+  main.innerHTML = activeDiscuss + kind.html(card, tab.verdict(card), tab.status(card), `${tab.position + 1} of ${list.length} shown`);
   kind.bind(card);
-  labelButtons();
 }
 
-function labelButtons() {
-  $("wrong").textContent = tab.kind.wrongLabel();
-  $("correct").textContent = tab.kind.correctLabel();
-}
-
-// Store a verdict on the card on screen, then move on.
+// Store an acceptance verdict on the card on screen, then move on.
 async function commit(verdict) {
   const from = tab;
   if (!(await from.store({ ...verdict, reviewed_at: new Date().toISOString() }))) return;
+  if (discussing && discussing.tab === from.kind.id && String(discussing.key) === String(from.kind.verdictKey(verdict))) discussing = null;
   flash(from.kind.said(verdict));
   const card = from.card();
-  // Where the verdict drops the card from the list, the next one takes its place.
   from.go(from.position + (card && from.kind.key(card) === from.kind.verdictKey(verdict) ? 1 : 0));
   render();
   window.scrollTo(0, 0);
 }
 
-function decide(correct) {
+async function requestReject(card) {
+  if (!tab.served) {
+    flash("Start `canary review --serve` to discuss rejections live with your agent.");
+    return;
+  }
+  const key = String(tab.kind.key(card));
+  const response = await fetch("api/reject", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ tab: tab.kind.id, key, card }),
+  }).catch(() => null);
+  if (!response || !response.ok) {
+    flash("Could not reach the review server.");
+    return;
+  }
+  discussing = { tab: tab.kind.id, key };
+  flash("Sent to agent — discuss in your terminal.");
+  render();
+}
+
+async function refreshFromServer() {
+  const response = await fetch("api/cards").catch(() => null);
+  if (!response || !response.ok) return;
+  const data = await response.json();
+  const currentCard = tab.card();
+  const currentKey = currentCard ? String(tab.kind.key(currentCard)) : null;
+  for (const t of tabs) {
+    if (data.cards && data.cards[t.kind.id]) t.cards = data.cards[t.kind.id];
+    if (data.verdicts && data.verdicts[t.kind.id]) {
+      t.verdicts = {};
+      for (const v of data.verdicts[t.kind.id]) t.verdicts[t.kind.verdictKey(v)] = v;
+    }
+  }
+  discussing = data.discussing || null;
+  if (currentKey !== null) {
+    const idx = tab.shown().findIndex((c) => String(tab.kind.key(c)) === currentKey);
+    if (idx >= 0) tab.position = idx;
+  }
+  render();
+  flash("Updated from agent.");
+}
+
+function connectLiveEvents() {
+  if (!tabs.some((t) => t.served) || typeof EventSource === "undefined") return;
+  let initial = true;
+  const es = new EventSource("api/events");
+  es.onmessage = () => {
+    if (initial) { initial = false; return; }
+    refreshFromServer();
+  };
+}
+
+function decide(accept) {
   const card = tab.card();
-  const verdict = card && tab.kind.decide(card, correct);
+  if (!card) return;
+  if (!accept) { requestReject(card); return; }
+  const verdict = tab.kind.accept(card);
   if (verdict) commit(verdict);
 }
 
@@ -1092,7 +944,7 @@ $("save").onclick = () => { tab.save(); render(); };
 $("finish").onclick = async () => {
   try {
     await fetch("api/done", { method: "POST" });
-    $("card").innerHTML = `<div class="done"><h2>Review session finished</h2><p>All verdicts and notes were saved. You can close this tab and return to your agent.</p></div>`;
+    $("card").innerHTML = `<div class="done"><h2>Review session finished</h2><p>All verdicts were saved. You can close this tab and return to your agent.</p></div>`;
     $("finish").disabled = true;
     flash("Handed back to agent.");
   } catch (_) {
@@ -1101,7 +953,10 @@ $("finish").onclick = async () => {
 };
 window.addEventListener("beforeunload", (e) => { if (tabs.some((t) => t.unsaved)) e.preventDefault(); });
 
-Promise.all(tabs.map((t) => t.start())).then(() => show(tab));
+Promise.all(tabs.map((t) => t.start())).then(() => {
+  show(tab);
+  connectLiveEvents();
+});
 </script>
 </body>
 </html>

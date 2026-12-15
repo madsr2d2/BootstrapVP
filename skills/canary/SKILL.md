@@ -26,16 +26,23 @@ Use `canary --help` (and `canary <command> --help`) as the live reference rather
    - `uv run canary profile draft <pdf> --out specs/profiles/<name>.toml` (review the drafted TOML)
    - `uv run canary convert --pdf <pdf> --specification-profile specs/profiles/<name>.toml`
 2. **Stage 1 human gate (Conversion review)**:
-   - Run `uv run canary review --serve` and give the user `http://127.0.0.1:8765/`.
-   - Wait for them to click **Finish review → Agent** in the browser (which saves all verdicts and exits cleanly).
+   - Start `uv run canary review --serve` in the background (add `--host <private-ip>` only when prototyping from a phone) and give the user `http://127.0.0.1:8765/`.
+   - Run `uv run canary review wait` to wait for the next event.
+   - If the user clicks **✗ Reject** on any Figure, Table, Formula, or Text miss, `canary review wait` prints the rejected item and exits: ask the user what is wrong in chat, discuss until aligned, apply any Table/Formula proposal via `uv run canary review update table|formula ...` (never hand-edit verdict JSONs), and loop back to `uv run canary review wait`.
+   - When the user clicks **Finish review → Agent**, `canary review wait` exits cleanly.
 3. **Derive & join Requirements**:
    - Run `uv run canary bundle && uv run canary chunks`.
    - Follow `skills/canary-derive/SKILL.md` (`derive.py`, `join.py`, `canary ground`). All scripts support `--harness <claude|agy|gemini|command>`, `--model`, and `--step-model`.
-4. **Stage 2 human gate (Requirements review + model feedback loop)**:
-   - Run `uv run canary review --serve` and give the user `http://127.0.0.1:8765/#requirements`.
-   - Verdicts (`accepted`, `needs_revision` + `review_note`, `rejected`) and Open Question answers save directly into `specs/local/requirements.toml`.
-   - When the user clicks **Finish review → Agent**, check the printed summary: if any Requirements are marked `needs_revision`, offer to run:
-     ```sh
-     uv run python skills/canary-derive/revise.py --cap 120000 --harness <harness>
-     ```
-     which repairs and re-compares only those Requirements and writes the updates back to `specs/local/requirements.toml` as `needs_review`.
+4. **Stage 2 human gate (Requirements & Open Questions live review)**:
+   - Start `uv run canary review --serve` in the background and give the user `http://127.0.0.1:8765/#requirements`.
+   - Run `uv run canary review wait`. Clicking **✓ Accept** in the browser saves directly into `specs/local/requirements.toml` and advances to the next item.
+   - When the user clicks **✗ Reject** on a Requirement or Open Question, `canary review wait` prints the item and exits:
+     - Prompt the user for what is wrong and discuss until aligned in chat.
+     - **Guardrail — NEVER hand-edit `specs/local/requirements.toml` or verdict files.** Always apply agreed edits via the guarded CLI:
+       - Update a Requirement (validates schema, grounds citations, recomputes `pages`, resets status to `needs_review`, and live-refreshes the browser):
+         `uv run canary review update requirement <ID> --json '{"rule": "...", ...}'`
+       - Permanently reject a Requirement (only when the user agrees it should be rejected):
+         `uv run canary review update requirement <ID> --reject --reason "..."`
+       - Record an agreed Open Question answer:
+         `uv run canary review update question --index <N> --answer "..."`
+     - Once the card refreshes in the browser and the user is happy, they click **✓ Accept**; run `uv run canary review wait` for the next event until they click **Finish review → Agent**.
