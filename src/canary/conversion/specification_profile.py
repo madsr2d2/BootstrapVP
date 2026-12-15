@@ -119,7 +119,7 @@ class SpecificationProfile(_Model):
 
 
 def _opening(labels: list[str]) -> re.Pattern[str]:
-    return re.compile(rf"^(?:{'|'.join(map(re.escape, labels))})(?:\s|$)")
+    return re.compile(rf"^(?:{'|'.join(map(re.escape, labels))})(?:[:\s]|$)")
 
 
 def load_specification_profile(path: Path) -> SpecificationProfile:

@@ -1,0 +1,31 @@
+# The Specification profile of OASIS MQTT Version 5.0: how the document is written.
+name = "OASIS MQTT 5.0"
+
+# Captions read "Figure 1-1 Structure ..." or "Figure 3-1 - CONNECT ...".
+figure_caption = '^Figure (?P<number>\d+-\d+)(?: [—–-] | )'
+# Captions read "Table 1-1 Size ..." or "Table 2-4 - Properties".
+table_caption = '^Table (?P<number>\d+-\d+)(?: [—–-] | )'
+
+# Every character that opens a list item.
+list_glyphs = "•▪◦●‣—"
+
+[informative_blocks]
+labels = ["Non-normative comment", "Non-normative example"]
+extent = "block"
+
+# RFC 2119 uppercase keywords, as adopted by OASIS MQTT 5.0.
+[normative_vocabulary]
+marked_by = "verbal form"
+declarative = false
+
+[normative_vocabulary.levels]
+"MUST" = "SHALL"
+"MUST NOT" = "SHALL"
+"REQUIRED" = "SHALL"
+"SHALL" = "SHALL"
+"SHALL NOT" = "SHALL"
+"SHOULD" = "SHOULD"
+"SHOULD NOT" = "SHOULD"
+"RECOMMENDED" = "SHOULD"
+"MAY" = "MAY"
+"OPTIONAL" = "MAY"

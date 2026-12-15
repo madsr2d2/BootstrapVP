@@ -90,11 +90,28 @@ def _spans(lines: list[TextLine]) -> list[Span]:
     return [Span(page=line.page, bbox=line.bbox) for line in lines]
 
 
-def _grid_below(line: TextLine, tables: list[Block], covering: list[Span]) -> Block | None:
-    """The grid this caption names: the one directly below it, or the one whose box, drawn
-    too high, holds the caption too."""
-    below = next((t for t in tables if directly_below(line, t, covering)), None)
-    return below or next((t for t in tables if inside(line, t.provenance)), None)
+def directly_above(line: TextLine, table: Block, covering: list[Span]) -> bool:
+    """Whether ``table`` ends above ``line`` with no other block's box in between."""
+    bottoms = [s.bbox[3] for s in table.provenance if s.page == line.page and s.bbox[3] <= line.bbox[3]]
+    if not bottoms:
+        return False
+    own = list(table.provenance)
+    if inside(line, table.caption_provenance):
+        own += table.caption_provenance
+    return not any(
+        span.page == line.page and span not in own and max(bottoms) <= span.bbox[1] < line.bbox[1]
+        for span in covering
+    )
+
+
+def _grid_for(line: TextLine, tables: list[Block], covering: list[Span]) -> Block | None:
+    """The grid this caption names: directly below, enclosing the caption, or directly above
+    (for standards such as IETF RFCs that print table captions underneath)."""
+    return (
+        next((t for t in tables if directly_below(line, t, covering)), None)
+        or next((t for t in tables if inside(line, t.provenance)), None)
+        or next((t for t in tables if directly_above(line, t, covering)), None)
+    )
 
 
 def _loose_caption(
@@ -124,7 +141,7 @@ def attach_table_captions(
     covering = block_spans(records) + _spans(printed)
     attached: dict[int, Block] = {}  # id of the table -> its caption's loose block
     for line in printed:
-        table = _grid_below(line, tables, covering)
+        table = _grid_for(line, tables, covering)
         loose = next((b for r in records if (b := _loose_caption(r, line, profile))), None)
         if table is not None and loose is not None and not table.caption:
             attached[id(table)] = loose
@@ -174,7 +191,7 @@ def build_table_registry(
         return name if names[name] == 1 else f"{name} #{names[name]}"
 
     for line in printed:
-        table = _grid_below(line, [b for _, b in body], covering)
+        table = _grid_for(line, [b for _, b in body], covering)
         if table is not None and id(table) not in captions:
             captions[id(table)] = line
             continue

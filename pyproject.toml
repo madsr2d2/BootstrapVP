@@ -20,6 +20,7 @@ dependencies = [
 [project.scripts]
 canary-score = "canary.evaluation.cli:main"
 canary-review = "canary.review.cli:main"
+canary-profile = "canary.conversion.profile_tools:main"
 canary-convert = "canary.conversion.cli:main"
 canary-bundle = "canary.mining.cli:main"
 canary-chunks = "canary.mining.chunks_cli:main"

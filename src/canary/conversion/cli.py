@@ -43,6 +43,7 @@ from canary.conversion.formula_review import (
     formula_status,
     load_formula_verdicts,
 )
+from canary.conversion.profile_tools import check_profile
 from canary.conversion.profiles import DEFAULT_PROFILE, profile_named
 from canary.conversion.rebuild import rebuild_counts, rebuilt_records
 from canary.conversion.records import FRONT_MATTER
@@ -95,8 +96,10 @@ def main(argv: list[str] | None = None) -> int:
         return 2
 
     profile = load_specification_profile(args.specification_profile)
-    run_docling(args.pdf, args.docling, profile_named(DEFAULT_PROFILE).profile)
     layer = load_text_layer(args.pdf)
+    for warning in check_profile(layer, profile).warnings:
+        print(f"Profile warning: {warning}")
+    run_docling(args.pdf, args.docling, profile_named(DEFAULT_PROFILE).profile)
     records = attach_table_captions(
         rebuilt_records(docling.load_elements(args.docling, profile), layer, profile),
         layer,
@@ -107,7 +110,7 @@ def main(argv: list[str] | None = None) -> int:
     verdicts = load_verdicts(args.verdicts)
     crops = cut_figure_crops(args.pdf, registry, verdicts, args.out / "figure-crops")
     captions = printed_captions(regions)
-    own, running = without_running_lines(records, layer)
+    own, running = without_running_lines(records, layer, profile)
     repaired = repair_misses(own, layer, captions, profile)
     pinned, unplaced = pin_figure_crops(repaired, crops)
     tables = build_table_registry(pinned, layer, profile)

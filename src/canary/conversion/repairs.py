@@ -10,7 +10,7 @@ from __future__ import annotations
 import re
 from collections import Counter
 
-from canary.conversion.clauses import clause_record_at, with_informative_marks
+from canary.conversion.clauses import clause_record_at, plain, with_informative_marks
 from canary.conversion.records import Block, ClauseRecord, FigureEntry, Repair, Span
 from canary.conversion.specification_profile import SpecificationProfile, figure_order
 from canary.conversion.text_layer import TextLayer, masked, normalise, without_scripts
@@ -137,23 +137,28 @@ def _with_dropped_captions(
 
 
 def without_running_lines(
-    records: list[ClauseRecord], layer: TextLayer
+    records: list[ClauseRecord],
+    layer: TextLayer,
+    profile: SpecificationProfile | None = None,
 ) -> tuple[list[ClauseRecord], Counter[str]]:
     """The records without the running headers and footers the parser took for text, and how
     often each was left out, digits masked.
 
     They are no Clause's text, whatever the Specification prints there: what tells them is the
-    PDF, not a list of words.
+    PDF, not a list of words. Lines opening a binding or informative label of the profile are
+    kept even when they happen to fall in the page margin band.
     """
     running = layer.running_lines()
     left_out: Counter[str] = Counter()
 
     def is_running(block: Block) -> bool:
-        return (
-            block.kind == "text"
-            and bool(block.provenance)
-            and all(layer.holds_only(running, span) for span in block.provenance)
-        )
+        if block.kind != "text" or not block.provenance:
+            return False
+        if profile is not None:
+            text = plain(block.markdown)
+            if profile.opens_binding(text) or profile.opens_informative(text):
+                return False
+        return all(layer.holds_only(running, span) for span in block.provenance)
 
     own = []
     for record in records:

@@ -1,0 +1,31 @@
+# The Specification profile of modern IETF RFCs (xml2rfc v3, e.g. RFC 9110).
+name = "IETF RFC"
+
+# Captions stand on a line of their own ("Figure 1") or with a title ("Figure 1: ...").
+figure_caption = '^Figure (?P<number>\d+)(?:$|: )'
+table_caption = '^Table (?P<number>\d+)(?:$|: )'
+
+# Every character that opens a list item.
+list_glyphs = "•▪◦●*-"
+
+[informative_blocks]
+labels = ["Note", "NOTE"]
+extent = "block"
+
+# RFC 2119 / RFC 8174 uppercase keywords.
+[normative_vocabulary]
+marked_by = "verbal form"
+declarative = false
+
+[normative_vocabulary.levels]
+"MUST" = "SHALL"
+"MUST NOT" = "SHALL"
+"REQUIRED" = "SHALL"
+"SHALL" = "SHALL"
+"SHALL NOT" = "SHALL"
+"SHOULD" = "SHOULD"
+"SHOULD NOT" = "SHOULD"
+"RECOMMENDED" = "SHOULD"
+"NOT RECOMMENDED" = "SHOULD"
+"MAY" = "MAY"
+"OPTIONAL" = "MAY"

@@ -12,7 +12,7 @@ from canary.conversion.records import FRONT_MATTER, Block, ClauseRecord, Element
 from canary.conversion.specification_profile import SpecificationProfile
 
 _HEADING = re.compile(
-    r"^(?P<id>\d+(?:\.\d+)*|Annex [A-Z]|[A-Z](?:\.\d+)+)\s+(?P<title>\S.*)$"
+    r"^(?P<id>\d+(?:\.\d+)*|Annex [A-Z]|[A-Z](?:\.\d+)+)\.?\s+(?P<title>\S.*)$"
 )
 _BARE_ANNEX = re.compile(r"^Annex [A-Z]$")
 # A text line made only of bold runs, e.g. "**6.4.1** **Overview**".

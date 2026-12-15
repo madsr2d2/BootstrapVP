@@ -17,7 +17,7 @@ from canary.conversion.clauses import clause_heading, plain
 from canary.conversion.records import BBox, Element, Span, centre_in
 from canary.conversion.text_layer import LEADER, RUNNING_PAGES, TextLayer, TextLine, normalise
 
-_CLAUSE_ID = re.compile(r"^(?P<id>Annex [A-Z]|\d+(?:\.\d+)*|[A-Z](?:\.\d+)+)(?:\s|$)")
+_CLAUSE_ID = re.compile(r"^(?P<id>Annex [A-Z]|\d+(?:\.\d+)*|[A-Z](?:\.\d+)+)\.?(?:\s|$)")
 _LIST_MARKER = re.compile(r"^- ")
 
 _AT_MARGIN = 2.0
@@ -36,12 +36,19 @@ class PrintedHeading:
     """The box of the printed ID's line."""
 
 
+def _is_line_number(line: TextLine) -> bool:
+    """A non-bold bare integer, such as a left-margin line number in OASIS/draft specs."""
+    return not line.bold and line.text.strip().isdigit()
+
+
 def _left_margins(layer: TextLayer) -> dict[int, float]:
     """Where most lines start, for odd and for even pages (a printed book mirrors them)."""
     starts: dict[int, Counter[int]] = {0: Counter(), 1: Counter()}
     for page in layer.pages:
         if not layer.is_contents_page(page):
-            starts[page % 2].update(round(line.bbox[0]) for line in layer.lines(page))
+            starts[page % 2].update(
+                round(line.bbox[0]) for line in layer.lines(page) if not _is_line_number(line)
+            )
     return {
         parity: max(counts, key=lambda x: (counts[x], -x)) for parity, counts in starts.items() if counts
     }
@@ -79,6 +86,8 @@ def printed_headings(layer: TextLayer) -> list[PrintedHeading]:
             if not match or not line.bold:
                 continue
             row = _row(line, lines)
+            while row and row[0] is not line and _is_line_number(row[0]):
+                row = row[1:]
             text = " ".join(" ".join(o.text for o in row).split())
             if row[0] is not line or not all(o.bold for o in row) or LEADER.search(text):
                 continue
