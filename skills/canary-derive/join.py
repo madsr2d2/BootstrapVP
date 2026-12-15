@@ -17,11 +17,12 @@ import json
 import re
 import sys
 from collections.abc import Iterable
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from itertools import combinations
 from pathlib import Path
 
-from steps import HARNESS, Model, RequirementSet, Stopped, as_written, default_model
+from steps import HARNESS, Model, RequirementSet, Stopped, as_written, default_model, parse_step_models
 
 from canary.conversion.cli import DEFAULT_OUT as DEFAULT_CONVERSION
 from canary.conversion.specification_profile import NormativeVocabulary, recorded_specification_profile
@@ -64,6 +65,10 @@ class Join(RequirementSet):
     """Every merged Requirement there ever was, for its name."""
     repaired_merges: set[str] = field(default_factory=set)
     """Merged Requirements whose text was changed by a repair, so reopening preserves the fix."""
+    batch_write: int = 6
+    """Maximum merge groups written in one ``write`` call."""
+    workers: int = 4
+    """Maximum ``write`` calls run concurrently within one fold."""
     merged: int = 0
     asked: int = 0
 
@@ -139,28 +144,51 @@ class Join(RequirementSet):
         became: dict[str, list[str]] = {}
         failed: set[str] = set()
         seen: set[frozenset[str]] = set()
+        pending: list[tuple[list[str], str, list[str], str]] = []
+        # Each pending entry: (names, strength, parts, prompt_text)
         for group, names in zip(groups, members, strict=True):
-            name = None
             if unknown := [i for i in names if i not in before]:
                 self._refuse("merge", names, f"{unknown[0]} is unknown")
+                failed.update(names)
             elif len(names) < 2 or frozenset(names) in seen:
                 self._refuse("merge", names, "one is alone, or the same are in another group")
+                failed.update(names)
             else:
                 elsewhere = [g for g, m in zip(groups, members, strict=True) if m is not names]
-                name = self._write_one(group, names, elsewhere)
-            seen.add(frozenset(names))
-            for i in names:
-                if name:
-                    became.setdefault(i, []).append(name)
+                prepared = self._prepare_write(group, names, elsewhere, before)
+                if prepared is None:
+                    failed.update(names)
                 else:
-                    failed.add(i)
+                    pending.append(prepared)
+            seen.add(frozenset(names))
+
+        batches = [
+            pending[i : i + max(1, self.batch_write)]
+            for i in range(0, len(pending), max(1, self.batch_write))
+        ]
+        if len(batches) > 1 and self.workers > 1:
+            with ThreadPoolExecutor(max_workers=min(self.workers, len(batches))) as pool:
+                batch_replies = list(pool.map(self._ask_write_batch, batches))
+        else:
+            batch_replies = [self._ask_write_batch(batch) for batch in batches]
+
+        for batch, replies in zip(batches, batch_replies, strict=True):
+            for (names, strength, parts, _), written in zip(batch, replies, strict=True):
+                name = self._apply_written(names, strength, parts, written)
+                for i in names:
+                    if name:
+                        became.setdefault(i, []).append(name)
+                    else:
+                        failed.add(i)
+
         for i, by in became.items():
             if i not in failed:
                 self._replace([i], by)
 
-    def _write_one(self, group: dict, names: list[str], elsewhere: list[dict]) -> str | None:
-        """Put the Requirement written from ``names`` into the set, beside them. Its ID, if any."""
-        requirements = self._by_id()
+    def _prepare_write(
+        self, group: dict, names: list[str], elsewhere: list[dict], requirements: dict[str, dict]
+    ) -> tuple[list[str], str, list[str], str] | None:
+        """Validate a group and build the prompt text for writing it."""
         strengths = {requirements[i]["strength"] for i in names}
         if len(strengths) > 1:
             self._refuse("merge", names, f"they differ in strength: {', '.join(sorted(strengths))}")
@@ -189,10 +217,39 @@ class Join(RequirementSet):
                     f"(preserve this fix): {requirements[i]['rule']}"
                 )
         asked = [*said, *shared, "", *(json.dumps(r, ensure_ascii=False) for r in shown)]
-        written = self.model.ask("write", "\n".join(asked))
+        return names, strengths.pop(), parts, "\n".join(asked)
+
+    def _ask_write_batch(self, batch: list[tuple[list[str], str, list[str], str]]) -> list[dict]:
+        """Ask the model to write one group, or a numbered batch of groups in one call."""
+        if len(batch) == 1:
+            return [self.model.ask("write", batch[0][3])]
+        sections = [f"# Group {n}\n\n{prompt}" for n, (_, _, _, prompt) in enumerate(batch, start=1)]
+        reply = self.model.ask("write", "\n\n---\n\n".join(sections))
+        items = reply.get("written") if isinstance(reply, dict) else None
+        if not isinstance(items, list):
+            return [{"refused": "batched write reply missing 'written' list"}] * len(batch)
+        by_group = {
+            item["group"]: {k: v for k, v in item.items() if k != "group"}
+            for item in items
+            if isinstance(item, dict) and isinstance(item.get("group"), int)
+        }
+        out: list[dict] = []
+        for n in range(1, len(batch) + 1):
+            if n in by_group:
+                out.append(by_group[n])
+            elif n <= len(items) and isinstance(items[n - 1], dict):
+                out.append({k: v for k, v in items[n - 1].items() if k != "group"})
+            else:
+                out.append({"refused": f"batched write reply omitted group {n}"})
+        return out
+
+    def _apply_written(self, names: list[str], strength: str, parts: list[str], written: dict) -> str | None:
+        """Put a written merged Requirement into the set, beside ``names``. Returns its ID, if any."""
+        requirements = self._by_id()
+        made = [self.made[i] for i in names]
         cites = list(dict.fromkeys(c for i in names for c in requirements[i]["from"]))
         # What the model gives as strength and citations is not asked for and not used.
-        written |= {"id": (name := self._next_id()), "strength": strengths.pop(), "from": cites}
+        written = written | {"id": (name := self._next_id()), "strength": strength, "from": cites}
         if not (why := written.get("refused")):
             _, findings = ground({"requirements": [written]}, self.citable)
             why = next((f.message for f in findings if f.kind == "refused"), None)
@@ -409,6 +466,18 @@ def main(argv: list[str] | None = None) -> int:
         help="agent harness: claude, agy, gemini, or a custom shell command (default: %(default)s)",
     )
     parser.add_argument("--model", default=None, help="model ID (defaults to the harness's default)")
+    parser.add_argument(
+        "--step-model", action="append", metavar="STEP=MODEL",
+        help="override the model for one step, e.g. write=gemini-4-neon-low (repeatable)",
+    )
+    parser.add_argument(
+        "--batch-write", type=int, default=6, metavar="GROUPS",
+        help="write up to this many merge groups in one call (default %(default)s)",
+    )
+    parser.add_argument(
+        "--workers", type=int, default=4, metavar="N",
+        help="run up to this many write calls concurrently (default %(default)s)",
+    )
     parser.add_argument("--derived", type=Path, default=DEFAULT_DERIVED)
     parser.add_argument("--chunk-files", type=Path, default=DEFAULT_CHUNKS)
     parser.add_argument("--conversion", type=Path, default=DEFAULT_CONVERSION)
@@ -445,8 +514,13 @@ def main(argv: list[str] | None = None) -> int:
     vocabulary = profile.normative_vocabulary
     join = Join(
         chunks=[], crops=args.chunk_files, citable=Citable([], vocabulary), vocabulary=vocabulary,
-        model=Model(out, args.cap, args.model or default_model(args.harness), harness=args.harness),
+        model=Model(
+            out, args.cap, args.model or default_model(args.harness),
+            harness=args.harness, step_models=parse_step_models(args.step_model),
+        ),
         answer={"requirements": [], "permissions": [], "questions": [], "uncited": []},
+        batch_write=args.batch_write,
+        workers=args.workers,
     )  # fmt: skip
     done: list[str] = []
     stopped = None

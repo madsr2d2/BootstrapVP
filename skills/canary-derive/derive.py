@@ -16,7 +16,7 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
-from steps import HARNESS, Model, RequirementSet, Stopped, as_written, default_model, line
+from steps import HARNESS, Model, RequirementSet, Stopped, as_written, default_model, line, parse_step_models
 
 from canary.conversion.cli import DEFAULT_OUT as DEFAULT_CONVERSION
 from canary.conversion.specification_profile import recorded_specification_profile
@@ -73,6 +73,10 @@ def main(argv: list[str] | None = None) -> int:
         help="agent harness: claude, agy, gemini, or a custom shell command (default: %(default)s)",
     )
     parser.add_argument("--model", default=None, help="model ID (defaults to the harness's default)")
+    parser.add_argument(
+        "--step-model", action="append", metavar="STEP=MODEL",
+        help="override the model for one step, e.g. compare=gemini-4-neon-low (repeatable)",
+    )
     parser.add_argument("--chunks", type=Path, default=DEFAULT_CHUNKS)
     parser.add_argument("--conversion", type=Path, default=DEFAULT_CONVERSION)
     parser.add_argument("--out", type=Path, default=DEFAULT_OUT)
@@ -94,7 +98,10 @@ def main(argv: list[str] | None = None) -> int:
         markdown=paths[0].with_suffix(".md").read_text(),
         crops=args.chunks,
         citable=Citable([chunk], profile.normative_vocabulary),
-        model=Model(out, args.cap, args.model or default_model(args.harness), harness=args.harness),
+        model=Model(
+            out, args.cap, args.model or default_model(args.harness),
+            harness=args.harness, step_models=parse_step_models(args.step_model),
+        ),
     )
     try:
         derivation.run()

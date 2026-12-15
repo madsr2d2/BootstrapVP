@@ -12,6 +12,7 @@ import shlex
 import struct
 import subprocess
 import tempfile
+import threading
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -48,6 +49,25 @@ class Stopped(Exception):
     """Why the run cannot go on. What it paid for is kept."""
 
 
+def parse_step_models(items: Sequence[str] | None) -> dict[str, str]:
+    """Parse ``STEP=MODEL`` overrides from CLI flags or ``CANARY_STEP_MODELS``."""
+    raw = list(items or ())
+    if not raw and (env := os.environ.get("CANARY_STEP_MODELS", "").strip()):
+        raw = [part.strip() for part in env.split(",") if part.strip()]
+    parsed: dict[str, str] = {}
+    for item in raw:
+        if "=" not in item:
+            raise ValueError(f"expected STEP=MODEL, got {item!r}")
+        step, model = item.split("=", 1)
+        step, model = step.strip().lower(), model.strip()
+        if step not in ROOM:
+            raise ValueError(f"unknown step {step!r} (expected one of {', '.join(sorted(ROOM))})")
+        if not model:
+            raise ValueError(f"empty model for step {step!r}")
+        parsed[step] = model
+    return parsed
+
+
 @dataclass
 class Model:
     """Asks an agent harness, and keeps every reply."""
@@ -56,6 +76,13 @@ class Model:
     cap: int
     model: str
     harness: str = HARNESS
+    step_models: dict[str, str] = field(default_factory=dict)
+    _lock: threading.Lock = field(default_factory=threading.Lock, init=False, repr=False)
+    _reserved: int = field(default=0, init=False, repr=False)
+
+    def model_for(self, step: str) -> str:
+        """The model used for ``step``."""
+        return self.step_models.get(step, self.model)
 
     def used(self) -> int:
         """Tokens of every kept reply, whether this run paid for it or an earlier one."""
@@ -79,22 +106,34 @@ class Model:
     def ask(self, step: str, text: str, figures: Sequence[BundleFigure] = (), crops: Path = Path()) -> dict:
         prompt = (HERE / f"{step.upper()}.md").read_text()
         images = [(f.caption, (crops / f.crop_path).read_bytes()) for f in figures]
-        parts = [self.model, prompt, text]
+        chosen = self.model_for(step)
+        parts = [chosen, prompt, text]
         if self.harness != "claude":
             parts.insert(0, self.harness)
         asked = hashlib.sha256("\0".join(parts).encode())
         for caption, image in images:
             asked.update(caption.encode() + image)
         kept = self.out / f"reply-{step}-{asked.hexdigest()[:12]}.json"
-        if not kept.exists():
-            need = math.ceil((len(prompt) + len(text)) / CHARACTERS_PER_TOKEN)
-            need += sum(_image_tokens(image) for _, image in images) + ROOM[step]
-            if (used := self.used()) + need > self.cap:
-                raise Stopped(
-                    f"{used} tokens used, and the next call ({step}) may take {need}: over the cap of "
-                    f"{self.cap}. Run again with a higher --cap to go on from here."
-                )
-            kept.write_text(json.dumps(self._call(prompt, text, images)))
+        need = 0
+        run_call = False
+        with self._lock:
+            if not kept.exists():
+                need = math.ceil((len(prompt) + len(text)) / CHARACTERS_PER_TOKEN)
+                need += sum(_image_tokens(image) for _, image in images) + ROOM[step]
+                if (used := self.used()) + self._reserved + need > self.cap:
+                    raise Stopped(
+                        f"{used} tokens used, and the next call ({step}) may take {need}: over the cap of "
+                        f"{self.cap}. Run again with a higher --cap to go on from here."
+                    )
+                self._reserved += need
+                run_call = True
+        if run_call:
+            try:
+                result = self._call(prompt, text, images, chosen)
+                kept.write_text(json.dumps(result))
+            finally:
+                with self._lock:
+                    self._reserved -= need
         reply = json.loads(kept.read_text())
         print(f"{step}: {_tokens(reply)} tokens; {self.used()} of {self.cap} used")
         try:
@@ -102,16 +141,16 @@ class Model:
         except ValueError as error:
             raise Stopped(f"the reply in {kept} is no JSON ({error}): delete it to ask again") from error
 
-    def _call(self, prompt: str, text: str, images: list[tuple[str, bytes]]) -> dict:
+    def _call(self, prompt: str, text: str, images: list[tuple[str, bytes]], model: str) -> dict:
         if self.harness == "claude":
-            return self._call_claude(prompt, text, images)
+            return self._call_claude(prompt, text, images, model)
         if self.harness == "agy":
-            return self._call_agy(prompt, text, images)
+            return self._call_agy(prompt, text, images, model)
         if self.harness == "gemini":
-            return self._call_gemini(prompt, text, images)
-        return self._call_command(prompt, text, images)
+            return self._call_gemini(prompt, text, images, model)
+        return self._call_command(prompt, text, images, model)
 
-    def _call_claude(self, prompt: str, text: str, images: list[tuple[str, bytes]]) -> dict:
+    def _call_claude(self, prompt: str, text: str, images: list[tuple[str, bytes]], model: str) -> dict:
         content: list[dict] = [{"type": "text", "text": text}]
         for caption, image in images:
             data = base64.b64encode(image).decode()
@@ -120,7 +159,7 @@ class Model:
         message = {"type": "user", "message": {"role": "user", "content": content}}
         done = subprocess.run(
             [
-                "claude", "-p", "--model", self.model, "--effort", "medium", "--system-prompt", prompt,
+                "claude", "-p", "--model", model, "--effort", "medium", "--system-prompt", prompt,
                 "--tools", "", "--strict-mcp-config", "--setting-sources", "", "--no-session-persistence",
                 "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
             ],
@@ -136,7 +175,7 @@ class Model:
                 return event
         raise Stopped(f"the model call gave no result: {done.stderr.strip()[-500:]}")
 
-    def _call_agy(self, prompt: str, text: str, images: list[tuple[str, bytes]]) -> dict:
+    def _call_agy(self, prompt: str, text: str, images: list[tuple[str, bytes]], model: str) -> dict:
         with tempfile.TemporaryDirectory(prefix="canary-agy-") as tmp:
             body = _prompt_with_figures(prompt, text, images, Path(tmp), tool_hint="read_file")
             payload = {"event": "user", "message": {"role": "user", "content": [{"type": "text", "text": body}]}}
@@ -144,8 +183,8 @@ class Model:
                 "agy", "--disable-slash-commands",
                 "--input-format", "stream-json", "--output-format", "stream-json",
             ]
-            if self.model:
-                cmd += ["--model", self.model]
+            if model:
+                cmd += ["--model", model]
             if images:
                 cmd += ["--dangerously-skip-permissions", "--add-dir", tmp]
             cmd += ["-p", ""]
@@ -170,12 +209,12 @@ class Model:
                 }
         raise Stopped(f"the model call gave no result: {done.stderr.strip()[-500:]}")
 
-    def _call_gemini(self, prompt: str, text: str, images: list[tuple[str, bytes]]) -> dict:
+    def _call_gemini(self, prompt: str, text: str, images: list[tuple[str, bytes]], model: str) -> dict:
         with tempfile.TemporaryDirectory(prefix="canary-gemini-") as tmp:
             body = _prompt_with_figures(prompt, text, images, Path(tmp), tool_hint="your file-reading tool")
             cmd = ["gemini", "--skip-trust", "-o", "json"]
-            if self.model:
-                cmd += ["-m", self.model]
+            if model:
+                cmd += ["-m", model]
             if images:
                 cmd += ["--approval-mode", "yolo", "--include-directories", tmp]
             cmd += ["-p", "Follow the instructions and input provided on stdin. Output only valid JSON."]
@@ -200,17 +239,17 @@ class Model:
             "total_cost_usd": 0.0,
         }
 
-    def _call_command(self, prompt: str, text: str, images: list[tuple[str, bytes]]) -> dict:
+    def _call_command(self, prompt: str, text: str, images: list[tuple[str, bytes]], model: str) -> dict:
         """Invoke a user-supplied harness command speaking JSON over stdin/stdout."""
         with tempfile.TemporaryDirectory(prefix="canary-cmd-") as tmp:
             saved = _write_figures(images, Path(tmp))
             request = {
-                "model": self.model,
+                "model": model,
                 "system": prompt,
                 "text": text,
                 "images": [{"caption": caption, "path": str(path)} for caption, path in saved],
             }
-            cmd = shlex.split(self.harness.format(model=self.model))
+            cmd = shlex.split(self.harness.format(model=model))
             done = subprocess.run(cmd, input=json.dumps(request), capture_output=True, text=True, cwd=tmp)
         if done.returncode != 0:
             raise Stopped(f"the model call failed (exit {done.returncode}): {done.stderr.strip()[-500:]}")

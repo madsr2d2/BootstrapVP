@@ -79,7 +79,7 @@ class Skill(FakeClaude):
         return self.run_script(
             "join.py", *chunks.split(), "--cap", str(cap), "--chunk-files", str(self.root / "chunks"),
             "--derived", str(self.root / "derive"), "--conversion", str(self.root),
-            "--out", str(self.root / out), "--at-once", "1", *more, replies=replies,
+            "--out", str(self.root / out), "--at-once", "1", "--batch-write", "1", "--workers", "1", *more, replies=replies,
         )  # fmt: skip
 
     def answer(self, out: str = "join") -> dict:
@@ -326,3 +326,25 @@ def test_reopening_a_repaired_merge_preserves_its_fix_as_a_note(skill):
     # Call 7 is the second Write (reopening M1 with 003/R1).
     assert "Earlier repair on the merged Requirement" in skill.text(7)
     assert "the rear door in 7 s." in skill.text(7)
+
+
+def test_batched_write_merges_several_groups_in_one_call(skill):
+    batched = {
+        "written": [
+            {"group": 1} | BOTH,
+            {"group": 2} | written("The front door closes in 5 s and locks."),
+        ]
+    }
+    done = skill.run(TWO, batched, verdicts("M1", "M2"), more=("--batch-write", "4"))
+    assert done.returncode == 0, done.stderr
+    assert skill.steps() == ["Match", "Write", "Compare"]
+    assert "# Group 1" in skill.text(2) and "# Group 2" in skill.text(2)
+    assert set(skill.joined()) == {"M1", "M2", "002/R2"}
+
+
+def test_batched_write_handles_refusal_of_one_group(skill):
+    batched = {"written": [{"group": 1} | BOTH, {"group": 2, "refused": "Two things."}]}
+    done = skill.run(TWO, batched, verdicts("M1"), more=("--batch-write", "4"))
+    assert done.returncode == 0, done.stderr
+    assert skill.steps() == ["Match", "Write", "Compare"]
+    assert set(skill.joined()) == {"M1", "001/R1", "001/R2", "002/R2"}

@@ -219,3 +219,27 @@ def test_custom_command_harness_passes_prompt_and_image_paths(skill):
     assert first["images"] == ["Figure 1 — Door", "Figure 2 — Door"]
     assert first["exists"] == [True, True]
     assert "1000 tokens" in done.stdout
+
+
+def test_step_model_overrides_model_for_selected_step(skill):
+    import sys
+
+    runner = skill.root / "bin/step-harness"
+    runner.write_text(
+        f"#!{sys.executable}\n"
+        "import json, pathlib, sys\n"
+        f"root = pathlib.Path({str(skill.root)!r})\n"
+        "req = json.loads(sys.stdin.read())\n"
+        "idx = len(list(root.glob('step-*.json'))) + 1\n"
+        "(root / f'step-{idx}.json').write_text(json.dumps({'model': req['model']}))\n"
+        "reply = json.loads((root / 'replies.json').read_text())[idx - 1]\n"
+        "print(json.dumps({'result': json.dumps(reply), 'usage': {'input_tokens': 100, 'output_tokens': 50}}))\n"
+    )
+    runner.chmod(0o755)
+    done = skill.run(
+        GOOD, faithful("R1", "R2"),
+        more=("--harness", str(runner), "--model", "big-model", "--step-model", "compare=fast-model"),
+    )
+    assert done.returncode == 0, done.stderr
+    assert json.loads((skill.root / "step-1.json").read_text())["model"] == "big-model"
+    assert json.loads((skill.root / "step-2.json").read_text())["model"] == "fast-model"
