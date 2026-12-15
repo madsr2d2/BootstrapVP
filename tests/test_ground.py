@@ -267,12 +267,20 @@ def test_a_value_no_requirement_holds_is_reported(deriving):
         ("a 13-bit code", "a code of 13 bits", False),
         ("the lamp AH2 (bit 7)", "the lamp, bit(7)", False),
         ("a lamp (see 6.2 d), Exception 3)", "a lamp", False),
+        ("a vector (0,0, ,1) per ISO 11898-2:2016", "vector with 0 and 1", False),
     ],
 )
 def test_a_value_is_found_however_it_is_written(deriving, printed, said, reported):
     deriving.chunks(clause("6.2", f"It shall have {printed}."))
     deriving.ground(requirement("6.2-1", rule=said))
     assert bool(deriving.findings("value")) == reported
+
+
+def test_binding_label_numbers_are_not_flagged_as_missing_values(deriving):
+    deriving.profile = WISHBONE
+    deriving.chunks(clause("3.1", "RULE 3.05", "The door MUST close."))
+    deriving.ground(requirement("3.1-1", "3.1-2", rule="The door closes."))
+    assert deriving.findings("value") == []
 
 
 # -- Permissions and questions ----------------------------------------------------------

@@ -234,13 +234,15 @@ class _Assembler:
         numbered = {True: 0, False: 0}
         for block in clause.blocks:
             for text in sentences(block.markdown) if block.kind == "text" else [block.markdown]:
-                name = None if block.informative else self._table_name(block)
+                bare_enum = block.kind == "text" and bool(_BARE_ENUMERATOR.match(text.strip()))
+                is_informative = block.informative or bare_enum
+                name = None if is_informative else self._table_name(block)
                 if name is None or name in self.evidence:
-                    numbered[block.informative] += 1
-                    mark = "N" if block.informative else ""
-                    name = f"{clause.clause_id}-{mark}{numbered[block.informative]}"
-                passages.append(Passage(id=name, informative=block.informative, text=text))
-                if not block.informative:
+                    numbered[is_informative] += 1
+                    mark = "N" if is_informative else ""
+                    name = f"{clause.clause_id}-{mark}{numbered[is_informative]}"
+                passages.append(Passage(id=name, informative=is_informative, text=text))
+                if not is_informative:
                     kind = "sentence" if block.kind == "text" else block.kind
                     self._add(name, kind, clause.clause_id, block.page, text)
         if not clause.informative:
@@ -298,6 +300,8 @@ _END = re.compile(r"(?<=[.;:])\s+(?=[A-Z\-])")
 _ABBREVIATION = re.compile(r"\b(?:e\.g|i\.e|cf|vs|approx|No|Fig)\.$")
 _IDENTIFIER = re.compile(r"\w_\s?\w+\.$")
 """A parser may break ``PCS_Mode.Request (XL_Mode)`` after the point."""
+_BARE_ENUMERATOR = re.compile(r"^(?:\d+[.)]|[a-zA-Z][.)]|[-•▪◦●‣—–])$")
+"""A standalone list marker with no words (e.g. ``1.``) is never a citable sentence."""
 
 
 def sentences(text: str) -> list[str]:

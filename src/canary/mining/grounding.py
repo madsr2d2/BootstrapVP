@@ -47,6 +47,10 @@ _WORDS = {
 """Not ``one`` and ``first``, which are rarely a value."""
 _POINTER = re.compile(r"\b(?:exception|item|note)s? \d+", re.I)
 """Names a part of a Clause, so its number is no value."""
+_STANDARD = re.compile(r"\b(?:ISO|IEC|IEEE|RFC|EN|SAE|ITU-T)(?:/(?:ISO|IEC))?\s+\d+(?:[.:-]\d+)*\b")
+"""Standard designations (e.g. ``ISO 11898-2:2016``) are references, not numeric values."""
+_TUPLE = re.compile(r"\(\s*\d+(?:\s*,\s*\d*){1,}\s*\)")
+"""Comma-separated numeric tuples such as ``(0,0, ,1)``, where commas separate items, not decimals."""
 
 
 class Finding(BaseModel):
@@ -302,8 +306,14 @@ def _texts(value: object) -> Iterator[str]:
 
 
 def values_in(text: str, citable: Citable) -> set[str]:
-    """The numbers in ``text``, also those in words; not those that name a Clause or a Table."""
-    text = _POINTER.sub("", plain(text))
+    """The numbers in ``text``, also those in words; not those that name a Clause, Table,
+    standard designation, or binding label."""
+    text = _STANDARD.sub("", _POINTER.sub("", plain(text)))
+    if citable.vocabulary.marked_by == "label":
+        labels = sorted(citable.vocabulary.levels, key=len, reverse=True)
+        label_num = re.compile(rf"\b(?:{'|'.join(map(re.escape, labels))})\s+\d+(?:\.\d+)*\b")
+        text = label_num.sub("", text)
+    text = _TUPLE.sub(lambda m: m[0].replace(",", " "), text)
     referred = {r.id for r in find_references(text) if r.certain or clause_label(r.id) in citable.context}
     spelled = {_WORDS[word] for word in re.findall(r"\w+", text.lower()) if word in _WORDS}
     return (set(_NUMBER.findall(text)) | spelled) - referred
