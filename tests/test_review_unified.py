@@ -1,0 +1,203 @@
+"""Unified review UI (requirements + questions + PDF endpoints) and revise.py feedback loop."""
+
+from __future__ import annotations
+
+import json
+import threading
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+from canary.conversion.specification_profile import record_specification_profile
+from canary.mining.bundles import BundleBlock, BundleClause, ClauseBundle
+from canary.mining.chunks_cli import main as write_chunks
+from canary.mining.render import write_bundles
+from canary.mining.requirements import (
+    KeptQuestion,
+    Permission,
+    Requirement,
+    RequirementsFile,
+    read_requirements,
+    write_requirements,
+)
+from canary.review.page import question_cards, requirement_cards, write_review_page
+from canary.review.server import make_server
+from canary.review.tabs import question_tab, requirement_tab
+from fake_claude import FakeClaude, faithful, repair, requirement
+from specification_profiles import ISO
+
+SAMPLE_PDF = Path(__file__).parent / "data/wishbone-b4-pages.pdf"
+
+
+def _sample_requirements(path: Path) -> Path:
+    file = RequirementsFile(
+        last_number=2,
+        requirement=[
+            Requirement(
+                id="R1", name="Closing", rule="The door closes in 5 s.", strength="SHALL",
+                watches="door position", internal=[], when="A request arrives.",
+                passes="The door is closed within 5 s.", parameters=["floor (1, 2)"],
+                cites=["6.2-1"], pages=[1], status="needs_review",
+            ),
+            Requirement(
+                id="R2", name="Locking", rule="It locks.", strength="SHALL",
+                watches="lock state", internal=["latch"], when="Door closed.",
+                passes="Door is locked.", parameters=[],
+                cites=["6.2-2"], pages=[1], status="accepted",
+            ),
+        ],
+        permission=[
+            Permission(
+                permission="It may creak.", applies_to="a door", requirements=["R1"], cites=["6.2-3"],
+            )
+        ],
+        question=[KeptQuestion(question="Does it beep?", cites=["6.2-1"])],
+    )
+    write_requirements(path, file)
+    return path
+
+
+def _post_json(url: str, payload: dict) -> tuple[int, str]:
+    req = urllib.request.Request(
+        url, data=json.dumps(payload).encode(), headers={"Content-Type": "application/json"}, method="POST"
+    )
+    try:
+        with urllib.request.urlopen(req) as resp:
+            return resp.status, resp.read().decode()
+    except urllib.error.HTTPError as err:
+        return err.code, err.read().decode()
+
+
+def test_review_server_writes_requirements_verdicts_directly_to_toml_and_serves_pdf(tmp_path):
+    req_path = _sample_requirements(tmp_path / "requirements.toml")
+    out = tmp_path / "review"
+    out.mkdir()
+    server = make_server(
+        out,
+        tabs=[requirement_tab(req_path), question_tab(req_path)],
+        host="127.0.0.1",
+        port=0,
+        pdf=SAMPLE_PDF,
+    )
+    port = server.server_address[1]
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        base = f"http://127.0.0.1:{port}"
+
+        # 1. Mark R1 as needs_revision with a note for the model -> written directly to requirements.toml.
+        status, _ = _post_json(
+            f"{base}/api/verdicts/requirements",
+            {"id": "R1", "status": "needs_revision", "review_note": "Add fire mode 3 s limit."},
+        )
+        assert status == 200
+        updated = read_requirements(req_path)
+        assert updated.requirement[0].status == "needs_revision"
+        assert updated.requirement[0].review_note == "Add fire mode 3 s limit."
+
+        # 2. Missing review_note for needs_revision is rejected with 400.
+        status, _ = _post_json(
+            f"{base}/api/verdicts/requirements",
+            {"id": "R1", "status": "needs_revision", "review_note": ""},
+        )
+        assert status == 400
+
+        # 3. Answer an open question -> written directly to requirements.toml.
+        status, _ = _post_json(
+            f"{base}/api/verdicts/questions",
+            {"question": "Does it beep?", "answer": "Only on fault."},
+        )
+        assert status == 200
+        assert read_requirements(req_path).question[0].answer == "Only on fault."
+
+        # 4. Raw PDF and on-demand page PNG endpoints work.
+        with urllib.request.urlopen(f"{base}/spec.pdf") as resp:
+            assert resp.status == 200 and resp.read(4) == b"%PDF"
+        with urllib.request.urlopen(f"{base}/api/page/1.png") as resp:
+            assert resp.status == 200 and resp.read(4) == b"\x89PNG"
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+def test_unified_review_page_renders_requirements_questions_and_gate(tmp_path):
+    req_path = _sample_requirements(tmp_path / "requirements.toml")
+    clause = BundleClause(
+        clause_id="6.2", title="Doors", page_start=1, page_end=1, subclauses=[],
+        blocks=[
+            BundleBlock(kind="text", markdown="The door shall close in 5 s.", page=1, informative=False),
+            BundleBlock(kind="text", markdown="It shall lock.", page=1, informative=False),
+            BundleBlock(kind="text", markdown="It may creak.", page=1, informative=False),
+        ],
+        figures=[],
+    )
+    write_bundles({0: ClauseBundle(clause=clause)}, tmp_path / "bundles")
+    (tmp_path / "conv").mkdir()
+    record_specification_profile(ISO, tmp_path / "conv")
+    (tmp_path / "held-back.toml").write_text("clauses = []\n")
+    write_chunks([
+        "--bundles", str(tmp_path / "bundles"), "--conversion", str(tmp_path / "conv"),
+        "--held-back", str(tmp_path / "held-back.toml"), "--out", str(tmp_path / "chunks"),
+    ])
+    req_cards = requirement_cards(req_path, SAMPLE_PDF, tmp_path / "chunks", tmp_path / "conv")
+    q_cards = question_cards(req_path, SAMPLE_PDF, tmp_path / "chunks", tmp_path / "conv")
+    assert len(req_cards) == 2 and req_cards[0]["citations"][0]["text"] == "The door shall close in 5 s."
+    assert len(req_cards[0]["permissions"]) == 1
+    assert len(q_cards) == 1
+
+    index = write_review_page(
+        tmp_path / "review",
+        {"figures": [], "tables": [], "formulas": [], "texts": [], "requirements": req_cards, "questions": q_cards},
+        gate={"figures_left": 2, "tables_left": 0, "formulas_left": 0, "misses_left": 0, "total_pages": 8},
+    )
+    html = index.read_text()
+    assert "The door shall close in 5 s." in html
+    assert '"figures_left": 2' in html
+
+
+def test_revise_script_processes_human_notes_and_preserves_accepted_requirements(tmp_path):
+    fake = FakeClaude(tmp_path)
+    clause = BundleClause(
+        clause_id="6.2", title="Doors", page_start=1, page_end=1, subclauses=[],
+        blocks=[
+            BundleBlock(kind="text", markdown="The door shall close in 5 s (3 s in fire mode).", page=1, informative=False),
+            BundleBlock(kind="text", markdown="It shall lock.", page=1, informative=False),
+            BundleBlock(kind="text", markdown="It may creak.", page=1, informative=False),
+        ],
+        figures=[],
+    )
+    write_bundles({0: ClauseBundle(clause=clause)}, tmp_path / "bundles")
+    (tmp_path / "conv").mkdir()
+    record_specification_profile(ISO, tmp_path / "conv")
+    (tmp_path / "held-back.toml").write_text("clauses = []\n")
+    write_chunks([
+        "--bundles", str(tmp_path / "bundles"), "--conversion", str(tmp_path / "conv"),
+        "--held-back", str(tmp_path / "held-back.toml"), "--out", str(tmp_path / "chunks"),
+    ])
+    req_path = _sample_requirements(tmp_path / "requirements.toml")
+    # Flag R1 as needs_revision with a human note; R2 stays accepted.
+    file = read_requirements(req_path)
+    file.requirement[0] = file.requirement[0].model_copy(
+        update={"status": "needs_revision", "review_note": "Include fire mode 3 s limit."}
+    )
+    write_requirements(req_path, file)
+
+    revised_r1 = requirement("6.2-1", id="R1", rule="The door closes in 5 s, or 3 s in fire mode.")
+    done = fake.run_script(
+        "revise.py", "--cap", "100000",
+        "--requirements", str(req_path),
+        "--chunks", str(tmp_path / "chunks"),
+        "--conversion", str(tmp_path / "conv"),
+        "--out", str(tmp_path / "revise"),
+        replies=(repair(revised_r1), faithful("R1")),
+    )
+    assert done.returncode == 0, done.stderr
+    assert fake.steps() == ["Repair", "Compare"]
+    assert "Include fire mode 3 s limit." in fake.text(1)
+
+    after = read_requirements(req_path)
+    r1, r2 = after.requirement
+    assert r1.rule == "The door closes in 5 s, or 3 s in fire mode."
+    assert r1.status == "needs_review" and r1.review_note == ""
+    assert r2.status == "accepted"  # untouched!
+    assert "Include fire mode 3 s limit." in (tmp_path / "revise/report.md").read_text()

@@ -10,7 +10,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict, model_validator
 
 from canary.conversion import figure_review, formula_review, table_review, text_review
 from canary.conversion.figure_registry import RegisteredFigure
@@ -18,6 +18,7 @@ from canary.conversion.formula_review import RegisteredFormula
 from canary.conversion.specification_profile import figure_order
 from canary.conversion.table_registry import RegisteredTable
 from canary.conversion.traceability import Miss
+from canary.mining.requirements import Status, read_requirements, write_requirements
 
 
 @dataclass(frozen=True)
@@ -91,4 +92,129 @@ def miss_tab(path: Path, misses: list[Miss]) -> ReviewTab[text_review.MissVerdic
         record=lambda v: text_review.record_miss_verdict(path, v),
         import_saved=lambda entries: text_review.import_miss_verdicts(path, entries, misses),
         own_field="must_fix",
+    )
+
+
+class RequirementVerdict(BaseModel):
+    """A human review decision on one Requirement, saved directly into ``requirements.toml``."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    id: str
+    status: Status
+    rejection_reason: str = ""
+    review_note: str = ""
+
+    @model_validator(mode="after")
+    def _consistent(self) -> RequirementVerdict:
+        if (self.status == "rejected") != bool(self.rejection_reason.strip()):
+            raise ValueError("a rejected Requirement, and no other, needs a rejection_reason")
+        if (self.status == "needs_revision") != bool(self.review_note.strip()):
+            raise ValueError("a needs_revision Requirement, and no other, needs a review_note")
+        return self
+
+
+class QuestionVerdict(BaseModel):
+    """A human answer to an open question, saved directly into ``requirements.toml``."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    question: str
+    answer: str = ""
+
+
+def requirement_tab(path: Path) -> ReviewTab[RequirementVerdict]:
+    """Review Requirements directly against ``requirements.toml`` (single source of truth)."""
+
+    def load() -> list[RequirementVerdict]:
+        return [
+            RequirementVerdict(
+                id=r.id,
+                status=r.status,
+                rejection_reason=r.rejection_reason,
+                review_note=r.review_note,
+            )
+            for r in read_requirements(path).requirement
+            if r.status != "needs_review"
+        ]
+
+    def is_current(verdict: RequirementVerdict) -> bool:
+        return any(r.id == verdict.id for r in read_requirements(path).requirement)
+
+    def record(verdict: RequirementVerdict) -> None:
+        file = read_requirements(path)
+        for index, requirement in enumerate(file.requirement):
+            if requirement.id == verdict.id:
+                file.requirement[index] = requirement.model_copy(
+                    update={
+                        "status": verdict.status,
+                        "rejection_reason": verdict.rejection_reason.strip(),
+                        "review_note": verdict.review_note.strip(),
+                    }
+                )
+                break
+        write_requirements(path, file)
+
+    def import_saved(entries: list[dict]) -> tuple[list[str], list[str]]:
+        imported, skipped = [], []
+        for entry in entries:
+            verdict = RequirementVerdict.model_validate(entry)
+            if is_current(verdict):
+                record(verdict)
+                imported.append(verdict.id)
+            else:
+                skipped.append(verdict.id)
+        return imported, skipped
+
+    return ReviewTab(
+        id="requirements",
+        parse=RequirementVerdict.model_validate_json,
+        is_current=is_current,
+        load=load,
+        record=record,
+        import_saved=import_saved,
+        own_field="review_note",
+    )
+
+
+def question_tab(path: Path) -> ReviewTab[QuestionVerdict]:
+    """Answer open questions directly in ``requirements.toml``."""
+
+    def load() -> list[QuestionVerdict]:
+        return [
+            QuestionVerdict(question=q.question, answer=q.answer)
+            for q in read_requirements(path).question
+            if q.answer.strip()
+        ]
+
+    def is_current(verdict: QuestionVerdict) -> bool:
+        return any(q.question == verdict.question for q in read_requirements(path).question)
+
+    def record(verdict: QuestionVerdict) -> None:
+        file = read_requirements(path)
+        for index, question in enumerate(file.question):
+            if question.question == verdict.question:
+                file.question[index] = question.model_copy(update={"answer": verdict.answer.strip()})
+                break
+        write_requirements(path, file)
+
+    def import_saved(entries: list[dict]) -> tuple[list[str], list[str]]:
+        imported, skipped = [], []
+        for entry in entries:
+            verdict = QuestionVerdict.model_validate(entry)
+            if is_current(verdict):
+                record(verdict)
+                imported.append(verdict.question[:40])
+            else:
+                skipped.append(verdict.question[:40])
+        return imported, skipped
+
+    return ReviewTab(
+        id="questions",
+        parse=QuestionVerdict.model_validate_json,
+        is_current=is_current,
+        load=load,
+        record=record,
+        import_saved=import_saved,
+        own_field="answer",
     )

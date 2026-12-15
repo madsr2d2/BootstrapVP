@@ -36,8 +36,24 @@ from canary.conversion.table_registry import RegisteredTable, build_table_regist
 from canary.conversion.table_review import load_table_proposals, load_table_verdicts, table_status
 from canary.conversion.text_layer import TextLayer, load_text_layer
 from canary.conversion.text_review import load_miss_verdicts, miss_status
-from canary.review.page import figure_cards, formula_cards, miss_cards, table_cards, write_review_page
-from canary.review.tabs import ReviewTab, figure_tab, formula_tab, miss_tab, table_tab
+from canary.review.page import (
+    figure_cards,
+    formula_cards,
+    miss_cards,
+    question_cards,
+    requirement_cards,
+    table_cards,
+    write_review_page,
+)
+from canary.review.tabs import (
+    ReviewTab,
+    figure_tab,
+    formula_tab,
+    miss_tab,
+    question_tab,
+    requirement_tab,
+    table_tab,
+)
 
 DEFAULT_PDF = Path("specs/local/ISO_11898_1_CAN_bus_link.pdf")
 DEFAULT_DOCLING = CONVERSION_CACHE / DEFAULT_PROFILE
@@ -49,6 +65,8 @@ DEFAULT_FORMULA_VERDICTS = Path("specs/local/gold/formula-review.json")
 DEFAULT_FORMULA_PROPOSALS = Path("specs/local/gold/formula-proposals.json")
 DEFAULT_EXPLANATIONS = Path("specs/local/gold/text-explanations.json")
 DEFAULT_CONVERSION = Path("out/conversion")
+DEFAULT_REQUIREMENTS = Path("specs/local/requirements.toml")
+DEFAULT_CHUNKS = Path("out/chunks")
 
 
 def cached_records(
@@ -102,6 +120,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--conversion", type=Path, default=DEFAULT_CONVERSION, help="what canary-convert wrote"
     )
+    parser.add_argument(
+        "--requirements", type=Path, default=DEFAULT_REQUIREMENTS, help="requirements.toml to review"
+    )
+    parser.add_argument(
+        "--chunks", type=Path, default=DEFAULT_CHUNKS, help="chunks directory for citation text and boxes"
+    )
     parser.add_argument("--import", dest="imported", type=Path, help="verdicts saved by the page")
     parser.add_argument("--serve", action="store_true", help="serve for remote review (dev only)")
     parser.add_argument("--host", default="127.0.0.1", help="a private address, never public")
@@ -120,11 +144,13 @@ def main(argv: list[str] | None = None) -> int:
     formulas = build_formula_registry(records, layer)
     converted = converted_misses(args.conversion)
     misses = converted or []
-    tabs = [
+    tabs: list[ReviewTab] = [
         figure_tab(args.verdicts, registry),
         table_tab(args.table_verdicts, tables),
         formula_tab(args.formula_verdicts, formulas),
         miss_tab(args.explanations, misses),
+        requirement_tab(args.requirements),
+        question_tab(args.requirements),
     ]
     if args.imported:
         import_saved(args.imported, tabs)
@@ -139,6 +165,19 @@ def main(argv: list[str] | None = None) -> int:
     table_verdicts = load_table_verdicts(args.table_verdicts)
     formula_verdicts = load_formula_verdicts(args.formula_verdicts)
     miss_verdicts = load_miss_verdicts(args.explanations)
+    statuses = [review_status(f, verdicts) for f in registry]
+    found = [table_status(t, table_verdicts) for t in tables]
+    judged = [formula_status(f, formula_verdicts) for f in formulas]
+    decided = [miss_status(m, miss_verdicts) for m in misses]
+    gate = {
+        "figures_left": sum(s != "verified" for s in statuses),
+        "tables_left": sum(s != "verified" for s in found),
+        "formulas_left": sum(s != "verified" for s in judged),
+        "misses_left": sum(s == "undecided" for s in decided),
+        "total_pages": len(layer.pages),
+    }
+    req_cards = requirement_cards(args.requirements, args.pdf, args.chunks, args.conversion)
+    q_cards = question_cards(args.requirements, args.pdf, args.chunks, args.conversion)
     index = write_review_page(
         args.out,
         {
@@ -151,9 +190,11 @@ def main(argv: list[str] | None = None) -> int:
                 load_formula_proposals(args.formula_proposals),
             ),
             "texts": miss_cards(args.pdf, misses, miss_verdicts, args.out),
+            "requirements": req_cards,
+            "questions": q_cards,
         },
+        gate=gate,
     )
-    statuses = [review_status(f, verdicts) for f in registry]
     print(
         f"{len(registry)} Figures: {statuses.count('verified')} verified, "
         f"{statuses.count('wrong')} wrong, {statuses.count('stale')} to recheck, "
@@ -161,7 +202,6 @@ def main(argv: list[str] | None = None) -> int:
         f"{sum(not f.docling_agrees for f in registry)} flagged by docling disagreement."
     )
     if tables:
-        found = [table_status(t, table_verdicts) for t in tables]
         print(
             f"{len(tables)} Tables: {found.count('verified')} verified, "
             f"{found.count('wrong')} wrong, {found.count('stale')} to recheck, "
@@ -170,7 +210,6 @@ def main(argv: list[str] | None = None) -> int:
         )
     else:
         print("No Tables to review yet: run canary-convert first.")
-    judged = [formula_status(f, formula_verdicts) for f in formulas]
     print(
         f"{len(formulas)} formulas: {judged.count('verified')} verified, "
         f"{judged.count('wrong')} wrong, {judged.count('stale')} to recheck, "
@@ -179,11 +218,12 @@ def main(argv: list[str] | None = None) -> int:
     if converted is None:
         print("No text misses to review yet: run canary-convert (again, if its records changed).")
     else:
-        decided = [miss_status(m, miss_verdicts) for m in misses]
         print(
             f"{len(misses)} text misses: {decided.count('explained')} explained, "
             f"{decided.count('must fix')} to fix, {decided.count('undecided')} undecided."
         )
+    if req_cards:
+        print(f"{len(req_cards)} Requirements, {len(q_cards)} open questions from {args.requirements}.")
     print(f"Review page: {index.resolve()}")
 
     if args.serve:
@@ -194,6 +234,7 @@ def main(argv: list[str] | None = None) -> int:
             tabs=tabs,
             host=args.host,
             port=args.port,
+            pdf=args.pdf,
         )
         print(f"Serving on http://{args.host}:{args.port}/ (Ctrl-C to stop)", flush=True)
         try:

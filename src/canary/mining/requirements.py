@@ -31,7 +31,7 @@ from pydantic import (
 from canary.conversion.clause_numbering import clause_number
 from canary.conversion.specification_profile import NormativeLevel
 
-Status = Literal["needs_review", "accepted", "rejected"]
+Status = Literal["needs_review", "accepted", "needs_revision", "rejected"]
 NonBlank = Annotated[str, StringConstraints(pattern=r"\S")]
 
 ClauseOf = Callable[[str], str | None]
@@ -111,6 +111,7 @@ class Requirement(DerivedRequirement):
     """1-based PDF pages of what it cites."""
     status: Status = "needs_review"
     rejection_reason: str = ""
+    review_note: str = ""
 
     @model_validator(mode="after")
     def _consistent(self) -> Requirement:
@@ -118,6 +119,8 @@ class Requirement(DerivedRequirement):
             raise ValueError(f"{self.id} is no Requirement ID")
         if (self.status == "rejected") != bool(self.rejection_reason.strip()):
             raise ValueError(f"{self.id}: a rejected Requirement, and no other, needs a reason")
+        if (self.status == "needs_revision") != bool(self.review_note.strip()):
+            raise ValueError(f"{self.id}: a needs_revision Requirement, and no other, needs a review_note")
         return self
 
     @property
@@ -146,6 +149,8 @@ class Permission(DerivedPermission):
 
 class KeptQuestion(OpenQuestion):
     model_config = ConfigDict(extra="forbid")
+
+    answer: str = ""
 
 
 class KeptUncited(Uncited):
@@ -336,7 +341,7 @@ def write_requirements(path: Path, requirements: RequirementsFile) -> None:
     for requirement in sorted(requirements.requirement, key=lambda r: r.number):
         values = requirement.model_dump(by_alias=True)
         first = {name: values.pop(name) for name in ("id", "name", "strength", "rule")}
-        last = {name: values.pop(name) for name in ("from", "pages", "status", "rejection_reason")}
+        last = {name: values.pop(name) for name in ("from", "pages", "status", "rejection_reason", "review_note")}
         parts.append(_table("[[requirement]]", first | values | last))
     for heading, items in (
         ("[[permission]]", requirements.permission),

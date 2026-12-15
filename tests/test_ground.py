@@ -306,7 +306,7 @@ def test_a_permission_names_the_requirements_whose_checkers_must_allow_it(derivi
 def test_open_questions_are_kept_and_may_cite_an_informative_passage(deriving):
     deriving.chunks(clause("6.2", "It shall close.", block("NOTE Slowly.", informative=True)))
     deriving.ground(requirement("6.2-1"), questions=[{"question": "How slowly?", "from": ["6.2-N1"]}])
-    assert deriving.file()["question"] == [{"question": "How slowly?", "from": ["6.2-N1"]}]
+    assert deriving.file()["question"] == [{"question": "How slowly?", "from": ["6.2-N1"], "answer": ""}]
 
 
 # -- Deriving again ---------------------------------------------------------------------
@@ -477,7 +477,7 @@ def test_metrics_hold_counts_only(deriving):
         "requirements": 2,
         "black_box": 1,
         "by_level": {"SHALL": 1, "SHOULD": 1, "MAY": 0},
-        "by_status": {"needs_review": 2, "accepted": 0, "rejected": 0},
+        "by_status": {"needs_review": 2, "accepted": 0, "needs_revision": 0, "rejected": 0},
         "permissions": 1,
         "open_questions": 1,
         "binding_sentences": {"all": 4, "cited": 3},

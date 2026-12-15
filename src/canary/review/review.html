@@ -78,6 +78,29 @@
   #latex { min-height: 120px; white-space: pre-wrap; }
   sub, sup { line-height: 0; font-size: 75%; }
   .done { text-align: center; padding: 48px 12px; }
+  .stage-sep { width: 1px; background: var(--line); align-self: stretch; margin: 0 4px; }
+  .stage-lbl { font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); align-self: center; font-weight: 600; }
+  .gate-banner { padding: 8px 12px; border-radius: 6px; margin-bottom: 12px; font-size: 14px; border: 1px solid var(--warn); background: #fff8c5; color: #5c3d00; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .gate-banner.ok { border-color: var(--ok); background: #dafbe1; color: #116329; }
+  .gate-banner button { font-size: 13px; padding: 3px 8px; border-radius: 4px; border: 1px solid currentColor; background: transparent; color: inherit; cursor: pointer; }
+  .pill.revision { color: var(--edit); border-color: var(--edit); background: #ddf4ff; }
+  .pill.bb { color: #116329; border-color: #1a7f37; background: #dafbe1; }
+  .req-box { background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; margin-bottom: 10px; }
+  .req-rule { white-space: pre-wrap; margin: 0; font: 15px/1.5 system-ui, sans-serif; }
+  .req-grid { display: grid; gap: 8px; margin: 8px 0; }
+  .req-kv { background: #fff; border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; font-size: 14px; }
+  .req-kv b { display: block; font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin-bottom: 2px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chip { font-size: 13px; padding: 3px 8px; border-radius: 6px; background: #f6f8fa; border: 1px solid var(--line); }
+  .cite-btn { font-size: 13px; padding: 4px 9px; border-radius: 6px; border: 1px solid var(--edit); background: #fff; color: var(--edit); cursor: pointer; }
+  .cite-btn.active { background: var(--edit); color: #fff; }
+  .cite-preview { margin-top: 8px; padding: 8px 10px; border-left: 3px solid var(--edit); background: #f6f8fa; font-size: 14px; white-space: pre-wrap; }
+  .perm-box { background: #fff8c5; border: 1px solid #d4a72c; border-radius: 6px; padding: 8px 10px; font-size: 14px; margin-top: 8px; }
+  .note-area { width: 100%; min-height: 84px; padding: 8px; font: 14px/1.4 system-ui, sans-serif; border: 1px solid var(--line); border-radius: 6px; white-space: pre-wrap; }
+  .revise-bar { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
+  .revise-bar button { padding: 8px 14px; border-radius: 6px; border: 1px solid var(--edit); background: var(--edit); color: #fff; cursor: pointer; font-weight: 600; }
+  .pdf-frame { width: 100%; height: 78vh; border: 1px solid var(--line); background: #fff; }
+  .box.cite { border: 2px solid var(--edit); background: rgba(9, 105, 218, .16); }
 </style>
 </head>
 <body>
@@ -101,6 +124,9 @@
 <script type="application/json" id="tables">/*TABLES*/[]</script>
 <script type="application/json" id="formulas">/*FORMULAS*/[]</script>
 <script type="application/json" id="texts">/*TEXTS*/[]</script>
+<script type="application/json" id="requirements">/*REQUIREMENTS*/[]</script>
+<script type="application/json" id="questions">/*QUESTIONS*/[]</script>
+<script type="application/json" id="gate">/*GATE*/{}</script>
 <script src="katex/katex.min.js"></script>
 <script>
 "use strict";
@@ -770,8 +796,205 @@ const TEXTS = {
 };
 
 // ---------------------------------------------------------------------------
+// Hybrid PDF viewer (on-demand highlighted page image + raw /spec.pdf#page=N toggle)
+const GATE = JSON.parse($("gate").textContent || "{}");
+let pdfState = { page: 1, boxes: [], mode: "page", activeCite: 0 };
+
+function gateBannerHtml() {
+  const parts = [];
+  if (GATE.figures_left) parts.push(`<button type="button" data-jump="figures">${GATE.figures_left} figures</button>`);
+  if (GATE.tables_left) parts.push(`<button type="button" data-jump="tables">${GATE.tables_left} tables</button>`);
+  if (GATE.formulas_left) parts.push(`<button type="button" data-jump="formulas">${GATE.formulas_left} formulas</button>`);
+  if (GATE.misses_left) parts.push(`<button type="button" data-jump="texts">${GATE.misses_left} text misses</button>`);
+  if (!parts.length) {
+    return `<div class="gate-banner ok">✓ Conversion review complete — all figures, tables, formulas, and text misses are verified.</div>`;
+  }
+  return `<div class="gate-banner">⚠ Conversion gate: still unverified in Stage 1: ${parts.join(" ")}</div>`;
+}
+
+function pdfPaneHtml() {
+  const p = pdfState.page || 1;
+  const total = GATE.total_pages || "";
+  const totalLbl = total ? ` of ${total}` : "";
+  const boxesHtml = (pdfState.boxes || []).map(([x0, y0, x1, y1]) =>
+    `<div class="box cite" style="left:${x0*100}%;top:${y0*100}%;width:${(x1-x0)*100}%;height:${(y1-y0)*100}%"></div>`
+  ).join("");
+  const view = pdfState.mode === "raw"
+    ? `<iframe class="pdf-frame" src="spec.pdf#page=${p}" title="Specification PDF page ${p}"></iframe>`
+    : `<div class="pagewrap"><img id="pdf-img" src="api/page/${p}.png" alt="Page ${p}" onerror="this.onerror=null;this.src='pages/page-${p}.png'">${boxesHtml}</div>`;
+  return `<div>
+    <div class="tools">
+      <button type="button" id="pdf-prev" ${p <= 1 ? "disabled" : ""}>◀ Page</button>
+      <span><b>Page ${p}</b>${totalLbl}</span>
+      <button type="button" id="pdf-next" ${total && p >= total ? "disabled" : ""}>Page ▶</button>
+      <button type="button" id="pdf-mode" class="${pdfState.mode === "raw" ? "on" : ""}">${pdfState.mode === "raw" ? "Highlighted page" : "Raw PDF"}</button>
+      <a href="spec.pdf#page=${p}" target="_blank" rel="noopener">Open PDF ↗</a>
+    </div>
+    ${view}
+  </div>`;
+}
+
+function bindPdfPane(card, rerender) {
+  document.querySelectorAll("[data-jump]").forEach((btn) => {
+    btn.onclick = () => {
+      const target = tabs.find((t) => t.kind.id === btn.dataset.jump);
+      if (target) show(target);
+    };
+  });
+  document.querySelectorAll(".cite-btn").forEach((btn) => {
+    btn.onclick = () => {
+      const idx = Number(btn.dataset.cite);
+      const c = card.citations[idx];
+      if (!c) return;
+      pdfState.activeCite = idx;
+      pdfState.page = c.page || 1;
+      pdfState.boxes = c.boxes || [];
+      rerender();
+    };
+  });
+  const prev = $("pdf-prev"), next = $("pdf-next"), mode = $("pdf-mode");
+  if (prev) prev.onclick = () => { pdfState.page = Math.max(1, pdfState.page - 1); pdfState.boxes = []; rerender(); };
+  if (next) next.onclick = () => { pdfState.page = pdfState.page + 1; pdfState.boxes = []; rerender(); };
+  if (mode) mode.onclick = () => { pdfState.mode = pdfState.mode === "raw" ? "page" : "raw"; rerender(); };
+}
+
+const REQUIREMENTS = {
+  id: "requirements", title: "Requirements", nouns: "requirements", file: "requirements-review.json",
+  wide: true, stage: 2,
+  filters: [
+    ["todo", "To review", (c, s) => s === "unreviewed" || s === "revision"],
+    ["revision", "Needs revision (note for model)", (c, s) => s === "revision"],
+    ["verified", "Accepted", (c, s) => s === "verified"],
+    ["wrong", "Rejected", (c, s) => s === "wrong"],
+    ["bb", "Black box only", (c) => c.black_box],
+    ["all", "All", () => true],
+  ],
+  key: (c) => c.id,
+  verdictKey: (v) => v.id,
+  status: (c, v) => v.status === "accepted" ? "verified" : v.status === "rejected" ? "wrong" : v.status === "needs_revision" ? "revision" : "unreviewed",
+  words: { verified: "accepted", wrong: "rejected", revision: "needs revision", unreviewed: "needs review" },
+  settled: ["verified", "wrong"],
+  wrongLabel: () => "✗ Reject",
+  correctLabel: () => "✓ Accept",
+  enter(card) {
+    const first = card.citations[0];
+    pdfState.activeCite = 0;
+    pdfState.page = (first && first.page) || (card.pages && card.pages[0]) || 1;
+    pdfState.boxes = (first && first.boxes) || [];
+  },
+  html(card, verdict, status, place) {
+    const active = card.citations[pdfState.activeCite] || card.citations[0];
+    const citesHtml = card.citations.map((c, i) =>
+      `<button type="button" class="cite-btn ${i === pdfState.activeCite ? "active" : ""}" data-cite="${i}">${escapeHtml(c.id)} · p.${c.page}</button>`
+    ).join("");
+    const preview = active && active.text
+      ? `<div class="cite-preview"><b>${escapeHtml(active.id)} (p. ${active.page}):</b> ${escapeHtml(active.text)}</div>` : "";
+    const perms = card.permissions.length
+      ? `<div class="perm-box"><b>Attached permissions (must not be flagged):</b><ul>${card.permissions.map((p) => `<li>${escapeHtml(p.permission)} <i>(${escapeHtml(p.applies_to)})</i></li>`).join("")}</ul></div>` : "";
+    const noteVal = (verdict && (verdict.review_note || verdict.rejection_reason)) || "";
+    const left = `<div>
+      <div class="head">
+        <h2>${escapeHtml(card.id)} — ${escapeHtml(card.name)}</h2>
+        <span class="pill">${escapeHtml(card.strength)}</span>
+        <span class="pill ${card.black_box ? "bb" : ""}">${card.black_box ? "Black box" : "Internal"}</span>
+        <span class="pill ${status}">${escapeHtml(REQUIREMENTS.words[status] || status)}</span>
+        <span class="hint">${place}</span>
+      </div>
+      <div class="req-box"><pre class="req-rule">${escapeHtml(card.rule)}</pre></div>
+      <div class="req-grid">
+        <div class="req-kv"><b>When</b>${escapeHtml(card.when)}</div>
+        <div class="req-kv"><b>Passes</b>${escapeHtml(card.passes)}</div>
+        <div class="req-kv"><b>Watches</b>${escapeHtml(card.watches)}</div>
+        ${card.internal.length ? `<div class="req-kv"><b>Internal state</b><div class="chips">${card.internal.map((x) => `<span class="chip">${escapeHtml(x)}</span>`).join("")}</div></div>` : ""}
+        ${card.parameters.length ? `<div class="req-kv"><b>Parameters (coverage)</b><div class="chips">${card.parameters.map((x) => `<span class="chip">${escapeHtml(x)}</span>`).join("")}</div></div>` : ""}
+      </div>
+      <h3>Citations (click to jump in PDF)</h3>
+      <div class="chips">${citesHtml}</div>
+      ${preview}
+      ${perms}
+      <h3>Note for model (Revise) or Rejection reason</h3>
+      <textarea id="req-note" class="note-area" placeholder="Leave instructions for the model to revise this Requirement on the next pass, or explain why it should be rejected...">${escapeHtml(noteVal)}</textarea>
+      <div class="revise-bar">
+        <button type="button" id="btn-revise">✎ Needs revision (save note for model)</button>
+      </div>
+    </div>`;
+    return `${gateBannerHtml()}<div class="sides">${left}${pdfPaneHtml()}</div>`;
+  },
+  bind(card) {
+    bindPdfPane(card, () => render());
+    const rev = $("btn-revise");
+    if (rev) rev.onclick = () => {
+      const note = $("req-note").value.trim();
+      if (!note) { flash("Write a note for the model first."); return; }
+      commit({ id: card.id, status: "needs_revision", rejection_reason: "", review_note: note });
+    };
+  },
+  decide(card, correct) {
+    if (correct) return { id: card.id, status: "accepted", rejection_reason: "", review_note: "" };
+    const reason = $("req-note").value.trim();
+    if (!reason) { flash("Write a rejection reason in the note box first."); return null; }
+    return { id: card.id, status: "rejected", rejection_reason: reason, review_note: "" };
+  },
+  said: (v) => v.status === "accepted" ? `${v.id} accepted` : v.status === "needs_revision" ? `${v.id} marked for revision` : `${v.id} rejected`,
+};
+
+const QUESTIONS = {
+  id: "questions", title: "Open Questions", nouns: "open questions", file: "questions-review.json",
+  wide: true, stage: 2,
+  filters: [
+    ["todo", "Unanswered", (c, s) => s === "unreviewed"],
+    ["verified", "Answered", (c, s) => s === "verified"],
+    ["all", "All", () => true],
+  ],
+  key: (c) => c.question,
+  verdictKey: (v) => v.question,
+  status: (c, v) => (v.answer && v.answer.trim()) ? "verified" : "unreviewed",
+  words: { verified: "answered", wrong: "unanswered", unreviewed: "open" },
+  settled: ["verified"],
+  wrongLabel: () => "Clear answer",
+  correctLabel: () => "✓ Save answer",
+  enter(card) {
+    const first = card.citations[0];
+    pdfState.activeCite = 0;
+    pdfState.page = (first && first.page) || 1;
+    pdfState.boxes = (first && first.boxes) || [];
+  },
+  html(card, verdict, status, place) {
+    const active = card.citations[pdfState.activeCite] || card.citations[0];
+    const citesHtml = card.citations.map((c, i) =>
+      `<button type="button" class="cite-btn ${i === pdfState.activeCite ? "active" : ""}" data-cite="${i}">${escapeHtml(c.id)} · p.${c.page}</button>`
+    ).join("");
+    const preview = active && active.text
+      ? `<div class="cite-preview"><b>${escapeHtml(active.id)} (p. ${active.page}):</b> ${escapeHtml(active.text)}</div>` : "";
+    const ansVal = (verdict && verdict.answer) || card.answer || "";
+    const left = `<div>
+      <div class="head">
+        <h2>Question #${card.index}</h2>
+        <span class="pill ${status}">${escapeHtml(QUESTIONS.words[status] || status)}</span>
+        <span class="hint">${place}</span>
+      </div>
+      <div class="req-box"><pre class="req-rule">${escapeHtml(card.question)}</pre></div>
+      <h3>Citations (click to jump in PDF)</h3>
+      <div class="chips">${citesHtml}</div>
+      ${preview}
+      <h3>Your answer (saved to requirements.toml)</h3>
+      <textarea id="q-answer" class="note-area" placeholder="Answer this ambiguity so future revision passes can resolve it...">${escapeHtml(ansVal)}</textarea>
+    </div>`;
+    return `${gateBannerHtml()}<div class="sides">${left}${pdfPaneHtml()}</div>`;
+  },
+  bind(card) { bindPdfPane(card, () => render()); },
+  decide(card, correct) {
+    if (!correct) return { question: card.question, answer: "" };
+    const answer = $("q-answer").value.trim();
+    if (!answer) { flash("Write an answer first."); return null; }
+    return { question: card.question, answer };
+  },
+  said: (v) => v.answer ? "Answer saved" : "Answer cleared",
+};
+
+// ---------------------------------------------------------------------------
 // The page around the tabs.
-const tabs = [FIGURES, TABLES, FORMULAS, TEXTS].map((kind) => new Tab(kind));
+const tabs = [FIGURES, TABLES, FORMULAS, TEXTS, REQUIREMENTS, QUESTIONS].map((kind) => new Tab(kind));
 let tab = tabs.find((t) => `#${t.kind.id}` === location.hash) || tabs[0];
 
 function show(next) {
@@ -786,8 +1009,13 @@ function show(next) {
 
 function render() {
   const { kind, cards, served } = tab;
-  $("tabs").innerHTML = tabs.map((t) => `<button type="button" class="${t === tab ? "on" : ""}">${t.kind.title} ${t.settled()}/${t.cards.length}</button>`).join("");
-  [...$("tabs").children].forEach((button, i) => (button.onclick = () => show(tabs[i])));
+  const s1 = tabs.filter((t) => t.kind.stage !== 2);
+  const s2 = tabs.filter((t) => t.kind.stage === 2);
+  const btn = (t) => `<button type="button" data-tab="${t.kind.id}" class="${t === tab ? "on" : ""}">${t.kind.title} ${t.settled()}/${t.cards.length}</button>`;
+  $("tabs").innerHTML = `<span class="stage-lbl">1. Conversion</span>${s1.map(btn).join("")}<span class="stage-sep"></span><span class="stage-lbl">2. Requirements</span>${s2.map(btn).join("")}`;
+  $("tabs").querySelectorAll("button[data-tab]").forEach((button) => {
+    button.onclick = () => show(tabs.find((t) => t.kind.id === button.dataset.tab));
+  });
   const stale = tab.count("stale");
   $("progress").textContent = `${tab.count("verified")} of ${cards.length} ${tab.word("verified")} · ${tab.count("wrong")} ${tab.word("wrong")}${stale ? ` · ${stale} to recheck` : ""}`;
   $("bar").firstElementChild.style.width = `${cards.length ? (100 * tab.settled()) / cards.length : 0}%`;

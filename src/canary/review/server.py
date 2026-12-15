@@ -10,8 +10,9 @@ from __future__ import annotations
 
 import ipaddress
 import json
+import re
 import socket
-from functools import partial
+from functools import lru_cache, partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -20,12 +21,26 @@ from pydantic import ValidationError
 from canary.review.tabs import ReviewTab
 
 _API = "/api/verdicts/"  # followed by the tab's id
+_PAGE_API = re.compile(r"^/api/page/([1-9]\d*)\.png$")
 _MAX_BODY = 64 * 1024
+_PDF_PAGE_DPI = 130
+
+
+@lru_cache(maxsize=64)
+def _render_pdf_page(pdf_path: str, page_number: int) -> bytes | None:
+    """Render 1-based ``page_number`` of ``pdf_path`` as PNG bytes; None if out of range."""
+    import pymupdf
+
+    with pymupdf.open(pdf_path) as document:
+        if not 1 <= page_number <= len(document):
+            return None
+        return bytes(document[page_number - 1].get_pixmap(dpi=_PDF_PAGE_DPI).tobytes("png"))
 
 
 class _ReviewHandler(SimpleHTTPRequestHandler):
-    def __init__(self, *args, tabs: dict[str, ReviewTab], **kwargs):
+    def __init__(self, *args, tabs: dict[str, ReviewTab], pdf: Path | None = None, **kwargs):
         self.tabs = tabs
+        self.pdf = pdf
         super().__init__(*args, **kwargs)
 
     def _tab(self) -> ReviewTab | None:
@@ -33,17 +48,30 @@ class _ReviewHandler(SimpleHTTPRequestHandler):
         return self.tabs.get(self.path.removeprefix(_API)) if self.path.startswith(_API) else None
 
     def _reply(self, status: int, body: str, content_type: str = "text/plain") -> None:
-        data = body.encode()
+        self._reply_bytes(status, body.encode(), f"{content_type}; charset=utf-8")
+
+    def _reply_bytes(
+        self, status: int, data: bytes, content_type: str, *, cache: str = "no-store"
+    ) -> None:
         self.send_response(status)
-        self.send_header("Content-Type", f"{content_type}; charset=utf-8")
+        self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(data)))
-        self.send_header("Cache-Control", "no-store")
+        self.send_header("Cache-Control", cache)
         self.end_headers()
         self.wfile.write(data)
 
     def do_GET(self) -> None:
+        path = self.path.split("?", 1)[0]
         if tab := self._tab():
             self._reply(200, json.dumps([v.model_dump() for v in tab.load()]), "application/json")
+        elif path == "/spec.pdf" and self.pdf is not None and self.pdf.exists():
+            self._reply_bytes(200, self.pdf.read_bytes(), "application/pdf", cache="private, max-age=300")
+        elif (match := _PAGE_API.match(path)) and self.pdf is not None and self.pdf.exists():
+            png = _render_pdf_page(str(self.pdf.resolve()), int(match.group(1)))
+            if png is None:
+                self._reply(404, "page out of range")
+            else:
+                self._reply_bytes(200, png, "image/png", cache="private, max-age=300")
         else:
             super().do_GET()
 
@@ -86,7 +114,7 @@ def is_private_host(host: str) -> bool:
 
 
 def make_server(
-    root: Path, *, tabs: list[ReviewTab], host: str, port: int
+    root: Path, *, tabs: list[ReviewTab], host: str, port: int, pdf: Path | None = None
 ) -> ThreadingHTTPServer:
     """A server for ``root`` that records the verdicts of each tab.
 
@@ -94,5 +122,5 @@ def make_server(
     """
     if not is_private_host(host):
         raise ValueError(f"{host} is not a private address (loopback, LAN or Tailscale)")
-    handler = partial(_ReviewHandler, directory=str(root), tabs={t.id: t for t in tabs})
+    handler = partial(_ReviewHandler, directory=str(root), tabs={t.id: t for t in tabs}, pdf=pdf)
     return ThreadingHTTPServer((host, port), handler)

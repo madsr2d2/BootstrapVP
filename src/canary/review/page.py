@@ -13,6 +13,7 @@ from __future__ import annotations
 import json
 import re
 import shutil
+from collections.abc import Mapping
 from importlib.resources import as_file, files
 from pathlib import Path
 
@@ -38,6 +39,9 @@ from canary.conversion.table_review import TableProposal, TableVerdict, is_curre
 from canary.conversion.table_review import fingerprint as table_fingerprint
 from canary.conversion.text_review import MissVerdict, miss_status
 from canary.conversion.traceability import Miss
+from canary.mining.chunks import Chunk
+from canary.mining.references import clause_label
+from canary.mining.requirements import read_requirements
 
 KATEX = "katex"
 """The folder of KaTeX, which draws LaTeX: its script, style sheet and fonts."""
@@ -301,7 +305,182 @@ def miss_cards(
     return sorted(cards, key=lambda c: order.index(c["status"]))
 
 
-def write_review_page(out_dir: Path, cards: dict[str, list[dict]]) -> Path:
+def _citation_index(
+    pdf: Path, chunks_dir: Path, conversion_dir: Path
+) -> dict[str, dict]:
+    """Map each citation ID (sentence, Table, Figure, Clause) to its page, text, and page-fraction boxes."""
+    import pymupdf
+
+    sizes: dict[int, tuple[float, float]] = {}
+    if pdf.exists():
+        with pymupdf.open(pdf) as doc:
+            for idx in range(len(doc)):
+                sizes[idx + 1] = (doc[idx].rect.width, doc[idx].rect.height)
+
+    # Load clause records from conversion for bounding boxes.
+    clauses_by_id: dict[str, dict] = {}
+    clauses_json = conversion_dir / "records" / "clauses.json"
+    if clauses_json.exists():
+        for rec in json.loads(clauses_json.read_text()):
+            clauses_by_id[rec["clause_id"]] = rec
+
+    def _norm_boxes(spans: list[dict], page: int) -> list[list[float]]:
+        if page not in sizes:
+            return []
+        w, h = sizes[page]
+        out: list[list[float]] = []
+        for s in spans:
+            if s.get("page") == page and s.get("bbox"):
+                frac = _fractions(tuple(s["bbox"]), w, h)
+                if frac is not None:
+                    out.append(frac)
+        return out
+
+    def _find_boxes(clause_id: str, kind: str, page: int, text: str, cid: str) -> list[list[float]]:
+        rec = clauses_by_id.get(clause_id)
+        if not rec:
+            return []
+        if kind == "figure":
+            num = cid.removeprefix("Figure ").strip()
+            for fig in rec.get("figures", []):
+                if str(fig.get("number")) == num:
+                    if fig.get("bbox") and page in sizes:
+                        w, h = sizes[page]
+                        frac = _fractions(tuple(fig["bbox"]), w, h)
+                        if frac is not None:
+                            return [frac]
+                    return _norm_boxes(fig.get("provenance", []), page)
+        needle = re.sub(r"\s+", " ", text).strip()[:60]
+        for blk in rec.get("blocks", []):
+            if blk.get("page") != page:
+                continue
+            if kind == "table" and blk.get("kind") == "table":
+                if not needle or needle[:25] in re.sub(r"\s+", " ", blk.get("markdown", "")):
+                    return _norm_boxes(blk.get("provenance", []), page)
+            elif kind != "table" and needle:
+                md = re.sub(r"\s+", " ", blk.get("markdown", ""))
+                if needle in md or needle[:30] in md:
+                    return _norm_boxes(blk.get("provenance", []), page)
+        return _norm_boxes(rec.get("heading_provenance", []), page)
+
+    index: dict[str, dict] = {}
+    if chunks_dir.exists():
+        for path in sorted(chunks_dir.glob("*.json")):
+            chunk = Chunk.model_validate_json(path.read_text())
+            for ev in chunk.evidence:
+                if ev.id not in index:
+                    index[ev.id] = {
+                        "id": ev.id,
+                        "page": ev.page,
+                        "text": ev.text,
+                        "boxes": _find_boxes(ev.clause_id, ev.kind, ev.page, ev.text, ev.id),
+                    }
+            for ctx in chunk.context:
+                lbl = clause_label(ctx.clause_id)
+                if lbl not in index:
+                    rec = clauses_by_id.get(ctx.clause_id, {})
+                    index[lbl] = {
+                        "id": lbl,
+                        "page": ctx.page_start,
+                        "text": f"{ctx.clause_id} {ctx.title}",
+                        "boxes": _norm_boxes(rec.get("heading_provenance", []), ctx.page_start),
+                    }
+            for cl in chunk.clauses:
+                lbl = clause_label(cl.clause_id)
+                if lbl not in index:
+                    rec = clauses_by_id.get(cl.clause_id, {})
+                    page = rec.get("page_start", 1)
+                    index[lbl] = {
+                        "id": lbl,
+                        "page": page,
+                        "text": f"{cl.clause_id} {cl.title}",
+                        "boxes": _norm_boxes(rec.get("heading_provenance", []), page),
+                    }
+    return index
+
+
+def requirement_cards(
+    requirements_path: Path, pdf: Path, chunks_dir: Path, conversion_dir: Path
+) -> list[dict]:
+    """One card per Requirement in ``requirements.toml``, with clickable citations and permissions."""
+    if not requirements_path.exists():
+        return []
+    file = read_requirements(requirements_path)
+    cites_index = _citation_index(pdf, chunks_dir, conversion_dir)
+    perms_by_req: dict[str, list[dict]] = {}
+    for perm in file.permission:
+        entry = {"permission": perm.permission, "applies_to": perm.applies_to, "from": perm.cites}
+        for rid in perm.requirements:
+            perms_by_req.setdefault(rid, []).append(entry)
+
+    cards = []
+    for req in file.requirement:
+        citations = [
+            cites_index.get(cid, {"id": cid, "page": req.pages[0] if req.pages else 1, "text": "", "boxes": []})
+            for cid in req.cites
+        ]
+        verdict = (
+            {
+                "id": req.id,
+                "status": req.status,
+                "rejection_reason": req.rejection_reason,
+                "review_note": req.review_note,
+            }
+            if req.status != "needs_review"
+            else None
+        )
+        cards.append(
+            {
+                "id": req.id,
+                "name": req.name,
+                "strength": req.strength,
+                "rule": req.rule,
+                "watches": req.watches,
+                "internal": req.internal,
+                "black_box": req.black_box,
+                "when": req.when,
+                "passes": req.passes,
+                "parameters": req.parameters,
+                "pages": req.pages,
+                "citations": citations,
+                "permissions": perms_by_req.get(req.id, []),
+                "status": req.status,
+                "verdict": verdict,
+            }
+        )
+    return cards
+
+
+def question_cards(
+    requirements_path: Path, pdf: Path, chunks_dir: Path, conversion_dir: Path
+) -> list[dict]:
+    """One card per open question in ``requirements.toml``, with clickable citations."""
+    if not requirements_path.exists():
+        return []
+    file = read_requirements(requirements_path)
+    cites_index = _citation_index(pdf, chunks_dir, conversion_dir)
+    cards = []
+    for idx, q in enumerate(file.question, start=1):
+        citations = [
+            cites_index.get(cid, {"id": cid, "page": 1, "text": "", "boxes": []})
+            for cid in q.cites
+        ]
+        verdict = {"question": q.question, "answer": q.answer} if q.answer.strip() else None
+        cards.append(
+            {
+                "index": idx,
+                "question": q.question,
+                "answer": q.answer,
+                "citations": citations,
+                "verdict": verdict,
+            }
+        )
+    return cards
+
+
+def write_review_page(
+    out_dir: Path, cards: dict[str, list[dict]], *, gate: Mapping[str, object] | None = None
+) -> Path:
     """Write ``index.html`` with each tab's cards, keyed by the tab's id."""
     page = files("canary.review").joinpath("review.html").read_text()
     for tab, listed in cards.items():
@@ -309,6 +488,8 @@ def write_review_page(out_dir: Path, cards: dict[str, list[dict]]) -> Path:
         assert mark in page, f"the page has no {tab} tab"
         # Escape "<" so no caption or cell can close the data island's script element.
         page = page.replace(mark, json.dumps(listed, ensure_ascii=False).replace("<", "\\u003c"))
+    if "/*GATE*/{}" in page:
+        page = page.replace("/*GATE*/{}", json.dumps(gate or {}, ensure_ascii=False).replace("<", "\\u003c"))
     out_dir.mkdir(parents=True, exist_ok=True)
     with as_file(files("canary.review") / "vendor" / KATEX) as katex:
         shutil.copytree(katex, out_dir / KATEX, dirs_exist_ok=True)
