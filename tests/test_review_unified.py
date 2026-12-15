@@ -115,6 +115,12 @@ def test_review_server_writes_requirements_verdicts_directly_to_toml_and_serves_
             assert resp.status == 200 and resp.read(4) == b"%PDF"
         with urllib.request.urlopen(f"{base}/api/page/1.png") as resp:
             assert resp.status == 200 and resp.read(4) == b"\x89PNG"
+
+        # 5. POST /api/done cleanly shuts down the review server to hand back to the agent.
+        status, body = _post_json(f"{base}/api/done", {})
+        assert status == 200 and body == "done"
+        thread.join(timeout=5)
+        assert not thread.is_alive()
     finally:
         server.shutdown()
         server.server_close()
@@ -201,3 +207,29 @@ def test_revise_script_processes_human_notes_and_preserves_accepted_requirements
     assert r1.status == "needs_review" and r1.review_note == ""
     assert r2.status == "accepted"  # untouched!
     assert "Include fire mode 3 s limit." in (tmp_path / "revise/report.md").read_text()
+
+
+def test_top_level_canary_cli_help_and_status(tmp_path, capsys):
+    from canary.cli import main
+
+    assert main([]) == 0
+    out = capsys.readouterr().out
+    assert "Pipeline order" in out and "status" in out and "profile" in out
+
+    # Empty workspace -> suggests profile draft + convert.
+    assert main(["status", "--conversion", str(tmp_path / "conv"), "--chunks", str(tmp_path / "chunks"), "--requirements", str(tmp_path / "req.toml")]) == 0
+    out = capsys.readouterr().out
+    assert "not run yet" in out and "canary profile draft" in out
+
+    # Populated workspace with needs_revision -> suggests revise.py.
+    (tmp_path / "conv").mkdir()
+    record_specification_profile(ISO, tmp_path / "conv")
+    req_path = _sample_requirements(tmp_path / "req.toml")
+    file = read_requirements(req_path)
+    file.requirement[0] = file.requirement[0].model_copy(
+        update={"status": "needs_revision", "review_note": "Fix bound."}
+    )
+    write_requirements(req_path, file)
+    assert main(["status", "--conversion", str(tmp_path / "conv"), "--chunks", str(tmp_path / "chunks"), "--requirements", str(req_path)]) == 0
+    out = capsys.readouterr().out
+    assert "1 accepted, 1 needs_revision" in out and "revise.py" in out

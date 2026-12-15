@@ -64,6 +64,7 @@
   #correct { background: var(--ok); color: #fff; border-color: var(--ok); }
   #mode { font-size: 13px; color: var(--muted); }
   #save { display: none; }
+  #finish { display: none; padding: 6px 12px; border-radius: 6px; border: 1px solid var(--ok); background: var(--ok); color: #fff; cursor: pointer; font-weight: 600; }
   #msg { position: fixed; left: 12px; right: 12px; bottom: 84px; z-index: 4; padding: 10px; border-radius: 6px;
          background: #1f2328; color: #fff; display: none; }
   .converted { white-space: pre-wrap; overflow-wrap: anywhere; background: #fff; border: 1px solid var(--line); padding: 8px; margin: 0; font: inherit; }
@@ -108,6 +109,7 @@
   <nav id="tabs" aria-label="What to review"></nav>
   <select id="filter" aria-label="Which ones to show"></select>
   <button id="save" type="button">Save verdicts</button>
+  <button id="finish" type="button">Finish review → Agent</button>
   <div id="progress"></div>
   <div id="bar"><div></div></div>
   <div id="mode"></div>
@@ -1023,6 +1025,7 @@ function render() {
     ? "Saving each verdict to the review server."
     : `Opened from disk: verdicts stay in this browser until you save them.${tab.unsaved ? " Unsaved changes." : ""}`;
   $("save").style.display = served ? "none" : "inline-block";
+  $("finish").style.display = served ? "inline-block" : "none";
 
   const list = tab.shown();
   const main = $("card");
@@ -1076,6 +1079,16 @@ $("prev").onclick = () => step(-1);
 $("next").onclick = () => step(1);
 $("filter").onchange = () => { tab.filter = $("filter").value; tab.go(0); render(); };
 $("save").onclick = () => { tab.save(); render(); };
+$("finish").onclick = async () => {
+  try {
+    await fetch("api/done", { method: "POST" });
+    $("card").innerHTML = `<div class="done"><h2>Review session finished</h2><p>All verdicts and notes were saved. You can close this tab and return to your agent.</p></div>`;
+    $("finish").disabled = true;
+    flash("Handed back to agent.");
+  } catch (_) {
+    flash("Could not reach the review server.");
+  }
+};
 window.addEventListener("beforeunload", (e) => { if (tabs.some((t) => t.unsaved)) e.preventDefault(); });
 
 Promise.all(tabs.map((t) => t.start())).then(() => show(tab));

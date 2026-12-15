@@ -12,6 +12,7 @@ import ipaddress
 import json
 import re
 import socket
+import threading
 from functools import lru_cache, partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -76,6 +77,10 @@ class _ReviewHandler(SimpleHTTPRequestHandler):
             super().do_GET()
 
     def do_POST(self) -> None:
+        if self.path.split("?", 1)[0] == "/api/done":
+            self._reply(200, "done")
+            threading.Thread(target=self.server.shutdown, daemon=True).start()
+            return
         tab = self._tab()
         if tab is None:
             self._reply(404, "not found")

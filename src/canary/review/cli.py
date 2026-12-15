@@ -243,6 +243,20 @@ def main(argv: list[str] | None = None) -> int:
             pass
         finally:
             server.server_close()
+        if args.requirements.exists():
+            from canary.mining.requirements import read_requirements
+
+            reqs = read_requirements(args.requirements)
+            counts = {
+                s: sum(r.status == s for r in reqs.requirement)
+                for s in ("accepted", "needs_revision", "rejected", "needs_review")
+            }
+            answered = sum(bool(q.answer.strip()) for q in reqs.question)
+            print(
+                f"Review finished: {counts['accepted']} accepted, "
+                f"{counts['needs_revision']} needs_revision, {counts['rejected']} rejected, "
+                f"{counts['needs_review']} needs_review; {answered}/{len(reqs.question)} questions answered."
+            )
     return 0
 
 
