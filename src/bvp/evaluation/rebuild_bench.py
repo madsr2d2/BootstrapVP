@@ -138,7 +138,9 @@ class BenchReport:
 
 # ── Deterministic LaTeX structural comparator ────────────────────────────────────────
 
-_FONT_CMD = re.compile(r"\\(?:text|mathrm|mathit|mathbf|operatorname)\{([^{}]*)\}")
+_FONT_CMD = re.compile(
+    r"\\(?:text|mathrm|mathit|mathbf|mathfrak|mathcal|mathbb|operatorname)\s*\{([^{}]*)\}"
+)
 _SPACING_CMD = re.compile(r"\\(?:left|right|displaystyle|textstyle|quad|qquad|[,;! ])")
 _SINGLE_SCRIPT_BRACE = re.compile(r"([_^])\{([A-Za-z0-9])\}")
 
@@ -154,6 +156,8 @@ def canonical_latex(latex: str) -> str:
     while prev != s:
         prev = s
         s = _FONT_CMD.sub(r"\1", s)
+        # Strip redundant braces around a single token or \frac{...}{...}
+        s = re.sub(r"\{\s*([A-Za-z0-9])\s*\}", r"\1", s)
     s = _SPACING_CMD.sub("", s)
     s = (
         s.replace(r"\le ", r"\leq ")
@@ -168,6 +172,8 @@ def canonical_latex(latex: str) -> str:
     )
     s = re.sub(r"\s+", "", s)
     s = _SINGLE_SCRIPT_BRACE.sub(r"\1\2", s)
+    # Strip redundant outer braces around \frac{...}{...}, e.g. {\frac{a}{b}} -> \frac{a}{b}
+    s = re.sub(r"\{\\frac(\{[^{}]*\}\{[^{}]*\})\}", r"\\frac\1", s)
     return s
 
 
@@ -717,21 +723,38 @@ def main(argv: list[str] | None = None) -> int:
         prog="bvp bench",
         description="Benchmark Table and formula rebuild rules against rivals and docling.",
     )
+    parser.add_argument(
+        "--pdf-parse-bench",
+        action="store_true",
+        help="Download and benchmark on piushorn/pdf-parse-bench instead of the synthetic suite",
+    )
+    parser.add_argument("--docs", type=int, default=10, help="PDFs per split for --pdf-parse-bench")
     parser.add_argument("--per-feature", type=int, default=3)
     parser.add_argument("--skip-docling", action="store_true", help="Skip docling (fast mode)")
     parser.add_argument("--skip-iso", action="store_true", help="Skip local ISO 11898-1 check")
-    parser.add_argument("--out", type=Path, default=DEFAULT_METRICS)
+    parser.add_argument("--out", type=Path, default=None)
     args = parser.parse_args(argv)
 
+    if args.pdf_parse_bench:
+        from bvp.evaluation.pdf_parse_bench import DEFAULT_OUT, main as external_main
+
+        ext_args = ["--docs", str(args.docs)]
+        if args.out is not None:
+            ext_args += ["--out", str(args.out)]
+        else:
+            ext_args += ["--out", str(DEFAULT_OUT)]
+        return external_main(ext_args)
+
+    out_path = args.out or DEFAULT_METRICS
     metrics = run_benchmark(
         per_feature=args.per_feature,
         include_docling=not args.skip_docling,
         include_iso=not args.skip_iso,
     )
-    args.out.parent.mkdir(parents=True, exist_ok=True)
-    args.out.write_text(json.dumps(metrics, indent=2) + "\n", encoding="utf-8")
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    out_path.write_text(json.dumps(metrics, indent=2) + "\n", encoding="utf-8")
     _print_summary(metrics)
-    print(f"\nWrote {args.out}")
+    print(f"\nWrote {out_path}")
     return 0
 
 

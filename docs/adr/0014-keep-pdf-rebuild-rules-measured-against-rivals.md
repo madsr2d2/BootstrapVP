@@ -43,9 +43,23 @@ Both `dev` and `held_out` splits produced identical counts:
 | **Formulas — `bvp_rules`** | **14** | **0** | **0** |
 | Formulas — `docling` (raw) | 0 | 0 | 14 |
 
+### Open-source third-party LaTeX benchmark: `piushorn/pdf-parse-bench` (`metrics/pdf-parse-bench.json`, 5 PDFs/split)
+
+Running `uv run bvp bench --pdf-parse-bench --docs 5` on real `pdflatex`-compiled academic PDFs exposed a real bug in `rebuild_tables._ruled`: tables with internal vertical rules (`\begin{tabular}{c|c|c}`) and no outer left/right border silently dropped the outer columns because `_holds_all` only checked the interior rule bounding box instead of the full table box. Checking the union of `table_box` and the rules fixed all three silent column-drop failures into clean refusals.
+
+| Extractor | Matched | Right | Refused | Wrong |
+| :-- | --: | --: | --: | --: |
+| **Tables — `bvp_rules`** | 19 | **1** | **17** | **1*** |
+| Tables — `pymupdf` (`find_tables`) | 19 | 1 | 0 | 18 |
+| Tables — `docling` | 19 | 6 | 0 | 13 |
+| **Formulas — `bvp_rules`** | 30 | **5** | **25** | **0** |
+| Formulas — `docling` | 30 | 16 | 0 | 14 |
+
+*\*The single remaining Table "wrong" (`002.pdf`, 12×4) is a LaTeX math-symbol reference table where `bvp_rules` extracted all 12×4 cells accurately as printed Unicode glyphs, while the ground-truth LaTeX contained `\verb"..."` and command names.*
+
 ## Decision
 
-Keep `bvp_rules` for both Tables and formulas. Neither `pymupdf` nor `docling` comes close on merged cells, subscripts/superscripts, or refusal discipline: both silently return wrong grids on over a third of ISO 11898-1 Tables and over half of the synthetic Tables, whereas `bvp_rules` achieves **0 wrong** across `dev`, `held_out`, and ISO 11898-1.
+Keep `bvp_rules` for both Tables and formulas, with docling as the fallback whenever `bvp_rules` refuses. Neither `pymupdf` nor `docling` matches `bvp_rules`'s refusal discipline: on academic LaTeX tables and formulas (`pdf-parse-bench`), `bvp_rules` safely refuses booktabs/partial-rule tables and complex math (sums, integrals, Greek, matrices) so docling's reading stays marked as parser output, rather than silently returning wrong grids or LaTeX. On fully ruled technical-standard tables and supported formulas (ISO 11898-1 and the synthetic suite), `bvp_rules` achieves **0 wrong** and outperforms both rivals.
 
 ## Consequences
 

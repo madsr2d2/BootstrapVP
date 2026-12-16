@@ -63,3 +63,24 @@ def test_bench_cli_writes_metrics_json(tmp_path):
     assert set(data["formulas"]) == {"dev", "held_out"}
     assert data["tables"]["held_out"]["bvp_rules"]["total"]["wrong"] == 0
     assert data["formulas"]["held_out"]["bvp_rules"]["total"]["wrong"] == 0
+
+
+def test_parse_latex_tabular_handles_spans_and_rules():
+    from bvp.evaluation.pdf_parse_bench import parse_latex_tabular
+
+    latex = r"""
+    \begin{tabular}{|l|c|c|}
+    \hline
+    \textbf{Class} & \multicolumn{2}{c|}{Metrics} \\
+    \hline
+    \multirow{2}{*}{A} & 0.89 & 0.87 \\
+    \cline{2-3}
+    & 0.91 & 0.92 \\
+    \hline
+    \end{tabular}
+    """
+    assert parse_latex_tabular(latex) == [
+        ["Class", "Metrics", "<"],
+        ["A", "0.89", "0.87"],
+        ["^", "0.91", "0.92"],
+    ]

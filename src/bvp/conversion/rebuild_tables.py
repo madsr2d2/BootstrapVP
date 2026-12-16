@@ -47,7 +47,7 @@ def rebuilt_grid(layer: TextLayer, page: int, box: BBox) -> tuple[Grid, list[Cel
     across = [r for r in rules if r.across]
     down = [r for r in rules if not r.across]
     if across and down:
-        return _ruled(layer, page, across, down)
+        return _ruled(layer, page, box, across, down)
     return None if rules else _unruled(layer, page, box)
 
 
@@ -77,7 +77,7 @@ def _holds_all(layer: TextLayer, page: int, box: BBox, cells: list[Cell]) -> boo
 
 
 def _ruled(
-    layer: TextLayer, page: int, across: list[Rule], down: list[Rule]
+    layer: TextLayer, page: int, table_box: BBox, across: list[Rule], down: list[Rule]
 ) -> tuple[Grid, list[Cell]] | None:
     xs, ys = _merged([r.x0 for r in down]), _merged([r.y0 for r in across])
     rows, columns = len(ys) - 1, len(xs) - 1
@@ -123,7 +123,13 @@ def _ruled(
             return None
     # Where a line is drawn twice, a row with nothing of its own stands between the two.
     grid = [row for row in grid if any(c and c not in MARKS for c in row)]
-    if not grid or not _holds_all(layer, page, (xs[0], ys[0], xs[-1], ys[-1]), cells):
+    full_box = (
+        min(table_box[0], xs[0]),
+        min(table_box[1], ys[0]),
+        max(table_box[2], xs[-1]),
+        max(table_box[3], ys[-1]),
+    )
+    if not grid or not _holds_all(layer, page, full_box, cells):
         return None
     return grid, cells
 

@@ -221,3 +221,18 @@ def test_thin_filled_boxes_work_as_table_borders_and_fraction_bars(tmp_path):
     assert rebuilt_latex(layer, 2, FORMULA_BOX) == (
         r"t_{\text{bit}} < \frac{\mathit{SJW}(N)}{2 \times 10} - x^{2} \tag{3}"
     )
+
+
+def test_partial_vertical_rules_without_outer_borders_are_refused(tmp_path):
+    # LaTeX tabular{c|c|c} has internal vertical rules only: outer columns stand outside them.
+    lines = [
+        (80, 100, 320, 100), (80, 120, 320, 120), (80, 140, 320, 140),
+        (160, 100, 160, 140), (240, 100, 240, 140),
+    ]
+    texts = [
+        (90, 114, "Left"), (170, 114, "Mid"), (250, 114, "Right"),
+        (90, 134, "1"), (170, 134, "2"), (250, 134, "3"),
+    ]
+    layer = draw(tmp_path / "partial.pdf", texts, lines)
+
+    assert grid_of(layer) is None
