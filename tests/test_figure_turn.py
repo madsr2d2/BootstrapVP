@@ -3,7 +3,7 @@
 import pymupdf
 import pytest
 
-from canary.conversion.figure_turn import turn_image, upright_turn
+from bvp.conversion.figure_turn import turn_image, upright_turn
 
 LABELS = ["Arbitration field", "Control field", "Data field", "Door closed", "Lamp dark"]
 

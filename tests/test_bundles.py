@@ -1,29 +1,29 @@
-"""``canary-bundle``: what Mining reads for each Clause, on synthetic conversions."""
+"""``bvp-bundle``: what Mining reads for each Clause, on synthetic conversions."""
 
 import json
 from pathlib import Path
 
 import pytest
 
-from canary.conversion.clause_gate import (
+from bvp.conversion.clause_gate import (
     write_formula_review,
     write_numbering,
     write_table_review,
     write_traceability,
 )
-from canary.conversion.clause_numbering import NumberingFault
-from canary.conversion.export import write_records
-from canary.conversion.figure_crops import FigureCrop, write_figure_crops
-from canary.conversion.figure_review import Verdict, record_verdict
-from canary.conversion.records import Block, ClauseRecord, FigureEntry
-from canary.conversion.specification_profile import (
+from bvp.conversion.clause_numbering import NumberingFault
+from bvp.conversion.export import write_records
+from bvp.conversion.figure_crops import FigureCrop, write_figure_crops
+from bvp.conversion.figure_review import Verdict, record_verdict
+from bvp.conversion.records import Block, ClauseRecord, FigureEntry
+from bvp.conversion.specification_profile import (
     SPECIFICATION_PROFILE_JSON,
     record_specification_profile,
 )
-from canary.conversion.table_registry import RegisteredTable
-from canary.conversion.table_review import TableVerdict, fingerprint, record_table_verdict
-from canary.conversion.traceability import Miss, TraceabilityReport
-from canary.mining.cli import main
+from bvp.conversion.table_registry import RegisteredTable
+from bvp.conversion.table_review import TableVerdict, fingerprint, record_table_verdict
+from bvp.conversion.traceability import Miss, TraceabilityReport
+from bvp.mining.cli import main
 from specification_profiles import ISO
 from table_fixtures import clause, table, text
 
@@ -31,7 +31,7 @@ BITS = [["SOF", "1"], ["ACK", "2"]]
 
 
 class Conversion:
-    """What ``canary-convert`` and the human reviews leave on disk."""
+    """What ``bvp-convert`` and the human reviews leave on disk."""
 
     def __init__(self, root: Path):
         self.root = root
@@ -187,7 +187,7 @@ def test_a_stale_conversion_leaves_no_bundles(spec, capsys):
 
 def test_without_a_conversion_the_command_says_what_to_run(spec, capsys):
     assert spec.bundle() == 2
-    assert "canary-convert" in capsys.readouterr().err
+    assert "bvp-convert" in capsys.readouterr().err
 
 
 def test_a_conversion_with_no_recorded_specification_profile_has_to_be_redone(spec, capsys):
@@ -195,7 +195,7 @@ def test_a_conversion_with_no_recorded_specification_profile_has_to_be_redone(sp
     (spec.conversion / SPECIFICATION_PROFILE_JSON).unlink()
 
     assert spec.bundle() == 2
-    assert "run canary-convert again" in capsys.readouterr().err
+    assert "run bvp-convert again" in capsys.readouterr().err
 
 
 # -- Resolving references ---------------------------------------------------------

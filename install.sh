@@ -1,19 +1,19 @@
 #!/usr/bin/env sh
-# Install canary CLI and agent skills (works on macOS and Linux).
+# Install BootstrapVP (bvp) CLI and agent skills (works on macOS and Linux).
 #
-#   curl -fsSL https://raw.githubusercontent.com/madsr2d2/canary/main/install.sh | sh
+#   curl -fsSL https://raw.githubusercontent.com/madsr2d2/BootstrapVP/main/install.sh | sh
 #
 # Optional environment variables:
-#   CANARY_HOME        Where to clone canary (default: ~/.local/share/canary)
-#   CANARY_REPO        Git repository URL (default: https://github.com/madsr2d2/canary.git)
-#   CANARY_REF         Branch or tag to install (default: main)
-#   CANARY_SKIP_SKILLS Set to 1 to skip linking skills into ~/.agents/skills and ~/.claude/skills
+#   BVP_HOME        Where to clone BootstrapVP (default: ~/.local/share/bvp)
+#   BVP_REPO        Git repository URL (default: https://github.com/madsr2d2/BootstrapVP.git)
+#   BVP_REF         Branch or tag to install (default: main)
+#   BVP_SKIP_SKILLS Set to 1 to skip linking skills into ~/.agents/skills and ~/.claude/skills
 
 set -eu
 
-REPO="${CANARY_REPO:-https://github.com/madsr2d2/canary.git}"
-REF="${CANARY_REF:-main}"
-CANARY_HOME="${CANARY_HOME:-$HOME/.local/share/canary}"
+REPO="${BVP_REPO:-https://github.com/madsr2d2/BootstrapVP.git}"
+REF="${BVP_REF:-main}"
+BVP_HOME="${BVP_HOME:-$HOME/.local/share/bvp}"
 
 info() { printf '\033[1;34m==>\033[0m %s\n' "$1"; }
 warn() { printf '\033[1;33mwarn:\033[0m %s\n' "$1" >&2; }
@@ -34,40 +34,40 @@ if ! command -v uv >/dev/null 2>&1; then
 fi
 need_cmd uv
 
-# 2. Clone or update canary checkout.
-if [ -d "$CANARY_HOME/.git" ]; then
-    info "Updating canary in $CANARY_HOME ($REF)..."
-    git -C "$CANARY_HOME" fetch --quiet origin "$REF"
-    git -C "$CANARY_HOME" checkout --quiet "$REF"
-    git -C "$CANARY_HOME" pull --ff-only --quiet origin "$REF" || warn "Could not fast-forward $CANARY_HOME; using local checkout."
+# 2. Clone or update BootstrapVP checkout.
+if [ -d "$BVP_HOME/.git" ]; then
+    info "Updating BootstrapVP in $BVP_HOME ($REF)..."
+    git -C "$BVP_HOME" fetch --quiet origin "$REF"
+    git -C "$BVP_HOME" checkout --quiet "$REF"
+    git -C "$BVP_HOME" pull --ff-only --quiet origin "$REF" || warn "Could not fast-forward $BVP_HOME; using local checkout."
 else
-    info "Cloning canary into $CANARY_HOME..."
-    mkdir -p "$(dirname "$CANARY_HOME")"
-    git clone --quiet --branch "$REF" "$REPO" "$CANARY_HOME"
+    info "Cloning BootstrapVP into $BVP_HOME..."
+    mkdir -p "$(dirname "$BVP_HOME")"
+    git clone --quiet --branch "$REF" "$REPO" "$BVP_HOME"
 fi
 
-# 3. Install canary CLI tools onto PATH via uv (auto-fetches Python 3.12 if needed).
-info "Installing canary CLI (Python 3.12 via uv)..."
-uv tool install --python 3.12 --force --editable "$CANARY_HOME"
+# 3. Install bvp CLI tools onto PATH via uv (auto-fetches Python 3.12 if needed).
+info "Installing bvp CLI (Python 3.12 via uv)..."
+uv tool install --python 3.12 --force --editable "$BVP_HOME"
 
 # 4. Link agent skills for Antigravity (agy), Claude Code, OpenCode, etc.
-if [ "${CANARY_SKIP_SKILLS:-0}" != "1" ]; then
+if [ "${BVP_SKIP_SKILLS:-0}" != "1" ]; then
     for target in "$HOME/.agents/skills" "$HOME/.claude/skills"; do
         mkdir -p "$target"
-        ln -sfn "$CANARY_HOME/skills/canary" "$target/canary"
-        ln -sfn "$CANARY_HOME/skills/canary-derive" "$target/canary-derive"
+        ln -sfn "$BVP_HOME/skills/bvp" "$target/bvp"
+        ln -sfn "$BVP_HOME/skills/bvp-derive" "$target/bvp-derive"
     done
-    info "Linked skills (canary, canary-derive) into ~/.agents/skills and ~/.claude/skills"
+    info "Linked skills (bvp, bvp-derive) into ~/.agents/skills and ~/.claude/skills"
 fi
 
 echo ""
-printf '\033[1;32m✓ canary installed successfully!\033[0m\n'
+printf '\033[1;32m✓ BootstrapVP (bvp) installed successfully!\033[0m\n'
 echo ""
 echo "Make sure ~/.local/bin is on your PATH, then try:"
-echo "  canary --help"
-echo "  canary status"
+echo "  bvp --help"
+echo "  bvp status"
 echo ""
 echo "Or open your coding agent (agy, claude, opencode) in a project directory and ask:"
-echo '  "Use the canary skill to onboard my-spec.pdf"'
+echo '  "Use the bvp skill to onboard my-spec.pdf"'
 echo ""
-echo "Checkout & skill scripts live at: $CANARY_HOME"
+echo "Checkout & skill scripts live at: $BVP_HOME"

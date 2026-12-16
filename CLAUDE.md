@@ -2,7 +2,7 @@
 
 ### Issue tracker
 
-Issues are tracked in GitHub Issues (`madsr2d2/canary`) via the `gh` CLI. See `docs/agents/issue-tracker.md`.
+Issues are tracked in GitHub Issues (`madsr2d2/BootstrapVP`) via the `gh` CLI. See `docs/agents/issue-tracker.md`.
 
 ### Triage labels
 

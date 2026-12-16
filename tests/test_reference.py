@@ -1,6 +1,6 @@
 """Conversion scoring's yardstick, built from the PDF's own raw page text."""
 
-from canary.evaluation.reference import ReferenceFigure, TocEntry, build_reference
+from bvp.evaluation.reference import ReferenceFigure, TocEntry, build_reference
 from specification_profiles import ISO
 
 CONTENTS = "\n".join(

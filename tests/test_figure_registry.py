@@ -1,9 +1,9 @@
 """The Figure registry: each Figure's caption, page and region, with docling's agreement."""
 
-from canary.conversion.figure_registry import build_registry
-from canary.conversion.figure_regions import FigureRegion
-from canary.conversion.records import ClauseRecord, FigureEntry
-from canary.conversion.specification_profile import FigureNumber
+from bvp.conversion.figure_registry import build_registry
+from bvp.conversion.figure_regions import FigureRegion
+from bvp.conversion.records import ClauseRecord, FigureEntry
+from bvp.conversion.specification_profile import FigureNumber
 
 
 def region(number: int, page: int, bbox) -> FigureRegion:

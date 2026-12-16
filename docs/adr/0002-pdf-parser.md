@@ -1,6 +1,6 @@
 # docling with formula enrichment is the Conversion parser
 
-We convert Specifications with docling 2.158 (`do_ocr=False`, `TableFormerMode.ACCURATE`, picture images on, formula enrichment on), run on CPU. The choice comes from a scored bake-off on ISO 11898-1 (90 pages, 97 Clauses in its contents, 43 Figures, 60 NOTE/EXAMPLE blocks), rerun with `uv run canary-bakeoff`; scores are in `metrics/bakeoff.json`.
+We convert Specifications with docling 2.158 (`do_ocr=False`, `TableFormerMode.ACCURATE`, picture images on, formula enrichment on), run on CPU. The choice comes from a scored bake-off on ISO 11898-1 (90 pages, 97 Clauses in its contents, 43 Figures, 60 NOTE/EXAMPLE blocks), rerun with `uv run bvp-bakeoff`; scores are in `metrics/bakeoff.json`.
 
 | Candidate | Wall time | Clause IDs | Titles | Start pages | Words vs PDF | Informative | Figure recall | Caption anchoring² |
 | :-- | --: | --: | --: | --: | --: | --: | --: | --: |

@@ -4,7 +4,7 @@ ISO 11898-1 prints a term's number (`3.34`) on a line of its own, above the term
 
 ## Headings
 
-`canary.conversion.clause_headings` decides from the PDF what opens a Clause, whatever the parser labels it. A Clause ID is a heading where:
+`bvp.conversion.clause_headings` decides from the PDF what opens a Clause, whatever the parser labels it. A Clause ID is a heading where:
 
 - it is printed in bold, with nothing but bold print beside it;
 - it starts at the left margin of the running text, taken as where most lines start, for odd and even pages separately (an Annex's heading may be centred instead);
@@ -14,7 +14,7 @@ A number read on its own takes the bold print right below it as its title, so th
 
 ## The numbering check
 
-`canary-convert` compares the records with the printed headings and the contents list, and writes every Numbering fault to `numbering.json`. Each is charged to the Clause it makes wrong:
+`bvp-convert` compares the records with the printed headings and the contents list, and writes every Numbering fault to `numbering.json`. Each is charged to the Clause it makes wrong:
 
 | Fault | Charged to |
 | :-- | :-- |
@@ -31,7 +31,7 @@ The Clause gate refuses every Clause with a fault, and all of them if the check 
 
 - **A fault cannot be explained**, unlike a Traceability miss. An explanation would let a wrong Clause ID into a permanent Requirement ID. Conversion must be repaired.
 - **A record whose heading is not recognised is refused, not merged away.** The rules may be wrong about a heading, and dropping it would move its text to another Clause in silence.
-- **Scoring does not use the printed headings.** `canary-score` still judges the parser's own output (ADR 0010), so no candidate's scores change. `clause_numbering` in the metrics counts the records, printed headings and faults of the default profile.
+- **Scoring does not use the printed headings.** `bvp-score` still judges the parser's own output (ADR 0010), so no candidate's scores change. `clause_numbering` in the metrics counts the records, printed headings and faults of the default profile.
 
 - **A fault charged to the front matter refuses no Clause.** It means the first Clause is missing, and Mining never reads the front matter.
 

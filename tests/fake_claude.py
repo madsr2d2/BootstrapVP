@@ -1,4 +1,4 @@
-"""A ``claude`` that replies what the test says, for the canary-derive skill's scripts."""
+"""A ``claude`` that replies what the test says, for the bvp-derive skill's scripts."""
 
 import json
 import os
@@ -6,7 +6,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-SKILL = Path(__file__).resolve().parents[1] / "skills/canary-derive"
+SKILL = Path(__file__).resolve().parents[1] / "skills/bvp-derive"
 CLAUDE = """#!{python}
 import json, pathlib, sys
 root = pathlib.Path({root!r})

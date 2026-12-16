@@ -1,4 +1,4 @@
-"""``canary-ground``: derived Requirements in, ``requirements.toml`` and findings out, on synthetic
+"""``bvp-ground``: derived Requirements in, ``requirements.toml`` and findings out, on synthetic
 Chunks of a Specification about doors."""
 
 import json
@@ -9,11 +9,11 @@ from pathlib import Path
 
 import pytest
 
-from canary.conversion.specification_profile import record_specification_profile
-from canary.mining.bundles import BundleBlock, BundleClause, BundleFigure, ClauseBundle
-from canary.mining.chunks_cli import main as write_chunks
-from canary.mining.ground_cli import main
-from canary.mining.render import write_bundles
+from bvp.conversion.specification_profile import record_specification_profile
+from bvp.mining.bundles import BundleBlock, BundleClause, BundleFigure, ClauseBundle
+from bvp.mining.chunks_cli import main as write_chunks
+from bvp.mining.ground_cli import main
+from bvp.mining.render import write_bundles
 from specification_profiles import ISO, WISHBONE
 
 
@@ -486,7 +486,7 @@ def test_metrics_hold_counts_only(deriving):
 
 def test_without_chunks_or_a_readable_answer_nothing_is_written(deriving, capsys):
     assert deriving.ground() == 2
-    assert "canary-chunks" in capsys.readouterr().err
+    assert "bvp-chunks" in capsys.readouterr().err
 
     deriving.chunks(clause("6.2", "It shall stop."))
     assert deriving.ground(of="7") == 2
@@ -507,7 +507,7 @@ def test_runs_at_the_same_time_lose_nothing(deriving):
         answer = deriving.root / f"{n}.json"
         answer.write_text(json.dumps({"requirements": [requirement(f"{n}-1")]}))
         arguments = deriving.arguments(answer, str(n))
-        runs.append(subprocess.Popen([sys.executable, "-m", "canary.mining.ground_cli", *arguments]))
+        runs.append(subprocess.Popen([sys.executable, "-m", "bvp.mining.ground_cli", *arguments]))
     assert [run.wait() for run in runs] == [0] * len(runs)
     assert deriving.ids() == [f"R{n}" for n in numbers]
 
@@ -517,7 +517,7 @@ def test_regrounding_preserves_human_answers_to_open_questions(deriving):
     question = {"question": "How fast?", "from": ["6.2-1"]}
     deriving.ground(requirement("6.2-1"), questions=[question])
 
-    from canary.mining.requirements import read_requirements, write_requirements
+    from bvp.mining.requirements import read_requirements, write_requirements
 
     req_file = read_requirements(deriving.requirements)
     req_file.question[0] = req_file.question[0].model_copy(update={"answer": "Within 5 s."})

@@ -7,16 +7,16 @@ import urllib.request
 
 import pytest
 
-from canary.conversion.figure_registry import RegisteredFigure
-from canary.conversion.figure_review import fingerprint, load_verdicts, pairing_fingerprint
-from canary.conversion.table_registry import RegisteredTable
-from canary.conversion.table_review import fingerprint as table_fingerprint
-from canary.conversion.table_review import load_table_verdicts
-from canary.conversion.text_review import load_miss_verdicts
-from canary.conversion.traceability import Miss
-from canary.review.cli import import_saved
-from canary.review.tabs import figure_tab, miss_tab, table_tab
-from canary.review.server import is_private_host, make_server
+from bvp.conversion.figure_registry import RegisteredFigure
+from bvp.conversion.figure_review import fingerprint, load_verdicts, pairing_fingerprint
+from bvp.conversion.table_registry import RegisteredTable
+from bvp.conversion.table_review import fingerprint as table_fingerprint
+from bvp.conversion.table_review import load_table_verdicts
+from bvp.conversion.text_review import load_miss_verdicts
+from bvp.conversion.traceability import Miss
+from bvp.review.cli import import_saved
+from bvp.review.tabs import figure_tab, miss_tab, table_tab
+from bvp.review.server import is_private_host, make_server
 
 FIGURE = RegisteredFigure(
     number=9,

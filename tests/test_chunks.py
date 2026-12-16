@@ -1,17 +1,17 @@
-"""``canary-chunks``: which Clauses are read together, and what can be cited, on synthetic bundles."""
+"""``bvp-chunks``: which Clauses are read together, and what can be cited, on synthetic bundles."""
 
 import json
 from pathlib import Path
 
 import pytest
 
-from canary.conversion.specification_profile import record_specification_profile
-from canary.mining.bundles import (
+from bvp.conversion.specification_profile import record_specification_profile
+from bvp.mining.bundles import (
     BundleBlock, BundleClause, BundleFigure, BundleTable, ClauseBundle, Omission,
 )  # fmt: skip
-from canary.mining.chunks import sentences
-from canary.mining.chunks_cli import main
-from canary.mining.render import write_bundles
+from bvp.mining.chunks import sentences
+from bvp.mining.chunks_cli import main
+from bvp.mining.render import write_bundles
 from specification_profiles import ISO, WISHBONE
 
 GRID = [["Field", "Size"], ["ID", "11"]]

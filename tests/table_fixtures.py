@@ -4,8 +4,8 @@ from pathlib import Path
 
 import pymupdf
 
-from canary.conversion.grid import MARKS, Grid, pipe_table
-from canary.conversion.records import Block, Cell, ClauseRecord, Span
+from bvp.conversion.grid import MARKS, Grid, pipe_table
+from bvp.conversion.records import Block, Cell, ClauseRecord, Span
 
 LEFT, RIGHT = 72.0, 523.0
 

@@ -3,9 +3,9 @@
 import pytest
 from pydantic import ValidationError
 
-from canary.conversion.records import Span
-from canary.conversion.table_registry import RegisteredTable, build_table_registry
-from canary.conversion.table_review import (
+from bvp.conversion.records import Span
+from bvp.conversion.table_registry import RegisteredTable, build_table_registry
+from bvp.conversion.table_review import (
     TableVerdict,
     apply_table_review,
     fingerprint,
@@ -16,8 +16,8 @@ from canary.conversion.table_review import (
     table_status,
     verified_table_regions,
 )
-from canary.conversion.text_layer import load_text_layer
-from canary.conversion.traceability import check_traceability
+from bvp.conversion.text_layer import load_text_layer
+from bvp.conversion.traceability import check_traceability
 from table_fixtures import box, clause, make_pdf, table, text
 from specification_profiles import ISO
 

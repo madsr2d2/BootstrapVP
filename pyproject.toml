@@ -1,7 +1,7 @@
 [project]
-name = "canary"
+name = "bootstrap-vp"
 version = "0.1.0"
-description = "Turns protocol Specifications into traceable, provably-checked Requirements for cocotb / PyUVM testbenches"
+description = "Bootstrap audited Verification Plans from technical specification PDFs"
 authors = [{ name = "madsr2d2" }]
 requires-python = ">=3.12,<3.13"
 dependencies = [
@@ -18,14 +18,14 @@ dependencies = [
 ]
 
 [project.scripts]
-canary = "canary.cli:main"
-canary-score = "canary.evaluation.cli:main"
-canary-review = "canary.review.cli:main"
-canary-profile = "canary.conversion.profile_tools:main"
-canary-convert = "canary.conversion.cli:main"
-canary-bundle = "canary.mining.cli:main"
-canary-chunks = "canary.mining.chunks_cli:main"
-canary-ground = "canary.mining.ground_cli:main"
+bvp = "bvp.cli:main"
+bvp-score = "bvp.evaluation.cli:main"
+bvp-review = "bvp.review.cli:main"
+bvp-profile = "bvp.conversion.profile_tools:main"
+bvp-convert = "bvp.conversion.cli:main"
+bvp-bundle = "bvp.mining.cli:main"
+bvp-chunks = "bvp.mining.chunks_cli:main"
+bvp-ground = "bvp.mining.ground_cli:main"
 
 [dependency-groups]
 dev = [
@@ -49,9 +49,12 @@ addopts = "-ra"
 
 [tool.pyright]
 include = ["src", "tests", "skills"]
-extraPaths = ["skills/canary-derive"]
+extraPaths = ["skills/bvp-derive"]
 pythonVersion = "3.12"
 typeCheckingMode = "standard"
+
+[tool.uv.build-backend]
+module-name = "bvp"
 
 [build-system]
 requires = ["uv_build>=0.13.14,<0.14.0"]

@@ -1,4 +1,4 @@
-"""The canary-derive skill's join.py, against a ``claude`` that replies what the test says."""
+"""The bvp-derive skill's join.py, against a ``claude`` that replies what the test says."""
 
 import json
 import subprocess
@@ -6,10 +6,10 @@ from pathlib import Path
 
 import pytest
 
-from canary.conversion.specification_profile import record_specification_profile
-from canary.mining.bundles import BundleBlock, BundleClause, ClauseBundle
-from canary.mining.chunks_cli import main as write_chunks
-from canary.mining.render import write_bundles
+from bvp.conversion.specification_profile import record_specification_profile
+from bvp.mining.bundles import BundleBlock, BundleClause, ClauseBundle
+from bvp.mining.chunks_cli import main as write_chunks
+from bvp.mining.render import write_bundles
 from fake_claude import FakeClaude, derived, requirement
 from specification_profiles import ISO
 
@@ -275,8 +275,8 @@ def test_a_chunk_that_is_not_derived_is_named(skill):
     assert done.returncode == 2 and "Chunk 002 is not derived yet" in done.stderr
 
 
-def test_the_joined_answer_is_what_canary_ground_takes(skill):
-    from canary.mining.ground_cli import main as ground
+def test_the_joined_answer_is_what_bvp_ground_takes(skill):
+    from bvp.mining.ground_cli import main as ground
 
     skill.run(match(["001/R1", "002/R1"]), BOTH, verdicts("M1"))
     answer = skill.root / "join/answer.json"

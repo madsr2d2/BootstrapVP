@@ -4,10 +4,10 @@ from pathlib import Path
 
 import pymupdf
 
-from canary.conversion.records import Block, ClauseRecord, FigureEntry, Span
-from canary.conversion.repairs import repair_misses, without_running_lines
-from canary.conversion.text_layer import load_text_layer
-from canary.conversion.traceability import PrintedCaption, check_traceability
+from bvp.conversion.records import Block, ClauseRecord, FigureEntry, Span
+from bvp.conversion.repairs import repair_misses, without_running_lines
+from bvp.conversion.text_layer import load_text_layer
+from bvp.conversion.traceability import PrintedCaption, check_traceability
 from specification_profiles import ISO
 
 

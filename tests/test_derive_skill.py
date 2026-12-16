@@ -1,4 +1,4 @@
-"""The canary-derive skill's derive.py, against a ``claude`` that replies what the test says."""
+"""The bvp-derive skill's derive.py, against a ``claude`` that replies what the test says."""
 
 import json
 import subprocess
@@ -6,10 +6,10 @@ from pathlib import Path
 
 import pytest
 
-from canary.conversion.specification_profile import record_specification_profile
-from canary.mining.bundles import BundleBlock, BundleClause, BundleFigure, ClauseBundle
-from canary.mining.chunks_cli import main as write_chunks
-from canary.mining.render import write_bundles
+from bvp.conversion.specification_profile import record_specification_profile
+from bvp.mining.bundles import BundleBlock, BundleClause, BundleFigure, ClauseBundle
+from bvp.mining.chunks_cli import main as write_chunks
+from bvp.mining.render import write_bundles
 from fake_claude import FakeClaude, derived, faithful, finding, repair, requirement
 from specification_profiles import ISO
 
@@ -149,8 +149,8 @@ def test_what_code_still_finds_after_it_was_rejected_is_not_repaired_again(skill
     assert "strength: R1" in skill.report()
 
 
-def test_the_answer_is_what_canary_ground_takes(skill):
-    from canary.mining.ground_cli import main as ground
+def test_the_answer_is_what_bvp_ground_takes(skill):
+    from bvp.mining.ground_cli import main as ground
 
     skill.run(GOOD, faithful("R1", "R2"))
     [answer] = (skill.root / "derive").glob("*/answer.json")

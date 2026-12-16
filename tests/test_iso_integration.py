@@ -8,18 +8,18 @@ from pathlib import Path
 
 import pytest
 
-from canary.evaluation.cli import CANDIDATES, DEFAULT_OUT, DEFAULT_PDF
-from canary.evaluation.reference import load_figure_regions, load_reference
-from canary.conversion.runner import recorded_wall_seconds
-from canary.evaluation.scoring import clause_structure
-from canary.conversion.adapters import docling
-from canary.conversion.clauses import build_clause_records
-from canary.conversion.figure_crops import cut_figure_crops
-from canary.conversion.figure_turn import turn_image
-from canary.conversion.figure_registry import build_registry
-from canary.conversion.figure_review import load_verdicts, verified_region
-from canary.conversion.profiles import DEFAULT_PROFILE
-from canary.conversion.scripts import traced_records
+from bvp.evaluation.cli import CANDIDATES, DEFAULT_OUT, DEFAULT_PDF
+from bvp.evaluation.reference import load_figure_regions, load_reference
+from bvp.conversion.runner import recorded_wall_seconds
+from bvp.evaluation.scoring import clause_structure
+from bvp.conversion.adapters import docling
+from bvp.conversion.clauses import build_clause_records
+from bvp.conversion.figure_crops import cut_figure_crops
+from bvp.conversion.figure_turn import turn_image
+from bvp.conversion.figure_registry import build_registry
+from bvp.conversion.figure_review import load_verdicts, verified_region
+from bvp.conversion.profiles import DEFAULT_PROFILE
+from bvp.conversion.scripts import traced_records
 from specification_profiles import ISO
 
 REPO = Path(__file__).resolve().parents[1]
@@ -99,7 +99,7 @@ _NO_CLAUSES = pytest.mark.xfail(reason="experimental layout emits pages as table
 def test_each_cached_conversion_adapts_into_clause_records(candidate):
     workdir = REPO / DEFAULT_OUT / candidate.name
     if recorded_wall_seconds(workdir) is None:
-        pytest.skip(f"{candidate.name} not converted yet; run `uv run canary-score`")
+        pytest.skip(f"{candidate.name} not converted yet; run `uv run bvp-score`")
 
     records = build_clause_records(candidate.load(workdir, ISO), ISO)
 
@@ -111,7 +111,7 @@ def test_each_cached_conversion_adapts_into_clause_records(candidate):
 def test_the_figure_registry_holds_every_figure_and_flags_doclings_mispairing():
     workdir = REPO / DEFAULT_OUT / DEFAULT_PROFILE
     if recorded_wall_seconds(workdir) is None:
-        pytest.skip(f"{DEFAULT_PROFILE} not converted yet; run `uv run canary-score`")
+        pytest.skip(f"{DEFAULT_PROFILE} not converted yet; run `uv run bvp-score`")
     records = build_clause_records(docling.load_elements(workdir, ISO), ISO)
 
     registry = build_registry(load_figure_regions(PDF, ISO), records)
@@ -159,14 +159,14 @@ def test_every_verified_figure_is_cropped_from_its_verified_region(tmp_path):
 
 
 def test_traceability_on_the_default_profile_finds_the_known_gaps():
-    from canary.evaluation.cli import DEFAULT_VERDICTS
-    from canary.conversion.figure_review import verified_regions
-    from canary.conversion.text_layer import load_text_layer
-    from canary.conversion.traceability import check_traceability, printed_captions
+    from bvp.evaluation.cli import DEFAULT_VERDICTS
+    from bvp.conversion.figure_review import verified_regions
+    from bvp.conversion.text_layer import load_text_layer
+    from bvp.conversion.traceability import check_traceability, printed_captions
 
     workdir = REPO / DEFAULT_OUT / DEFAULT_PROFILE
     if recorded_wall_seconds(workdir) is None:
-        pytest.skip("default profile not converted yet: run canary-score")
+        pytest.skip("default profile not converted yet: run bvp-score")
     regions = load_figure_regions(PDF, ISO)
     layer = load_text_layer(PDF)
     report = check_traceability(
@@ -201,13 +201,13 @@ def test_traceability_on_the_default_profile_finds_the_known_gaps():
 
 
 def test_the_table_registry_holds_every_table_part_and_attaches_the_captions_read_as_headings():
-    from canary.conversion.table_registry import attach_table_captions, build_table_registry
-    from canary.conversion.text_layer import load_text_layer
-    from canary.conversion.traceability import check_traceability
+    from bvp.conversion.table_registry import attach_table_captions, build_table_registry
+    from bvp.conversion.text_layer import load_text_layer
+    from bvp.conversion.traceability import check_traceability
 
     workdir = REPO / DEFAULT_OUT / DEFAULT_PROFILE
     if recorded_wall_seconds(workdir) is None:
-        pytest.skip("default profile not converted yet: run canary-score")
+        pytest.skip("default profile not converted yet: run bvp-score")
     layer = load_text_layer(PDF)
     records = build_clause_records(docling.load_elements(workdir, ISO), ISO)
 
@@ -224,13 +224,13 @@ def test_the_table_registry_holds_every_table_part_and_attaches_the_captions_rea
 
 
 def test_the_repairs_leave_no_note_caption_or_list_marker_miss():
-    from canary.conversion.repairs import repair_counts, repair_misses
-    from canary.conversion.text_layer import load_text_layer
-    from canary.conversion.traceability import check_traceability, printed_captions
+    from bvp.conversion.repairs import repair_counts, repair_misses
+    from bvp.conversion.text_layer import load_text_layer
+    from bvp.conversion.traceability import check_traceability, printed_captions
 
     workdir = REPO / DEFAULT_OUT / DEFAULT_PROFILE
     if recorded_wall_seconds(workdir) is None:
-        pytest.skip("default profile not converted yet: run canary-score")
+        pytest.skip("default profile not converted yet: run bvp-score")
     layer, captions = load_text_layer(PDF), printed_captions(load_figure_regions(PDF, ISO))
 
     records = repair_misses(traced_records(docling.load_elements(workdir, ISO), layer, ISO), layer, captions, ISO)
@@ -253,15 +253,15 @@ TABLE_VERDICTS = REPO / "specs/local/gold/table-review.json"
 
 @pytest.mark.skipif(not TABLE_VERDICTS.exists(), reason="Table review not done on this machine")
 def test_every_table_and_formula_is_rebuilt_and_every_table_as_the_human_verified_it():
-    from canary.conversion.rebuild import rebuild_counts, rebuilt_records
-    from canary.conversion.rebuild_tables import rebuilt_grid, same_grid
-    from canary.conversion.table_registry import build_table_registry
-    from canary.conversion.table_review import load_table_verdicts, verified_grid
-    from canary.conversion.text_layer import load_text_layer
+    from bvp.conversion.rebuild import rebuild_counts, rebuilt_records
+    from bvp.conversion.rebuild_tables import rebuilt_grid, same_grid
+    from bvp.conversion.table_registry import build_table_registry
+    from bvp.conversion.table_review import load_table_verdicts, verified_grid
+    from bvp.conversion.text_layer import load_text_layer
 
     workdir = REPO / DEFAULT_OUT / DEFAULT_PROFILE
     if recorded_wall_seconds(workdir) is None:
-        pytest.skip("default profile not converted yet: run canary-score")
+        pytest.skip("default profile not converted yet: run bvp-score")
     layer = load_text_layer(PDF)
     records = rebuilt_records(docling.load_elements(workdir, ISO), layer, ISO)
     verdicts = load_table_verdicts(TABLE_VERDICTS)
@@ -279,15 +279,15 @@ def test_every_table_and_formula_is_rebuilt_and_every_table_as_the_human_verifie
 
 
 def test_every_clause_and_term_has_a_record_numbered_as_the_pdf_prints_it():
-    from canary.conversion.clause_headings import printed_headings
-    from canary.conversion.clause_numbering import check_numbering
-    from canary.conversion.contents import contents_clause_ids
-    from canary.conversion.rebuild import rebuilt_records
-    from canary.conversion.text_layer import load_text_layer
+    from bvp.conversion.clause_headings import printed_headings
+    from bvp.conversion.clause_numbering import check_numbering
+    from bvp.conversion.contents import contents_clause_ids
+    from bvp.conversion.rebuild import rebuilt_records
+    from bvp.conversion.text_layer import load_text_layer
 
     workdir = REPO / DEFAULT_OUT / DEFAULT_PROFILE
     if recorded_wall_seconds(workdir) is None:
-        pytest.skip("default profile not converted yet: run canary-score")
+        pytest.skip("default profile not converted yet: run bvp-score")
     layer = load_text_layer(PDF)
     records = rebuilt_records(docling.load_elements(workdir, ISO), layer, ISO)
 

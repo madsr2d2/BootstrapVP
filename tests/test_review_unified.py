@@ -8,11 +8,11 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-from canary.conversion.specification_profile import record_specification_profile
-from canary.mining.bundles import BundleBlock, BundleClause, ClauseBundle
-from canary.mining.chunks_cli import main as write_chunks
-from canary.mining.render import write_bundles
-from canary.mining.requirements import (
+from bvp.conversion.specification_profile import record_specification_profile
+from bvp.mining.bundles import BundleBlock, BundleClause, ClauseBundle
+from bvp.mining.chunks_cli import main as write_chunks
+from bvp.mining.render import write_bundles
+from bvp.mining.requirements import (
     KeptQuestion,
     Permission,
     Requirement,
@@ -20,9 +20,9 @@ from canary.mining.requirements import (
     read_requirements,
     write_requirements,
 )
-from canary.review.page import question_cards, requirement_cards, write_review_page
-from canary.review.server import make_server
-from canary.review.tabs import question_tab, requirement_tab
+from bvp.review.page import question_cards, requirement_cards, write_review_page
+from bvp.review.server import make_server
+from bvp.review.tabs import question_tab, requirement_tab
 from fake_claude import FakeClaude, faithful, repair, requirement
 from specification_profiles import ISO
 
@@ -209,8 +209,8 @@ def test_revise_script_processes_human_notes_and_preserves_accepted_requirements
     assert "Include fire mode 3 s limit." in (tmp_path / "revise/report.md").read_text()
 
 
-def test_top_level_canary_cli_help_and_status(tmp_path, capsys):
-    from canary.cli import main
+def test_top_level_bvp_cli_help_and_status(tmp_path, capsys):
+    from bvp.cli import main
 
     assert main([]) == 0
     out = capsys.readouterr().out
@@ -219,7 +219,7 @@ def test_top_level_canary_cli_help_and_status(tmp_path, capsys):
     # Empty workspace -> suggests profile draft + convert.
     assert main(["status", "--conversion", str(tmp_path / "conv"), "--chunks", str(tmp_path / "chunks"), "--requirements", str(tmp_path / "req.toml")]) == 0
     out = capsys.readouterr().out
-    assert "not run yet" in out and "canary profile draft" in out
+    assert "not run yet" in out and "bvp profile draft" in out
 
     # Populated workspace with needs_revision -> suggests revise.py.
     (tmp_path / "conv").mkdir()

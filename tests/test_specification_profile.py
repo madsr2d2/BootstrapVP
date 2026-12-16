@@ -3,7 +3,7 @@
 import pytest
 from pydantic import ValidationError
 
-from canary.conversion.specification_profile import SpecificationProfile, figure_order
+from bvp.conversion.specification_profile import SpecificationProfile, figure_order
 from specification_profiles import ISO, WISHBONE
 
 

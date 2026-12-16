@@ -5,13 +5,13 @@ from pathlib import Path
 import pymupdf
 import pytest
 
-from canary.conversion.rebuild import rebuild_counts, rebuilt_records
-from canary.conversion.rebuild_formulas import rebuilt_latex
-from canary.conversion.rebuild_tables import rebuilt_grid, same_grid
-from canary.conversion.records import Element, Span
-from canary.conversion.table_registry import build_table_registry
-from canary.conversion.table_review import TableVerdict, fingerprint, table_status
-from canary.conversion.text_layer import load_text_layer
+from bvp.conversion.rebuild import rebuild_counts, rebuilt_records
+from bvp.conversion.rebuild_formulas import rebuilt_latex
+from bvp.conversion.rebuild_tables import rebuilt_grid, same_grid
+from bvp.conversion.records import Element, Span
+from bvp.conversion.table_registry import build_table_registry
+from bvp.conversion.table_review import TableVerdict, fingerprint, table_status
+from bvp.conversion.text_layer import load_text_layer
 from specification_profiles import ISO
 
 BOX = (70.0, 90.0, 500.0, 260.0)

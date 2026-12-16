@@ -3,7 +3,7 @@
 import pytest
 from pydantic import ValidationError
 
-from canary.conversion.clause_gate import (
+from bvp.conversion.clause_gate import (
     UnverifiedFormulas,
     load_mining_clauses,
     write_formula_review,
@@ -11,8 +11,8 @@ from canary.conversion.clause_gate import (
     write_table_review,
     write_traceability,
 )
-from canary.conversion.export import write_records
-from canary.conversion.formula_review import (
+from bvp.conversion.export import write_records
+from bvp.conversion.formula_review import (
     FormulaProposal,
     FormulaVerdict,
     apply_formula_review,
@@ -22,11 +22,11 @@ from canary.conversion.formula_review import (
     load_formula_verdicts,
     record_formula_verdict,
 )
-from canary.conversion.records import Block, Span
-from canary.conversion.text_layer import load_text_layer
-from canary.conversion.traceability import check_traceability
-from canary.evaluation.cli import formula_review_counts
-from canary.review.page import formula_cards, write_review_page
+from bvp.conversion.records import Block, Span
+from bvp.conversion.text_layer import load_text_layer
+from bvp.conversion.traceability import check_traceability
+from bvp.evaluation.cli import formula_review_counts
+from bvp.review.page import formula_cards, write_review_page
 from table_fixtures import box, clause, make_pdf, text
 from specification_profiles import ISO
 
@@ -42,7 +42,7 @@ def formula(latex: str, top: float, lines: int = 1) -> Block:
 
 @pytest.fixture
 def convert(tmp_path):
-    """Convert a page with two formulas as ``canary-convert`` does, under the verdicts so far."""
+    """Convert a page with two formulas as ``bvp-convert`` does, under the verdicts so far."""
     layer = load_text_layer(make_pdf(tmp_path / "s.pdf", [PAGE]))
 
     def run(latex="a \\prec b", place=True):

@@ -16,7 +16,7 @@ The docling adapter now decides Figure or Table by caption kind: a `Figure N —
 - **Correct** means the rows and columns as printed and each cell's text as printed. A merged cell's text may be repeated across its span or left blank. Header-row detection is not judged. This is what `table_cell_accuracy` measures, so "verified" and "gold" mean the same thing.
 - The reviewer's cells replace docling's grid in the clause records, with source `reviewer`, as a reviewer-drawn box replaces docling's crop for a Figure. Loose text blocks inside that table's box are then dropped, so Mining does not see their text twice.
 - Verdicts are kept in `specs/local/gold/table-review.json`, gitignored (ADR 0001). Each verdict's fingerprint is the page, the table box to 0.1 pt and a hash of the normalised grid, so it lapses whenever the grid changes. That includes switching the table engine. A captioned Table with no grid has no table box, so its fingerprint uses the caption's box.
-- `canary-score` reads table gold from these verdicts. The hand-filled table entries in `scoring-gold.json` are dropped.
+- `bvp-score` reads table gold from these verdicts. The hand-filled table entries in `scoring-gold.json` are dropped.
 
 ## The gate
 
@@ -26,7 +26,7 @@ Inside a table, every printed line must fall inside some cell's box, not just th
 
 A Verified Table's cells are not checked for invented text either, but counted as unchecked: the human verdict replaces that check, and the reviewer's cells have no boxes to trace. Its `Table N —` caption must still be attached to it (ADR 0006), because the reviewer confirms the grid, not the caption pairing. A Verified Table with no grid excludes no lines.
 
-These exclusions apply in `canary-convert` only. `canary-score` checks every profile without them: verdicts belong to the default profile's grids, and excluding those areas would hide the dropped cells that tell table engines apart.
+These exclusions apply in `bvp-convert` only. `bvp-score` checks every profile without them: verdicts belong to the default profile's grids, and excluding those areas would hide the dropped cells that tell table engines apart.
 
 Text that docling read as a loose block beside the grid is also dropped from its table. Measured (#11): the default profile has 3 such misses: an abbreviation row on p. 12 (2 lines), which docling emits as loose text, and a one-character cell of a CRC polynomial on p. 32. Every other profile that uses TableFormer v1 with cell matching on the default layout has the same 3. TableFormer v2 has 35, cell matching off 38, and the table-crops layout, which reads whole pages as tables, 510. Coverage on the default profile goes from 0.9974 to 0.9965.
 
@@ -36,12 +36,12 @@ TableFormer v1 with cell matching stays unless an alternative gets at least 3 mo
 
 ## As built (#12)
 
-- **The grid is docling's own rows, not its Markdown export.** That export joins every header row into one, because Markdown allows only one. In the second table on p. 61 it folded a body row into the header, on top of the two header rows TableFormer had already joined. The adapter now writes the pipe table from the recognised rows, with merged text repeated, so the reviewer judges the grid Mining reads. Merged cells are kept as `^` and `<` beside it (`canary.conversion.grid`).
+- **The grid is docling's own rows, not its Markdown export.** That export joins every header row into one, because Markdown allows only one. In the second table on p. 61 it folded a body row into the header, on top of the two header rows TableFormer had already joined. The adapter now writes the pipe table from the recognised rows, with merged text repeated, so the reviewer judges the grid Mining reads. Merged cells are kept as `^` and `<` beside it (`bvp.conversion.grid`).
 - **Measured.** The registry finds the 27 Table parts, and every one has a grid on the default profile. Attaching the captions of Tables 11, 12 and 14 takes the misses from 30 to 27. Figure recall on the default profile is unchanged (0.9302), and TableFormer v2 and cell matching off now reach the same value, up from 0.5814.
 - **Annex captions (`Table A.1 —`) and `Table N (continued)` lines count as Table captions**, in the registry and in ADR 0006's attachment check.
 - **A Table can be marked wrong with its cells still to be written.** It stays unverified.
-- **A table the parser missed has no box.** The reviewer's cells take the place of its caption, which then counts as attached although there is no box to be directly below. Rows the parser emitted there as loose text are not recognised as the table's, so they stay beside the cells. No Table in ISO 11898-1 is in this state; `canary-convert` names any that is.
-- **The gate compares verdicts with the records.** `canary-convert` writes `tables.json`, the verdict each grid was converted under. A Clause is refused if that verdict was made or changed since, until `canary-convert` runs again.
+- **A table the parser missed has no box.** The reviewer's cells take the place of its caption, which then counts as attached although there is no box to be directly below. Rows the parser emitted there as loose text are not recognised as the table's, so they stay beside the cells. No Table in ISO 11898-1 is in this state; `bvp-convert` names any that is.
+- **The gate compares verdicts with the records.** `bvp-convert` writes `tables.json`, the verdict each grid was converted under. A Clause is refused if that verdict was made or changed since, until `bvp-convert` runs again.
 
 ## After the first review
 

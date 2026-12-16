@@ -50,7 +50,7 @@ A Specification's house style: how it writes Figure and Table captions, how it m
 _Avoid_: Spec config
 
 **Conversion scoring**:
-Measuring Conversion against what the Specification PDF says about itself (contents, captions, NOTE/EXAMPLE lines, text layer) and against hand-checked gold, for each Conversion profile (`canary-score`). It judges Conversion; it is not a pipeline stage.
+Measuring Conversion against what the Specification PDF says about itself (contents, captions, NOTE/EXAMPLE lines, text layer) and against hand-checked gold, for each Conversion profile (`bvp-score`). It judges Conversion; it is not a pipeline stage.
 _Avoid_: Bake-off, benchmark
 
 **Figure crop**:
@@ -172,5 +172,5 @@ _Avoid_: Implicit requirement
 A Requirement a digital testbench cannot check, such as one on the physical layer. It is kept, but marked.
 
 **Grounding**:
-Tying a Requirement to the printed text it rests on (`canary-ground`). Each citation must name a sentence, Table or Figure that exists and binds; code looks its text up, and that text is itself traced to the printed page.
+Tying a Requirement to the printed text it rests on (`bvp-ground`). Each citation must name a sentence, Table or Figure that exists and binds; code looks its text up, and that text is itself traced to the printed page.
 _Avoid_: Validation, verification (overloaded with RTL verification)

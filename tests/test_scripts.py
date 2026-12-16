@@ -5,9 +5,9 @@ from pathlib import Path
 import pymupdf
 import pytest
 
-from canary.conversion.records import Cell, Element, Span
-from canary.conversion.scripts import with_scripts
-from canary.conversion.text_layer import load_text_layer
+from bvp.conversion.records import Cell, Element, Span
+from bvp.conversion.scripts import with_scripts
+from bvp.conversion.text_layer import load_text_layer
 
 PLAIN, SUB, SUP = (10, 0), (7, 2.5), (7, -3)
 

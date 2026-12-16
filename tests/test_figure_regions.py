@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pymupdf
 
-from canary.conversion.figure_regions import load_figure_regions
+from bvp.conversion.figure_regions import load_figure_regions
 from specification_profiles import ISO
 
 LINE = 13.0  # baseline-to-baseline distance for 11 pt text

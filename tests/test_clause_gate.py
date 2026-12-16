@@ -6,7 +6,7 @@ import pymupdf
 import pytest
 from pydantic import ValidationError
 
-from canary.conversion.clause_gate import (
+from bvp.conversion.clause_gate import (
     MisnumberedClauses,
     UntracedClauses,
     UnverifiedTables,
@@ -16,11 +16,11 @@ from canary.conversion.clause_gate import (
     write_table_review,
     write_traceability,
 )
-from canary.conversion.clause_numbering import NumberingFault, check_numbering
-from canary.conversion.export import write_records
-from canary.conversion.records import ClauseRecord
-from canary.conversion.table_registry import build_table_registry
-from canary.conversion.table_review import (
+from bvp.conversion.clause_numbering import NumberingFault, check_numbering
+from bvp.conversion.export import write_records
+from bvp.conversion.records import ClauseRecord
+from bvp.conversion.table_registry import build_table_registry
+from bvp.conversion.table_review import (
     TableVerdict,
     apply_table_review,
     fingerprint,
@@ -28,9 +28,9 @@ from canary.conversion.table_review import (
     record_table_verdict,
     verified_table_regions,
 )
-from canary.conversion.text_layer import load_text_layer
-from canary.conversion.text_review import MissVerdict, Reason, load_miss_verdicts, record_miss_verdict
-from canary.conversion.traceability import (
+from bvp.conversion.text_layer import load_text_layer
+from bvp.conversion.text_review import MissVerdict, Reason, load_miss_verdicts, record_miss_verdict
+from bvp.conversion.traceability import (
     Miss,
     TraceabilityReport,
     check_traceability,
@@ -64,7 +64,7 @@ RECORDS = [
 
 @pytest.fixture
 def converted(tmp_path):
-    """Write records and their traceability report as ``canary-convert`` does."""
+    """Write records and their traceability report as ``bvp-convert`` does."""
 
     def write(*misses: Miss, records=RECORDS, faults=()):
         write_records(records, tmp_path / "records")
@@ -223,11 +223,11 @@ def test_a_numbering_check_missing_or_made_for_other_records_refuses_every_claus
     earlier = (out / "numbering.json").read_text()
     converted(records=RECORDS[:1])
     (out / "numbering.json").write_text(earlier)
-    with pytest.raises(MisnumberedClauses, match="rerun canary-convert"):
+    with pytest.raises(MisnumberedClauses, match="rerun bvp-convert"):
         load(out)
 
     (out / "numbering.json").unlink()
-    with pytest.raises(MisnumberedClauses, match="rerun canary-convert"):
+    with pytest.raises(MisnumberedClauses, match="rerun bvp-convert"):
         load(out)
 
 
@@ -240,7 +240,7 @@ PAGE: dict[float, str] = {100: "1 Scope", 120: "Table 1 — Bits", 140: "SOF 1",
 
 @pytest.fixture
 def convert(tmp_path):
-    """Convert a page with one Table as ``canary-convert`` does, under the verdicts so far."""
+    """Convert a page with one Table as ``bvp-convert`` does, under the verdicts so far."""
     layer = load_text_layer(make_pdf(tmp_path / "s.pdf", [PAGE]))
     verdicts_path = tmp_path / "table-review.json"
 

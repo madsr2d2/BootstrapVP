@@ -2,7 +2,7 @@
 
 import pytest
 
-from canary.mining.references import find_references
+from bvp.mining.references import find_references
 
 
 def labels(text: str) -> list[str]:

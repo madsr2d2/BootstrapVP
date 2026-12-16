@@ -6,14 +6,14 @@ from pathlib import Path
 
 import pymupdf
 
-from canary.conversion.figure_registry import RegisteredFigure
-from canary.conversion.figure_review import Verdict, fingerprint, pairing_fingerprint
-from canary.conversion.table_registry import RegisteredTable
-from canary.conversion.table_review import TableProposal, TableVerdict
-from canary.conversion.table_review import fingerprint as table_fingerprint
-from canary.conversion.text_review import MissVerdict
-from canary.conversion.traceability import Miss
-from canary.review.page import figure_cards, miss_cards, table_cards, write_review_page
+from bvp.conversion.figure_registry import RegisteredFigure
+from bvp.conversion.figure_review import Verdict, fingerprint, pairing_fingerprint
+from bvp.conversion.table_registry import RegisteredTable
+from bvp.conversion.table_review import TableProposal, TableVerdict
+from bvp.conversion.table_review import fingerprint as table_fingerprint
+from bvp.conversion.text_review import MissVerdict
+from bvp.conversion.traceability import Miss
+from bvp.review.page import figure_cards, miss_cards, table_cards, write_review_page
 
 
 def make_pdf(path: Path) -> Path:

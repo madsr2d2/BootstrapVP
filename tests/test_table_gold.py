@@ -4,11 +4,11 @@ import json
 
 import pytest
 
-from canary.conversion.records import ClauseRecord
-from canary.conversion.table_registry import RegisteredTable
-from canary.conversion.table_review import TableVerdict, fingerprint
-from canary.evaluation.cli import table_scores
-from canary.evaluation.gold import load_or_create_gold, table_gold
+from bvp.conversion.records import ClauseRecord
+from bvp.conversion.table_registry import RegisteredTable
+from bvp.conversion.table_review import TableVerdict, fingerprint
+from bvp.evaluation.cli import table_scores
+from bvp.evaluation.gold import load_or_create_gold, table_gold
 from table_fixtures import table
 
 

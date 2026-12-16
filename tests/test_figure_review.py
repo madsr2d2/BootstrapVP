@@ -2,8 +2,8 @@
 
 import pytest
 
-from canary.conversion.figure_registry import RegisteredFigure
-from canary.conversion.figure_review import (
+from bvp.conversion.figure_registry import RegisteredFigure
+from bvp.conversion.figure_review import (
     Verdict,
     fingerprint,
     import_verdicts,

@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pymupdf
 
-from canary.conversion.text_layer import load_text_layer, normalise
+from bvp.conversion.text_layer import load_text_layer, normalise
 
 
 def test_normalisation_folds_only_the_listed_equivalences():

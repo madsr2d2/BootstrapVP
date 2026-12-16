@@ -2,7 +2,7 @@
 
 docling's models read a Table's grid and a formula's LaTeX off an image. They got 4 of 27 Tables and 4 of 14 formulas of ISO 11898-1 wrong. The first answer was proposals: an AI wrote the right cells or LaTeX and a human accepted them. That worked once, but a second Specification would have needed the same hand work, and nothing in the repository could repeat it.
 
-A born-digital PDF already holds what the models guess at: the lines a Table is ruled with, the bar of each fraction, and the size, place and baseline of every character. So code now reads those (`canary.conversion.rebuild`), in this order:
+A born-digital PDF already holds what the models guess at: the lines a Table is ruled with, the bar of each fraction, and the size, place and baseline of every character. So code now reads those (`bvp.conversion.rebuild`), in this order:
 
 1. **docling says where** a Table or formula is. That part it does well.
 2. **Rules say what it holds.** Same input, same output, and no model.
@@ -31,7 +31,7 @@ The Table gold was verified before the rules were written, so it is a fair test,
 
 - A rebuilt grid replaces docling's only where the two say different things. So the 23 verdicts on grids docling read right did not lapse.
 - What docling read is kept on the block (`replaced`), and the review page shows it.
-- `canary-score` still scores the parser's own output, so engines can be compared. `rebuilt_from_pdf` in the metrics counts what the rules replaced.
+- `bvp-score` still scores the parser's own output, so engines can be compared. `rebuilt_from_pdf` in the metrics counts what the rules replaced.
 - **Known limits.** There are no rules for roots, sums with limits, matrices or formulas over several lines. A Table ruled only between rows is refused. Nothing works on scanned pages.
 - **One reading is a convention.** ISO sets "bit" in t_bit small but level with the line in some formulas. Small print on the line is taken for a subscript, as it is printed in running text.
 

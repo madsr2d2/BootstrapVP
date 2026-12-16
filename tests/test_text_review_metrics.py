@@ -1,11 +1,11 @@
 """Conversion scoring counts the decisions made in Text review."""
 
-from canary.conversion.clause_gate import write_traceability
-from canary.conversion.export import write_records
-from canary.conversion.records import ClauseRecord
-from canary.conversion.text_review import MissVerdict, record_miss_verdict
-from canary.conversion.traceability import Miss, TraceabilityReport
-from canary.evaluation.cli import text_review_counts
+from bvp.conversion.clause_gate import write_traceability
+from bvp.conversion.export import write_records
+from bvp.conversion.records import ClauseRecord
+from bvp.conversion.text_review import MissVerdict, record_miss_verdict
+from bvp.conversion.traceability import Miss, TraceabilityReport
+from bvp.evaluation.cli import text_review_counts
 
 BOX = (72.0, 240.0, 300.0, 252.0)
 

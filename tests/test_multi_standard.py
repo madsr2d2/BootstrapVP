@@ -9,14 +9,14 @@ from pathlib import Path
 
 import pytest
 
-from canary.conversion.clause_headings import printed_headings
-from canary.conversion.clauses import build_clause_records
-from canary.conversion.figure_regions import load_figure_regions
-from canary.conversion.figure_registry import build_registry
-from canary.conversion.records import Element, Span
-from canary.conversion.repairs import without_running_lines
-from canary.conversion.table_registry import attach_table_captions, build_table_registry
-from canary.conversion.text_layer import TextLayer, TextLine, load_text_layer
+from bvp.conversion.clause_headings import printed_headings
+from bvp.conversion.clauses import build_clause_records
+from bvp.conversion.figure_regions import load_figure_regions
+from bvp.conversion.figure_registry import build_registry
+from bvp.conversion.records import Element, Span
+from bvp.conversion.repairs import without_running_lines
+from bvp.conversion.table_registry import attach_table_captions, build_table_registry
+from bvp.conversion.text_layer import TextLayer, TextLine, load_text_layer
 from specification_profiles import MQTT, RFC, WISHBONE
 
 DATA = Path(__file__).parent / "data"
@@ -152,12 +152,12 @@ def test_running_lines_never_strip_binding_or_informative_labels():
     assert dropped == {"Wishbone B#": 1}
 
 
-# -- canary-profile draft & check across standards -------------------------------------
+# -- bvp-profile draft & check across standards -------------------------------------
 
 
 def test_profile_check_and_draft_across_standards(mqtt_layer, rfc_layer):
-    from canary.conversion.profile_tools import check_profile, draft_profile, render_profile_toml
-    from canary.conversion.specification_profile import SpecificationProfile
+    from bvp.conversion.profile_tools import check_profile, draft_profile, render_profile_toml
+    from bvp.conversion.specification_profile import SpecificationProfile
     import tomllib
 
     wishbone_layer = load_text_layer(DATA / "wishbone-b4-pages.pdf")

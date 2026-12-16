@@ -1,6 +1,6 @@
 # Requirements are derived from large chunks and checked against what they cite
 
-A model reads a Chunk of a Specification in one go: whole neighbouring Clauses, up to a size limit, with its Tables and Figures, and writes the Requirements a verification engineer would put in a test plan. Each Requirement cites the sentences, Tables and Figures it rests on. Code checks the citations, a fresh model checks each Requirement against the text it cites, and the chunks' Requirements are then joined into one set. This replaces Mining one Clause at a time (ADR 0009). Decided on 2026-12-13, after prototypes on the maintainer's local branch `prototype/canary-distil`.
+A model reads a Chunk of a Specification in one go: whole neighbouring Clauses, up to a size limit, with its Tables and Figures, and writes the Requirements a verification engineer would put in a test plan. Each Requirement cites the sentences, Tables and Figures it rests on. Code checks the citations, a fresh model checks each Requirement against the text it cites, and the chunks' Requirements are then joined into one set. This replaces Mining one Clause at a time (ADR 0009). Decided on 2026-12-13, after prototypes on the maintainer's local branch `prototype/bvp-distil`.
 
 ## Why
 
@@ -37,15 +37,15 @@ The first prototype runs together took about 290,000 tokens. The last row took 1
 ## Consequences
 
 - `requirements.toml` gets a new schema. The 1,153 mined Requirements stay as a local comparison and are not migrated.
-- **An ID is `R<n>`, in printed order** by the Clause that most of the cited sentences stand in, then the first sentence cited there. It is `<Clause ID>/R<n>` no more: a joined Requirement rests on many Clauses, and one of them in its name misleads. `from` shows them all, so the Clause used for the order is no field of its own. Numbers are given anew with each run until `canary-ground --freeze` makes them final, when the whole Specification is joined. After that a new Requirement gets the next free number.
+- **An ID is `R<n>`, in printed order** by the Clause that most of the cited sentences stand in, then the first sentence cited there. It is `<Clause ID>/R<n>` no more: a joined Requirement rests on many Clauses, and one of them in its name misleads. `from` shows them all, so the Clause used for the order is no field of its own. Numbers are given anew with each run until `bvp-ground --freeze` makes them final, when the whole Specification is joined. After that a new Requirement gets the next free number.
 - **`requirements.toml` is the only place where Requirements are read and reviewed.** Deriving and joining write working files with labels of their own, and a short report on the run.
 - Held-back Clauses stay out of every Chunk, as before. No Requirement may be derived from them until their gold is labelled.
 - Mining gold changes (#17): it marks what a Clause obliges, not how that is cut into Requirements, so recall does not depend on size.
-- canary itself still makes no LLM calls, and Specification text still goes to Claude only (ADR 0001).
+- bvp itself still makes no LLM calls, and Specification text still goes to Claude only (ADR 0001).
 
 ## As built: Chunks (#21)
 
-`canary-chunks` cuts the Clause bundles into Chunks and writes `out/chunks/`, as the Markdown a model reads and as JSON with the text behind every ID a Requirement may cite.
+`bvp-chunks` cuts the Clause bundles into Chunks and writes `out/chunks/`, as the Markdown a model reads and as JSON with the text behind every ID a Requirement may cite.
 
 - **A section that fits the limit is one Chunk; one that does not is cut into its sub-sections**, and small neighbours are read together. Parts of a cut sub-section are not joined with the next one, and the Specification's main sections are never joined. One Clause is never cut. The limit counts the Chunk's own text, 15 000 characters by default: the largest Chunk tried in the prototype had about that much.
 - **A captioned Table or Figure is cited by its printed name** (`Table 4`), everything else by its number in its Clause (`6.4.3-2`). Uncaptioned Tables and formulas count along with the sentences.
@@ -56,18 +56,18 @@ The first prototype runs together took about 290,000 tokens. The last row took 1
 
 ## As built: the Requirements file and its checks (#22)
 
-`canary-ground` takes a model's answer and the Chunks it was derived from, and checks it. What passes goes to `requirements.toml`, with the Permissions, the open questions and the reasons for uncited sentences beside the Requirements. With `--check` it only reports, for a Chunk that is still to be joined.
+`bvp-ground` takes a model's answer and the Chunks it was derived from, and checks it. What passes goes to `requirements.toml`, with the Permissions, the open questions and the reasons for uncited sentences beside the Requirements. With `--check` it only reports, for a Chunk that is still to be joined.
 
 - **A citation that does not exist, is Informative or is held back is taken off, and reported.** The Requirement is refused only if nothing that binds is left, or only a Table or Figure captioned as an example. Models add such citations to nearly every answer beside good ones, so refusing the whole Requirement would cost a repair for nothing.
 - **Findings are for a model or a human to judge**: a sentence with a binding word that nothing cites, with the reason if there is one; any other sentence without a reason; a `strength` other than the strongest level cited; a number in a cited sentence that no Requirement citing it holds.
 - **An ID is kept by likeness**: shared citations and shared wording of name and pass sentence count alike, and the most alike are paired first. Neither does alone. Two Requirements may cite the same sentence, and two reads word the same thing differently.
 - **Grounding a Chunk again replaces what came from its Clauses.** A review holds while the text is the same. A Requirement no longer derived goes, unless a human accepted or rejected it.
 - **A Requirement's Clause is the one most of the sentences it cites stand in.** It is mostly, not always, the one with the main rule.
-- **Mining's commands are gone**: `canary-queue` and the `canary-mine` skill. The 1,153 mined Requirements are kept locally as `mined-requirements.toml`.
+- **Mining's commands are gone**: `bvp-queue` and the `bvp-mine` skill. The 1,153 mined Requirements are kept locally as `mined-requirements.toml`.
 
 ## As built: deriving one Chunk (#23)
 
-The `canary-derive` skill holds the three prompts and `derive.py`, which runs the loop for one Chunk: derive, `canary-ground`'s checks, Comparison, repair, at most twice. The script lives with the skill and not in the `canary` package, which still makes no model call.
+The `bvp-derive` skill holds the three prompts and `derive.py`, which runs the loop for one Chunk: derive, `bvp-ground`'s checks, Comparison, repair, at most twice. The script lives with the skill and not in the `bvp` package, which still makes no model call.
 
 - **Each step is a fresh `claude -p` call** without tools, settings or memory. The Comparison so never sees how a Requirement came about, and a call costs what it is given and no more.
 - **The second Comparison reads only what the repair changed**, with the text that rests on and the other Requirements that cite the same.

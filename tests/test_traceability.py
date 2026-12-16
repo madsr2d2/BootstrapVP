@@ -4,9 +4,9 @@ from pathlib import Path
 
 import pymupdf
 
-from canary.conversion.records import Block, Cell, ClauseRecord, FigureEntry, Span
-from canary.conversion.text_layer import load_text_layer
-from canary.conversion.traceability import PrintedCaption, check_traceability, with_formula_text
+from bvp.conversion.records import Block, Cell, ClauseRecord, FigureEntry, Span
+from bvp.conversion.text_layer import load_text_layer
+from bvp.conversion.traceability import PrintedCaption, check_traceability, with_formula_text
 from specification_profiles import ISO
 
 LEFT, RIGHT = 72.0, 523.0

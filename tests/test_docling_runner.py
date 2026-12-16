@@ -4,7 +4,7 @@ import json
 
 import pytest
 
-from canary.conversion.runner import (
+from bvp.conversion.runner import (
     PROFILE_JSON,
     PROFILING_JSON,
     SOURCE_JSON,
@@ -12,8 +12,8 @@ from canary.conversion.runner import (
     recorded_profiling,
     run_docling,
 )
-from canary.conversion.adapters.docling import DOCLING_JSON
-from canary.conversion.profiles import ConversionProfile
+from bvp.conversion.adapters.docling import DOCLING_JSON
+from bvp.conversion.profiles import ConversionProfile
 
 
 def test_profiling_folds_docling_timings_into_per_stage_totals_largest_first(tmp_path):

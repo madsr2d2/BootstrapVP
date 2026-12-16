@@ -19,19 +19,19 @@ from docling_core.types.doc import (
 )
 from docling_core.types.doc.labels import DocItemLabel
 
-from canary.conversion.adapters.docling import DOCLING_JSON
-from canary.conversion.cli import main as convert
-from canary.conversion.clauses import build_clause_records
-from canary.conversion.figure_registry import build_registry
-from canary.conversion.figure_regions import load_figure_regions
-from canary.conversion.records import Element, Span
-from canary.conversion.repairs import repair_misses
-from canary.conversion.profiles import DEFAULT_PROFILE, profile_named
-from canary.conversion.runner import PROFILE_JSON
-from canary.conversion.specification_profile import recorded_specification_profile
-from canary.conversion.table_registry import attach_table_captions, build_table_registry
-from canary.conversion.text_layer import TextLayer, load_text_layer, masked
-from canary.conversion.traceability import check_traceability
+from bvp.conversion.adapters.docling import DOCLING_JSON
+from bvp.conversion.cli import main as convert
+from bvp.conversion.clauses import build_clause_records
+from bvp.conversion.figure_registry import build_registry
+from bvp.conversion.figure_regions import load_figure_regions
+from bvp.conversion.records import Element, Span
+from bvp.conversion.repairs import repair_misses
+from bvp.conversion.profiles import DEFAULT_PROFILE, profile_named
+from bvp.conversion.runner import PROFILE_JSON
+from bvp.conversion.specification_profile import recorded_specification_profile
+from bvp.conversion.table_registry import attach_table_captions, build_table_registry
+from bvp.conversion.text_layer import TextLayer, load_text_layer, masked
+from bvp.conversion.traceability import check_traceability
 from specification_profiles import ISO, PROFILES, WISHBONE
 
 PDF = Path(__file__).parent / "data/wishbone-b4-pages.pdf"
@@ -141,7 +141,7 @@ def test_wishbones_bullets_are_list_markers(layer):
     assert [m for m in report.misses if m.kind == "invented"] == []
 
 
-def test_canary_convert_reads_the_given_profile_and_records_it(tmp_path):
+def test_bvp_convert_reads_the_given_profile_and_records_it(tmp_path):
     document = DoclingDocument(name="wishbone")
     document.add_page(page_no=8, size=Size(width=595, height=842))
     for text, top in (("4.3 Signals", 60), ("OBSERVATION 4.00", 80), ("It must respond.", 100)):

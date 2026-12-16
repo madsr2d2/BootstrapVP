@@ -19,8 +19,8 @@ from docling_core.types.doc import (
 from docling_core.types.doc.base import ImageRefMode
 from PIL import Image
 
-from canary.conversion.adapters.docling import DOCLING_JSON, PICTURES, load_elements
-from canary.conversion.clauses import build_clause_records
+from bvp.conversion.adapters.docling import DOCLING_JSON, PICTURES, load_elements
+from bvp.conversion.clauses import build_clause_records
 from specification_profiles import ISO, WISHBONE
 
 

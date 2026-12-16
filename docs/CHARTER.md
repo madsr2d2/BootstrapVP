@@ -4,9 +4,9 @@
 
 ## 1. Mission & Identity
 
-**Canary** *(renaming to **BootstrapVP / `bvp`** before public launch, [#32](https://github.com/madsr2d2/canary/issues/32))* bootstraps audited, checker-sized **Verification Plans** (`requirements.toml`) from dense technical Specification PDFs — keeping the human verification engineer firmly in control through visual, PDF-linked review gates.
+**BootstrapVP (`bvp`)** bootstraps audited, checker-sized **Verification Plans** (`requirements.toml`) from dense technical Specification PDFs — keeping the human verification engineer firmly in control through visual, PDF-linked review gates.
 
-Once a Verification Plan is frozen, a companion skill audits tagged testbench checkers against the plan ([ADR 0013](adr/0013-testbench-auditing-is-skill-driven-and-tag-based.md), [#29](https://github.com/madsr2d2/canary/issues/29)).
+Once a Verification Plan is frozen, a companion skill audits tagged testbench checkers against the plan ([ADR 0013](adr/0013-testbench-auditing-is-skill-driven-and-tag-based.md), [#29](https://github.com/madsr2d2/BootstrapVP/issues/29)).
 
 ---
 
@@ -29,16 +29,16 @@ The *"bootstrap"* framing is intentional and honest: senior DV engineers rightly
 ## 3. Architectural Constitution (Invariants)
 
 1. **Deterministic Python for fidelity; Agent skills for judgment.**
-   All PDF parsing, table/formula rebuilding, text traceability, citation grounding, ID stability, and file I/O live in pure Python (`src/canary/`). The Python package holds **zero LLM API keys** and makes **zero LLM calls** ([ADR 0004](adr/0004-cpu-only-pipeline-vision-through-claude.md), [ADR 0009](adr/0009-mining-is-skill-driven-and-exactly-grounded.md), [ADR 0012](adr/0012-requirements-are-derived-from-chunks.md)).
+   All PDF parsing, table/formula rebuilding, text traceability, citation grounding, ID stability, and file I/O live in pure Python (`src/bvp/`). The Python package holds **zero LLM API keys** and makes **zero LLM calls** ([ADR 0004](adr/0004-cpu-only-pipeline-vision-through-claude.md), [ADR 0009](adr/0009-mining-is-skill-driven-and-exactly-grounded.md), [ADR 0012](adr/0012-requirements-are-derived-from-chunks.md)).
 
 2. **Agent harness is the control plane; Browser UI is the visual lens.**
-   Developers work in their coding agent (`agy`, Claude Code, OpenCode, Gemini CLI) via thin skills (`skills/canary/SKILL.md`, `skills/canary-derive/SKILL.md`) anchored on live `canary --help` and `canary status`. The browser UI (`canary review --serve`) opens on demand only for visual tasks terminals do poorly (figure crops, wide tables, KaTeX formulas, and side-by-side highlighted PDF review) and hands control back to the agent cleanly via **Finish review → Agent**.
+   Developers work in their coding agent (`agy`, Claude Code, OpenCode, Gemini CLI) via thin skills (`skills/bvp/SKILL.md`, `skills/bvp-derive/SKILL.md`) anchored on live `bvp --help` and `bvp status`. The browser UI (`bvp review --serve`) opens on demand only for visual tasks terminals do poorly (figure crops, wide tables, KaTeX formulas, and side-by-side highlighted PDF review) and hands control back to the agent cleanly via **Finish review → Agent**.
 
 3. **Single source of truth on disk.**
    Local files (`specs/local/requirements.toml`, `specs/local/gold/*.json`) are the only shared state between CLI, browser UI, and agent skills. Verdicts (`accepted`, `needs_revision` + `review_note`, `rejected`) and Open Question answers write directly to `requirements.toml`.
 
 4. **Standard-neutral & multi-standard tested.**
-   Document house style (caption regexes, list glyphs, informative openers, `shall`/`MUST`/`RULE` vocabularies) lives in ~25-line `SpecificationProfile` TOML files under `specs/profiles/` — bootstrapped and pre-flight checked deterministically by `canary profile` — never hardcoded in Python. Parser changes are tested simultaneously against **ISO 11898-1**, **Wishbone B4**, **OASIS MQTT 5.0**, and **IETF RFC 9110** (`tests/test_multi_standard.py`) to prevent single-standard overfitting.
+   Document house style (caption regexes, list glyphs, informative openers, `shall`/`MUST`/`RULE` vocabularies) lives in ~25-line `SpecificationProfile` TOML files under `specs/profiles/` — bootstrapped and pre-flight checked deterministically by `bvp profile` — never hardcoded in Python. Parser changes are tested simultaneously against **ISO 11898-1**, **Wishbone B4**, **OASIS MQTT 5.0**, and **IETF RFC 9110** (`tests/test_multi_standard.py`) to prevent single-standard overfitting.
 
 5. **Harness-agnostic.**
    All skill scripts (`derive.py`, `join.py`, `revise.py`) accept `--harness` (`claude`, `agy`, `gemini`, or any custom command speaking JSON over stdin/stdout), `--model`, and `--step-model STEP=MODEL`.
@@ -51,7 +51,7 @@ The *"bootstrap"* framing is intentional and honest: senior DV engineers rightly
 ## 4. Explicit Non-Goals
 
 - **Not a "zero-human" autonomous verifier** — human visual sign-off on conversion and requirements is a feature, not a temporary crutch.
-- **Not a hosted SaaS or ALM database** — `requirements.toml` stays plain text in Git; teams needing enterprise ALM export to StrictDoc/ReqIF ([#28](https://github.com/madsr2d2/canary/issues/28)).
+- **Not a hosted SaaS or ALM database** — `requirements.toml` stays plain text in Git; teams needing enterprise ALM export to StrictDoc/ReqIF ([#28](https://github.com/madsr2d2/BootstrapVP/issues/28)).
 - **Not an LLM SDK/API wrapper** — rely on the agent harnesses engineers already authenticate and work in.
 
 ---
@@ -62,13 +62,13 @@ The *"bootstrap"* framing is intentional and honest: senior DV engineers rightly
 | :--- | :--- | :--- |
 | **Wishbone B4** *(public domain, 128 pp.)* | Label-marked (`RULE` / `RECOMMENDATION` / `PERMISSION`) | **100% recall & exact strength** on all 42 printed binding blocks (`19/19 RULE`, `5/5 RECOMMENDATION`, `18/18 PERMISSION`); `0` false positives from unlabelled narrative prose. |
 | **ISO 11898-1 (CAN XL)** *(100+ pp., local)* | ISO verbal-form (`shall` / `should` / `may`), dense tables & formulas | Compressed **1,153** sentence-level fragments → **151** checker-sized Requirements (`79` black box), **557/563 (98.9%)** binding sentences cited, `0` refused/unchecked, `0` Annex A bleed. |
-| **Multi-standard parser suite** | ISO 11898-1, Wishbone B4, OASIS MQTT 5.0, IETF RFC 9110 | `canary profile check` passes with **0 warnings** across all 4 standards; `canary profile draft` reproduces each house style in ~11s total with zero LLM calls. |
+| **Multi-standard parser suite** | ISO 11898-1, Wishbone B4, OASIS MQTT 5.0, IETF RFC 9110 | `bvp profile check` passes with **0 warnings** across all 4 standards; `bvp profile draft` reproduces each house style in ~11s total with zero LLM calls. |
 
 ---
 
 ## 6. Known Risks & Roadmap Priorities
 
-1. **Time-to-first-"aha!" for new users**: A full 100-page spec takes ~1 hour and ~2–3M tokens (a bargain vs. 2 engineer-weeks, but slow for a first-time evaluator). Provide a fast **3-minute Wishbone B4 quickstart** and committed public example (`examples/wishbone-b4/requirements.toml`, [#31](https://github.com/madsr2d2/canary/issues/31)).
+1. **Time-to-first-"aha!" for new users**: A full 100-page spec takes ~1 hour and ~2–3M tokens (a bargain vs. 2 engineer-weeks, but slow for a first-time evaluator). Provide a fast **3-minute Wishbone B4 quickstart** and committed public example (`examples/wishbone-b4/requirements.toml`, [#31](https://github.com/madsr2d2/BootstrapVP/issues/31)).
 2. **Stage 1 conversion gate friction**: Keep onboarding smooth for fresh PDFs without weakening fidelity guarantees.
-3. **One-off bootstrap vs. recurring daily value**: Bootstrapping a Verification Plan is a high-value one-off per spec/IP; **Half 2 — Testbench Auditing ([ADR 0013](adr/0013-testbench-auditing-is-skill-driven-and-tag-based.md), [#29](https://github.com/madsr2d2/canary/issues/29))** is the recurring CI/PR workflow that makes teams keep using the tool every week.
-4. **Pre-launch rename ([#32](https://github.com/madsr2d2/canary/issues/32)) & export ([#28](https://github.com/madsr2d2/canary/issues/28))**: Rename `canary` → `BootstrapVP` (`bvp`) before public launch ([#31](https://github.com/madsr2d2/canary/issues/31)), and add one-way export to StrictDoc / ReqIF.
+3. **One-off bootstrap vs. recurring daily value**: Bootstrapping a Verification Plan is a high-value one-off per spec/IP; **Half 2 — Testbench Auditing ([ADR 0013](adr/0013-testbench-auditing-is-skill-driven-and-tag-based.md), [#29](https://github.com/madsr2d2/BootstrapVP/issues/29))** is the recurring CI/PR workflow that makes teams keep using the tool every week.
+4. **Export ([#28](https://github.com/madsr2d2/BootstrapVP/issues/28)) & Public Launch ([#31](https://github.com/madsr2d2/BootstrapVP/issues/31))**: Add one-way export to StrictDoc / ReqIF ahead of public launch.

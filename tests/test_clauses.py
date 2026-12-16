@@ -1,7 +1,7 @@
 """build_clause_records: parser-neutral elements -> clause records."""
 
-from canary.conversion.clauses import build_clause_records
-from canary.conversion.records import FRONT_MATTER, Element, Span
+from bvp.conversion.clauses import build_clause_records
+from bvp.conversion.records import FRONT_MATTER, Element, Span
 from specification_profiles import ISO
 
 

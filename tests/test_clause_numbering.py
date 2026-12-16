@@ -3,10 +3,10 @@
 import pymupdf
 import pytest
 
-from canary.conversion.clause_numbering import check_numbering
-from canary.conversion.rebuild import rebuilt_records
-from canary.conversion.records import Element, ElementKind, Span
-from canary.conversion.text_layer import load_text_layer
+from bvp.conversion.clause_numbering import check_numbering
+from bvp.conversion.rebuild import rebuilt_records
+from bvp.conversion.records import Element, ElementKind, Span
+from bvp.conversion.text_layer import load_text_layer
 from specification_profiles import ISO
 
 LEFT, RIGHT = 72.0, 523.0

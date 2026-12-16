@@ -10,13 +10,13 @@ from pathlib import Path
 
 import pytest
 
-from canary.conversion.formula_review import load_formula_proposals
-from canary.conversion.specification_profile import record_specification_profile
-from canary.conversion.table_review import load_table_proposals
-from canary.mining.bundles import BundleBlock, BundleClause, ClauseBundle
-from canary.mining.chunks_cli import main as write_chunks
-from canary.mining.render import write_bundles
-from canary.mining.requirements import (
+from bvp.conversion.formula_review import load_formula_proposals
+from bvp.conversion.specification_profile import record_specification_profile
+from bvp.conversion.table_review import load_table_proposals
+from bvp.mining.bundles import BundleBlock, BundleClause, ClauseBundle
+from bvp.mining.chunks_cli import main as write_chunks
+from bvp.mining.render import write_bundles
+from bvp.mining.requirements import (
     KeptQuestion,
     Permission,
     Requirement,
@@ -24,10 +24,10 @@ from canary.mining.requirements import (
     read_requirements,
     write_requirements,
 )
-from canary.review.cli import main as review_main
-from canary.review.server import make_server
-from canary.review.tabs import question_tab, requirement_tab
-from canary.review.update import (
+from bvp.review.cli import main as review_main
+from bvp.review.server import make_server
+from bvp.review.tabs import question_tab, requirement_tab
+from bvp.review.update import (
     add_requirement,
     delete_requirement,
     merge_requirements,
@@ -176,7 +176,7 @@ def test_live_reject_wakes_waiter_and_refresh_updates_cards(tmp_path, capsys):
     thread.start()
     base = f"http://127.0.0.1:{port}"
     try:
-        # Start `canary review wait` in a background thread.
+        # Start `bvp review wait` in a background thread.
         wait_rc: list[int] = []
         waiter = threading.Thread(
             target=lambda: wait_rc.append(review_main(["wait", "--port", str(port), "--timeout", "5"]))
@@ -271,7 +271,7 @@ def test_live_reject_wakes_waiter_and_refresh_updates_cards(tmp_path, capsys):
 
 
 def test_unified_review_html_has_no_textareas_and_uses_accept_reject():
-    html = (Path(__file__).resolve().parents[1] / "src/canary/review/review.html").read_text()
+    html = (Path(__file__).resolve().parents[1] / "src/bvp/review/review.html").read_text()
     assert "<textarea" not in html
     assert "✗ Reject" in html
     assert "✓ Accept" in html

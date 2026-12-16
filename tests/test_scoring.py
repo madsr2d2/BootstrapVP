@@ -2,8 +2,8 @@
 
 import pytest
 
-from canary.evaluation.reference import ReferenceFigure, TocEntry
-from canary.evaluation.scoring import (
+from bvp.evaluation.reference import ReferenceFigure, TocEntry
+from bvp.evaluation.scoring import (
     FigureLabels,
     best_table_accuracy,
     clause_structure,
@@ -15,8 +15,8 @@ from canary.evaluation.scoring import (
     table_cell_accuracy,
     word_ratio,
 )
-from canary.conversion.records import FRONT_MATTER, BBox, Block, ClauseRecord, FigureEntry
-from canary.conversion.specification_profile import FigureNumber
+from bvp.conversion.records import FRONT_MATTER, BBox, Block, ClauseRecord, FigureEntry
+from bvp.conversion.specification_profile import FigureNumber
 
 
 def record(clause_id: str, title: str, page: int, **fields) -> ClauseRecord:

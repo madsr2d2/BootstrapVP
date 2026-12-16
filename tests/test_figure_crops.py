@@ -5,16 +5,16 @@ from pathlib import Path
 import pymupdf
 import pytest
 
-from canary.conversion.figure_crops import (
+from bvp.conversion.figure_crops import (
     UnverifiedFigures,
     cut_figure_crops,
     load_vision_crops,
     pin_figure_crops,
     write_figure_crops,
 )
-from canary.conversion.records import ClauseRecord, FigureEntry
-from canary.conversion.figure_registry import RegisteredFigure
-from canary.conversion.figure_review import (
+from bvp.conversion.records import ClauseRecord, FigureEntry
+from bvp.conversion.figure_registry import RegisteredFigure
+from bvp.conversion.figure_review import (
     Verdict,
     fingerprint,
     load_verdicts,

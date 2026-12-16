@@ -5,7 +5,7 @@ from docling.datamodel.pipeline_options import (
     TableStructureV2Options,
 )
 
-from canary.conversion.profiles import (
+from bvp.conversion.profiles import (
     ADR_0002,
     DEFAULT_PROFILE,
     PROFILES,

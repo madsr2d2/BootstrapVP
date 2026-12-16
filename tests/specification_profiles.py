@@ -2,7 +2,7 @@
 
 from pathlib import Path
 
-from canary.conversion.specification_profile import load_specification_profile
+from bvp.conversion.specification_profile import load_specification_profile
 
 PROFILES = Path(__file__).resolve().parents[1] / "specs/profiles"
 ISO = load_specification_profile(PROFILES / "iso-11898-1.toml")

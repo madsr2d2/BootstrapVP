@@ -1,6 +1,6 @@
 # Conversion text is traced to the PDF text layer: nothing invented, nothing lost
 
-Every converted block now carries all of docling's `(page, box)` spans, and two checks trace the text back to the Specification's own text layer (`canary.conversion.traceability`). The whole-document word ratio (0.965 in ADR 0003) could hide a lost paragraph offset by a duplicated one; these checks cannot.
+Every converted block now carries all of docling's `(page, box)` spans, and two checks trace the text back to the Specification's own text layer (`bvp.conversion.traceability`). The whole-document word ratio (0.965 in ADR 0003) could hide a lost paragraph offset by a duplicated one; these checks cannot.
 
 - **Nothing invented.** Each text block, Clause heading, table cell and table caption must occur exactly in the characters printed inside its own box, under one fixed normalisation (`text_layer.normalise`). The normalisation covers Unicode compatibility forms, zero-width characters, soft hyphens and line-end hyphenation (a hyphen ending a printed line, which docling writes as `- `), dash and quote variants, a bullet glyph opening a line (written `-` in Markdown), Markdown emphasis and heading marks, and whitespace. There is no fuzzy threshold. The minus sign is not a hyphen. Each substitution used is counted. A Markdown list marker must stand for a list glyph the PDF prints, so a paragraph docling reads as a list item is a miss. A Figure caption must match the caption printed in the PDF.
 - **Nothing lost.** Every printed line must fall inside some block's box (at least half of its characters). These exclusions are explicit and counted: running headers and footers (in the top or bottom 8 % of the page and repeated on at least 3 pages, digits aside), page numbers, the contents list, text inside a Verified Figure's region, and Figure captions (checked against their entry instead). Every `Table N —` caption line must be attached to the table printed directly below it, with no other block's box in between. Only an attached caption line counts as covered.
@@ -9,7 +9,7 @@ Each miss is listed in `out/conversion/traceability.json` with its page, box, ki
 
 ## The gate
 
-Mining loads Clauses only through `load_mining_clauses` (`canary.conversion.clause_gate`). It refuses any Clause with an unexplained miss, and all of them if the report was written for other clause records, mirroring `load_vision_crops`. A human explains a miss in `specs/local/gold/text-explanations.json` (gitignored, ADR 0001). The explanation is keyed by a fingerprint of page, box to 0.1 pt, kind and a hash of the normalised text, so it lapses when its miss changes, as a Figure verdict does.
+Mining loads Clauses only through `load_mining_clauses` (`bvp.conversion.clause_gate`). It refuses any Clause with an unexplained miss, and all of them if the report was written for other clause records, mirroring `load_vision_crops`. A human explains a miss in `specs/local/gold/text-explanations.json` (gitignored, ADR 0001). The explanation is keyed by a fingerprint of page, box to 0.1 pt, kind and a hash of the normalised text, so it lapses when its miss changes, as a Figure verdict does.
 
 ## Measured on ISO 11898-1, default profile
 
@@ -36,24 +36,24 @@ The bake-off scores every candidate on misses found, misses after exclusions and
 
 ## Text review (#10)
 
-A tab of the review page (`canary-review`) shows each miss `canary-convert` found, on its page. The reviewer explains it with one of four reasons (header or footer, formula layout, artefact, or other with a note) or marks it **Must fix**.
+A tab of the review page (`bvp-review`) shows each miss `bvp-convert` found, on its page. The reviewer explains it with one of four reasons (header or footer, formula layout, artefact, or other with a note) or marks it **Must fix**.
 
 - Both decisions are kept in `text-explanations.json`, under the miss's fingerprint. A Must-fix miss stays unexplained: the gate still refuses its Clause, and `traceability.json` marks it `must_fix` for the repairs (#9).
 - The page reads the misses from `out/conversion/traceability.json` instead of checking again, so the reviewer decides on exactly the misses the gate reads. It shows none if that report was written for other clause records.
-- `canary-score` counts explained, unexplained and Must-fix misses (`text_review` in the metrics). It takes the misses from `canary-convert` too, since only those are reviewed, and writes `null` when there is no current conversion.
+- `bvp-score` counts explained, unexplained and Must-fix misses (`text_review` in the metrics). It takes the misses from `bvp-convert` too, since only those are reviewed, and writes `null` when there is no current conversion.
 
 ## Subscripts and superscripts
 
 Table review showed that docling flattens them, which changes values: 39E7 in base 16 came out as `39E7 16`, and the 13th power of x as `x 13`. ISO 11898-1 has 167 in Tables and 59 in running text, mostly `t q` and `t q.min`.
 
-- **Read, not recognised.** The text layer holds each character's size and baseline. A character is a script when it is at most 85 % of its line's largest print and its baseline is shifted by at least 10 % of that size. Converted text that occurs exactly in the characters of its own box takes their scripts (`canary.conversion.scripts`), written `t<sub>q</sub>` and `x<sup>13</sup>`. A text of 20 characters or more that its box cuts off is matched against its whole page instead, and is still reported as `box misses its text`. All 59 in running text are restored.
+- **Read, not recognised.** The text layer holds each character's size and baseline. A character is a script when it is at most 85 % of its line's largest print and its baseline is shifted by at least 10 % of that size. Converted text that occurs exactly in the characters of its own box takes their scripts (`bvp.conversion.scripts`), written `t<sub>q</sub>` and `x<sup>13</sup>`. A text of 20 characters or more that its box cuts off is matched against its whole page instead, and is still reported as `box misses its text`. All 59 in running text are restored.
 - **Never in silence.** The "nothing invented" check compares scripts too. Text whose script could not be restored is a `flattened script` miss; the default profile has none.
 - Running docling's formula model over table cells was the alternative. It transcribes from an image, so each result would need a human check, where the PDF already says what is printed.
 - Formula LaTeX is not touched (#8). Every command builds its records through `traced_records`, so a verdict holds for review, conversion and scoring alike.
 
 ## Repairs (#9)
 
-`canary-convert` repairs the misses whose fix is mechanical (`canary.conversion.repairs`). Each repair has one exact condition, puts back only what the PDF prints, and is recorded in `repairs` on its block or Figure entry. What does not meet the condition stays a miss.
+`bvp-convert` repairs the misses whose fix is mechanical (`bvp.conversion.repairs`). Each repair has one exact condition, puts back only what the PDF prints, and is recorded in `repairs` on its block or Figure entry. What does not meet the condition stays a miss.
 
 | Repair | Condition | ISO 11898-1 |
 | :-- | :-- | --: |
@@ -65,7 +65,7 @@ Misses go from 21 to 8, and none of the 8 needs a repair. Four of the list marke
 
 - **Repair inside docling's blocks, not a rebuild from the text layer.** Nearly every block already holds exactly what is printed, so rebuilding them all would risk the many to fix a few.
 - **Lost lines are not repaired:** no line of running text is lost on the default profile. One that is stays a miss.
-- **Scoring does not repair.** `canary-score` judges the parser's own output, so informative recall still reads 0.933 and Figure 28 still counts as missing there.
+- **Scoring does not repair.** `bvp-score` judges the parser's own output, so informative recall still reads 0.933 and Figure 28 still counts as missing there.
 
 ## Formula review (#8)
 
@@ -77,7 +77,7 @@ The text layer holds a formula's characters but not its structure, so LaTeX cann
 - **A formula is known by its printed number**, e.g. `Formula (3)`, which docling drops. Text refers to formulas by it, so the rebuilt LaTeX carries it as `\tag{3}`.
 - **The LaTeX is rebuilt from the PDF, not the model's (ADR 0010).** The model read 4 of the 14 wrong: (2), (6), (7) and (9), with lost brackets, a lost ×, a repeated numerator and `<` read as `≤` or `≺`. The other 10 say the right thing but spell names letter by letter, e.g. `P h a s e _ { - } S e g 1`, where the underscore has become a subscript minus.
 - **Proposals** (`formula-proposals.json`, gitignored) work as Table proposals do, for a formula the rules refuse. None is needed for ISO 11898-1.
-- **KaTeX is kept in the repository** (`canary/review/vendor`, MIT) and copied beside the page, which must work from disk and draw LaTeX while it is being written. Its fonts come too: the browser's own MathML was tried first, and without a maths font it does not stretch brackets, which is just what the reviewer must judge.
+- **KaTeX is kept in the repository** (`bvp/review/vendor`, MIT) and copied beside the page, which must work from disk and draw LaTeX while it is being written. Its fonts come too: the browser's own MathML was tried first, and without a maths font it does not stretch brackets, which is just what the reviewer must judge.
 
 ## Where this departs from #6's wording
 

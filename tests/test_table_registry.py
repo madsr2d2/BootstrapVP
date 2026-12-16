@@ -1,8 +1,8 @@
 """The Table registry: every Table part, each caption paired with the grid below it."""
 
-from canary.conversion.records import Span
-from canary.conversion.table_registry import attach_table_captions, build_table_registry
-from canary.conversion.text_layer import load_text_layer
+from bvp.conversion.records import Span
+from bvp.conversion.table_registry import attach_table_captions, build_table_registry
+from bvp.conversion.text_layer import load_text_layer
 from table_fixtures import box, clause, make_pdf, table, text
 from specification_profiles import ISO
 

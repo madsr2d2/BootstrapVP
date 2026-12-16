@@ -16,6 +16,6 @@ The issue asked us to pick per Figure, using docling's crop where it matches. Me
 
 ## Consequences
 
-- docling still supplies the clause records. `canary-convert` replaces each Figure entry's crop and region with the verified ones, and drops the parser's crop for any Figure not verified.
-- A Figure docling misses entirely still gets its crop, but has no Clause to sit in. In ISO 11898-1 that is Figure 28, whose caption docling drops. `canary-convert` reports it. Placing it belongs with keeping all Conversion text (#6).
+- docling still supplies the clause records. `bvp-convert` replaces each Figure entry's crop and region with the verified ones, and drops the parser's crop for any Figure not verified.
+- A Figure docling misses entirely still gets its crop, but has no Clause to sit in. In ISO 11898-1 that is Figure 28, whose caption docling drops. `bvp-convert` reports it. Placing it belongs with keeping all Conversion text (#6).
 - PyMuPDF rounds each crop edge out to a whole pixel, so crops are up to 2 px larger than the padded region, never smaller.
