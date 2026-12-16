@@ -378,8 +378,13 @@ def test_scope_is_orthogonal_to_status_in_cli_and_http(tmp_path):
     thread.start()
     try:
         base = f"http://127.0.0.1:{port}"
+        # Toggling scope on R1 while discussing R1 must NOT clear discussing state.
+        status, _ = _post_json(f"{base}/api/reject", {"tab": "requirements", "key": "R1"})
+        assert status == 200
         status, _ = _post_json(f"{base}/api/verdicts/requirements", {"id": "R1", "scope": "out_of_scope"})
         assert status == 200
+        with urllib.request.urlopen(f"{base}/api/cards") as resp:
+            assert json.loads(resp.read().decode())["discussing"] == {"tab": "requirements", "key": "R1"}
         mid = read_requirements(req_path)
         assert mid.requirement[0].status == "needs_review"
         assert mid.requirement[0].scope == "out_of_scope"

@@ -97,7 +97,10 @@ def main(argv: list[str] | None = None) -> int:
     citable = Citable(chunks, profile.normative_vocabulary)
     answer = {
         "requirements": [
-            {"id": r.id} | r.model_dump(by_alias=True, exclude={"id", "pages", "status", "rejection_reason", "review_note"})
+            {"id": r.id} | r.model_dump(
+                by_alias=True,
+                exclude={"id", "pages", "status", "rejection_reason", "review_note", "scope", "scope_reason"},
+            )
             for r in req_file.requirement
         ],
         "permissions": [p.model_dump(by_alias=True) for p in req_file.permission],
@@ -149,6 +152,8 @@ def main(argv: list[str] | None = None) -> int:
                     status="needs_review",
                     rejection_reason="",
                     review_note="",
+                    scope=old.scope,
+                    scope_reason=old.scope_reason,
                     **new_fields,
                 )
             )

@@ -772,6 +772,7 @@ const REQUIREMENTS = {
         id: card.id,
         scope: nextScope,
         scope_reason: nextScope === "in_scope" ? "" : (existing.scope_reason !== undefined ? existing.scope_reason : card.scope_reason) || "",
+        review_note: existing.review_note || "",
       };
       if (existing.status) {
         payload.status = existing.status;
@@ -961,6 +962,7 @@ async function refreshFromServer() {
     const idx = tab.shown().findIndex((c) => String(tab.kind.key(c)) === currentKey);
     if (idx >= 0) tab.position = idx;
   }
+  tab.entered = null;
   render();
   flash("Updated from agent.");
 }

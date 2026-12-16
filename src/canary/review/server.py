@@ -301,11 +301,12 @@ class _ReviewHandler(SimpleHTTPRequestHandler):
                 self._reply(409, "it changed since this page was made; reload")
                 return
             tab.record(verdict)
-        verdict_key = next(
-            (str(getattr(verdict, attr)) for attr in ("id", "key", "number", "fingerprint", "question") if hasattr(verdict, attr)),
-            "",
-        )
-        self.state.clear_discussing_if(tab.id, verdict_key)
+        if getattr(verdict, "status", "settled") is not None:
+            verdict_key = next(
+                (str(getattr(verdict, attr)) for attr in ("id", "key", "number", "fingerprint", "question") if hasattr(verdict, attr)),
+                "",
+            )
+            self.state.clear_discussing_if(tab.id, verdict_key)
         self._reply(200, "saved")
 
 
