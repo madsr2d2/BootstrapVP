@@ -128,6 +128,7 @@ uv run python skills/canary-derive/revise.py --cap 120000 --harness agy
 
 ## Documentation
 
+- [docs/CHARTER.md](docs/CHARTER.md) — Living project charter, positioning, architectural constitution, and proof points.
 - [GLOSSARY.md](GLOSSARY.md) — Shared domain terminology across code, skills, and issues.
 - [docs/adr/](docs/adr/) — Architecture Decision Records ([ADR 0012](docs/adr/0012-requirements-are-derived-from-chunks.md) chunk derivation, [ADR 0013](docs/adr/0013-testbench-auditing-is-skill-driven-and-tag-based.md) testbench auditing).
 - [skills/canary/SKILL.md](skills/canary/SKILL.md) & [skills/canary-derive/SKILL.md](skills/canary-derive/SKILL.md) — Agent skill definitions.

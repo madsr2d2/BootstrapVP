@@ -10,4 +10,4 @@ Default five-role vocabulary: `needs-triage`, `needs-info`, `ready-for-agent`, `
 
 ### Domain docs
 
-Single-context: one `GLOSSARY.md` and `docs/adr/` at the repo root. See `docs/agents/domain.md`.
+Single-context: `docs/CHARTER.md` (living project charter & constitution), `GLOSSARY.md`, and `docs/adr/` at the repo root. See `docs/agents/domain.md`.
