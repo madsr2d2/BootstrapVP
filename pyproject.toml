@@ -20,6 +20,7 @@ dependencies = [
 [project.scripts]
 bvp = "bvp.cli:main"
 bvp-score = "bvp.evaluation.cli:main"
+bvp-bench = "bvp.evaluation.rebuild_bench:main"
 bvp-review = "bvp.review.cli:main"
 bvp-profile = "bvp.conversion.profile_tools:main"
 bvp-convert = "bvp.conversion.cli:main"

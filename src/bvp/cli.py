@@ -25,6 +25,7 @@ _SUBCOMMANDS: dict[str, tuple[str, str]] = {
     "chunks": ("bvp.mining.chunks_cli", "Assemble Clause bundles into derivation Chunks"),
     "ground": ("bvp.mining.ground_cli", "Ground derived/joined Requirements into requirements.toml"),
     "score": ("bvp.evaluation.cli", "Score Conversion fidelity against hand-checked gold"),
+    "bench": ("bvp.evaluation.rebuild_bench", "Benchmark Table and formula rebuild rules against rivals"),
 }
 
 _HELP_EPILOG = """\

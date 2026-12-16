@@ -1,0 +1,466 @@
+{
+  "per_feature": 3,
+  "tables": {
+    "dev": {
+      "bvp_rules": {
+        "total": {
+          "right": 18,
+          "refused": 3,
+          "wrong": 0
+        },
+        "by_feature": {
+          "ruled_simple": {
+            "right": 3,
+            "refused": 0,
+            "wrong": 0
+          },
+          "ruled_merged": {
+            "right": 3,
+            "refused": 0,
+            "wrong": 0
+          },
+          "thin_box_borders": {
+            "right": 3,
+            "refused": 0,
+            "wrong": 0
+          },
+          "stroked_cell_boxes": {
+            "right": 3,
+            "refused": 0,
+            "wrong": 0
+          },
+          "unruled": {
+            "right": 3,
+            "refused": 0,
+            "wrong": 0
+          },
+          "horizontal_only": {
+            "right": 0,
+            "refused": 3,
+            "wrong": 0
+          },
+          "scripts_and_wrapped": {
+            "right": 3,
+            "refused": 0,
+            "wrong": 0
+          }
+        }
+      },
+      "pymupdf": {
+        "total": {
+          "right": 8,
+          "refused": 0,
+          "wrong": 13
+        },
+        "by_feature": {
+          "ruled_simple": {
+            "right": 3,
+            "refused": 0,
+            "wrong": 0
+          },
+          "ruled_merged": {
+            "right": 0,
+            "refused": 0,
+            "wrong": 3
+          },
+          "thin_box_borders": {
+            "right": 1,
+            "refused": 0,
+            "wrong": 2
+          },
+          "stroked_cell_boxes": {
+            "right": 1,
+            "refused": 0,
+            "wrong": 2
+          },
+          "unruled": {
+            "right": 0,
+            "refused": 0,
+            "wrong": 3
+          },
+          "horizontal_only": {
+            "right": 3,
+            "refused": 0,
+            "wrong": 0
+          },
+          "scripts_and_wrapped": {
+            "right": 0,
+            "refused": 0,
+            "wrong": 3
+          }
+        }
+      },
+      "docling": {
+        "total": {
+          "right": 7,
+          "refused": 4,
+          "wrong": 10
+        },
+        "by_feature": {
+          "ruled_simple": {
+            "right": 3,
+            "refused": 0,
+            "wrong": 0
+          },
+          "ruled_merged": {
+            "right": 0,
+            "refused": 0,
+            "wrong": 3
+          },
+          "thin_box_borders": {
+            "right": 1,
+            "refused": 0,
+            "wrong": 2
+          },
+          "stroked_cell_boxes": {
+            "right": 1,
+            "refused": 0,
+            "wrong": 2
+          },
+          "unruled": {
+            "right": 0,
+            "refused": 3,
+            "wrong": 0
+          },
+          "horizontal_only": {
+            "right": 2,
+            "refused": 1,
+            "wrong": 0
+          },
+          "scripts_and_wrapped": {
+            "right": 0,
+            "refused": 0,
+            "wrong": 3
+          }
+        }
+      }
+    },
+    "held_out": {
+      "bvp_rules": {
+        "total": {
+          "right": 18,
+          "refused": 3,
+          "wrong": 0
+        },
+        "by_feature": {
+          "ruled_simple": {
+            "right": 3,
+            "refused": 0,
+            "wrong": 0
+          },
+          "ruled_merged": {
+            "right": 3,
+            "refused": 0,
+            "wrong": 0
+          },
+          "thin_box_borders": {
+            "right": 3,
+            "refused": 0,
+            "wrong": 0
+          },
+          "stroked_cell_boxes": {
+            "right": 3,
+            "refused": 0,
+            "wrong": 0
+          },
+          "unruled": {
+            "right": 3,
+            "refused": 0,
+            "wrong": 0
+          },
+          "horizontal_only": {
+            "right": 0,
+            "refused": 3,
+            "wrong": 0
+          },
+          "scripts_and_wrapped": {
+            "right": 3,
+            "refused": 0,
+            "wrong": 0
+          }
+        }
+      },
+      "pymupdf": {
+        "total": {
+          "right": 8,
+          "refused": 0,
+          "wrong": 13
+        },
+        "by_feature": {
+          "ruled_simple": {
+            "right": 3,
+            "refused": 0,
+            "wrong": 0
+          },
+          "ruled_merged": {
+            "right": 0,
+            "refused": 0,
+            "wrong": 3
+          },
+          "thin_box_borders": {
+            "right": 1,
+            "refused": 0,
+            "wrong": 2
+          },
+          "stroked_cell_boxes": {
+            "right": 1,
+            "refused": 0,
+            "wrong": 2
+          },
+          "unruled": {
+            "right": 0,
+            "refused": 0,
+            "wrong": 3
+          },
+          "horizontal_only": {
+            "right": 3,
+            "refused": 0,
+            "wrong": 0
+          },
+          "scripts_and_wrapped": {
+            "right": 0,
+            "refused": 0,
+            "wrong": 3
+          }
+        }
+      },
+      "docling": {
+        "total": {
+          "right": 7,
+          "refused": 4,
+          "wrong": 10
+        },
+        "by_feature": {
+          "ruled_simple": {
+            "right": 3,
+            "refused": 0,
+            "wrong": 0
+          },
+          "ruled_merged": {
+            "right": 0,
+            "refused": 0,
+            "wrong": 3
+          },
+          "thin_box_borders": {
+            "right": 1,
+            "refused": 0,
+            "wrong": 2
+          },
+          "stroked_cell_boxes": {
+            "right": 1,
+            "refused": 0,
+            "wrong": 2
+          },
+          "unruled": {
+            "right": 0,
+            "refused": 3,
+            "wrong": 0
+          },
+          "horizontal_only": {
+            "right": 2,
+            "refused": 1,
+            "wrong": 0
+          },
+          "scripts_and_wrapped": {
+            "right": 0,
+            "refused": 0,
+            "wrong": 3
+          }
+        }
+      }
+    }
+  },
+  "formulas": {
+    "dev": {
+      "bvp_rules": {
+        "total": {
+          "right": 15,
+          "refused": 3,
+          "wrong": 0
+        },
+        "by_feature": {
+          "simple_expr": {
+            "right": 3,
+            "refused": 0,
+            "wrong": 0
+          },
+          "fraction_line": {
+            "right": 3,
+            "refused": 0,
+            "wrong": 0
+          },
+          "fraction_thin_box": {
+            "right": 3,
+            "refused": 0,
+            "wrong": 0
+          },
+          "scripts": {
+            "right": 3,
+            "refused": 0,
+            "wrong": 0
+          },
+          "tall_brackets": {
+            "right": 3,
+            "refused": 0,
+            "wrong": 0
+          },
+          "unsupported_features": {
+            "right": 0,
+            "refused": 3,
+            "wrong": 0
+          }
+        }
+      },
+      "docling": {
+        "total": {
+          "right": 0,
+          "refused": 18,
+          "wrong": 0
+        },
+        "by_feature": {
+          "simple_expr": {
+            "right": 0,
+            "refused": 3,
+            "wrong": 0
+          },
+          "fraction_line": {
+            "right": 0,
+            "refused": 3,
+            "wrong": 0
+          },
+          "fraction_thin_box": {
+            "right": 0,
+            "refused": 3,
+            "wrong": 0
+          },
+          "scripts": {
+            "right": 0,
+            "refused": 3,
+            "wrong": 0
+          },
+          "tall_brackets": {
+            "right": 0,
+            "refused": 3,
+            "wrong": 0
+          },
+          "unsupported_features": {
+            "right": 0,
+            "refused": 3,
+            "wrong": 0
+          }
+        }
+      }
+    },
+    "held_out": {
+      "bvp_rules": {
+        "total": {
+          "right": 15,
+          "refused": 3,
+          "wrong": 0
+        },
+        "by_feature": {
+          "simple_expr": {
+            "right": 3,
+            "refused": 0,
+            "wrong": 0
+          },
+          "fraction_line": {
+            "right": 3,
+            "refused": 0,
+            "wrong": 0
+          },
+          "fraction_thin_box": {
+            "right": 3,
+            "refused": 0,
+            "wrong": 0
+          },
+          "scripts": {
+            "right": 3,
+            "refused": 0,
+            "wrong": 0
+          },
+          "tall_brackets": {
+            "right": 3,
+            "refused": 0,
+            "wrong": 0
+          },
+          "unsupported_features": {
+            "right": 0,
+            "refused": 3,
+            "wrong": 0
+          }
+        }
+      },
+      "docling": {
+        "total": {
+          "right": 0,
+          "refused": 18,
+          "wrong": 0
+        },
+        "by_feature": {
+          "simple_expr": {
+            "right": 0,
+            "refused": 3,
+            "wrong": 0
+          },
+          "fraction_line": {
+            "right": 0,
+            "refused": 3,
+            "wrong": 0
+          },
+          "fraction_thin_box": {
+            "right": 0,
+            "refused": 3,
+            "wrong": 0
+          },
+          "scripts": {
+            "right": 0,
+            "refused": 3,
+            "wrong": 0
+          },
+          "tall_brackets": {
+            "right": 0,
+            "refused": 3,
+            "wrong": 0
+          },
+          "unsupported_features": {
+            "right": 0,
+            "refused": 3,
+            "wrong": 0
+          }
+        }
+      }
+    }
+  },
+  "iso_11898_1": {
+    "tables": {
+      "bvp_rules": {
+        "right": 27,
+        "refused": 0,
+        "wrong": 0
+      },
+      "pymupdf": {
+        "right": 11,
+        "refused": 4,
+        "wrong": 12
+      },
+      "docling": {
+        "right": 17,
+        "refused": 0,
+        "wrong": 10
+      }
+    },
+    "formulas": {
+      "bvp_rules": {
+        "right": 14,
+        "refused": 0,
+        "wrong": 0
+      },
+      "docling": {
+        "right": 0,
+        "refused": 0,
+        "wrong": 14
+      }
+    }
+  }
+}

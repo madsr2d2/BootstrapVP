@@ -32,6 +32,8 @@ _BOLD_FLAG = 16
 
 _STRAIGHT = 0.5
 """A line whose ends differ by less than this, in points, is horizontal or vertical."""
+_THIN_RULE = 3.0
+"""A filled rectangle whose thinner side is at most this (and longer side wider) is a rule."""
 
 INSIDE = 0.5
 """A line falls inside a box when at least this share of its characters do."""
@@ -321,18 +323,48 @@ def _bolds(spans: list[dict]) -> tuple[bool, ...]:
     )
 
 
+def _is_white(color: object) -> bool:
+    """Whether a PyMuPDF RGB/gray color tuple is pure white (invisible on paper)."""
+    if color is None:
+        return True
+    if isinstance(color, (tuple, list)):
+        return bool(color) and all(isinstance(c, (int, float)) and c >= 0.99 for c in color)
+    return False
+
+
 def _rules(page) -> list[Rule]:
-    """The page's lines that run straight along or down it."""
-    rules = []
+    """The page's straight horizontal and vertical rules, from lines and thin/stroked boxes."""
+    rules: list[Rule] = []
     for drawing in page.get_drawings():
+        has_stroke = not _is_white(drawing.get("color"))
+        has_fill = not _is_white(drawing.get("fill"))
+        if not has_stroke and not has_fill:
+            continue
         for item in drawing["items"]:
-            if item[0] != "l":
-                continue
-            (ax, ay), (bx, by) = item[1], item[2]
-            if abs(ay - by) < _STRAIGHT:
-                rules.append(Rule(min(ax, bx), ay, max(ax, bx), ay))
-            elif abs(ax - bx) < _STRAIGHT:
-                rules.append(Rule(ax, min(ay, by), ax, max(ay, by)))
+            kind = item[0]
+            if kind == "l" and has_stroke:
+                (ax, ay), (bx, by) = item[1], item[2]
+                if abs(ay - by) < _STRAIGHT:
+                    rules.append(Rule(min(ax, bx), ay, max(ax, bx), ay))
+                elif abs(ax - bx) < _STRAIGHT:
+                    rules.append(Rule(ax, min(ay, by), ax, max(ay, by)))
+            elif kind == "re":
+                rect = item[1]
+                x0, y0, x1, y1 = float(rect.x0), float(rect.y0), float(rect.x1), float(rect.y1)
+                w, h = x1 - x0, y1 - y0
+                if w <= 0 or h <= 0:
+                    continue
+                if h <= _THIN_RULE and w > _THIN_RULE:
+                    y = (y0 + y1) / 2
+                    rules.append(Rule(x0, y, x1, y))
+                elif w <= _THIN_RULE and h > _THIN_RULE:
+                    x = (x0 + x1) / 2
+                    rules.append(Rule(x, y0, x, y1))
+                elif has_stroke:
+                    rules.append(Rule(x0, y0, x1, y0))
+                    rules.append(Rule(x0, y1, x1, y1))
+                    rules.append(Rule(x0, y0, x0, y1))
+                    rules.append(Rule(x1, y0, x1, y1))
     return rules
 
 

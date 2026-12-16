@@ -121,6 +121,7 @@ uv run python skills/bvp-derive/revise.py --cap 120000 --harness agy
 | `bvp chunks` | Assemble Clause bundles into Chunks for Requirement derivation |
 | `bvp ground` | Ground derived/joined Requirements into `specs/local/requirements.toml` |
 | `bvp score` | Score Conversion fidelity against hand-checked gold |
+| `bvp bench` | Benchmark Table & formula rebuild rules against rivals and docling |
 
 *(All individual `bvp-*` commands remain available as direct aliases.)*
 

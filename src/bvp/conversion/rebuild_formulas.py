@@ -24,12 +24,16 @@ _OPERATORS = {
     "×": r"\times", "·": r"\cdot", "≤": r"\leq", "≥": r"\geq", "≠": r"\neq", "±": r"\pm",
     "\N{MINUS SIGN}": "-", **{c: c for c in "+-=<>/*(),.[]|"},
 }  # fmt: skip
-# Pieces the Symbol font builds tall brackets from, top to bottom.
+# Pieces the Symbol font or Unicode math fonts build tall brackets from, top to bottom.
 _TALL = {
     "\uf8eb\uf8ec\uf8ed": r"\left(",
     "\uf8f6\uf8f7\uf8f8": r"\right)",
     "\uf8ee\uf8ef\uf8f0": r"\left[",
     "\uf8f9\uf8fa\uf8fb": r"\right]",
+    "\u239b\u239c\u239d": r"\left(",
+    "\u239e\u239f\u23a0": r"\right)",
+    "\u23a1\u23a2\u23a3": r"\left[",
+    "\u23a4\u23a5\u23a6": r"\right]",
 }
 _PIECES = {piece: pieces for pieces in _TALL for piece in pieces}
 _FUNCTIONS = {"min": r"\min", "max": r"\max"}
@@ -118,14 +122,8 @@ def _line(glyphs: list[Glyph]) -> str:
     """A part with no fraction: characters on one baseline, with their scripts."""
     tall = [g for g in glyphs if g.char in _PIECES]
     print_ = [g for g in glyphs if g.char not in _PIECES]
-    if not print_:
+    if not print_ and not tall:
         raise _Unknown("brackets around nothing")
-    largest = max(g.size for g in print_ if g.char.isalnum() or len(print_) == 1)
-    full = [g for g in print_ if not is_script_size(g.size, largest)]
-    base = max((g.baseline for g in full if g.char.isalnum()), default=full[0].baseline)
-    # Brackets taller than the print around them hang lower than its baseline.
-    if any(abs(g.baseline - base) > _LEVEL for g in full if g.char not in "()[]"):
-        raise _Unknown("characters on several lines with no bar between them")
 
     parts: list[tuple[float, str]] = []
     # Each tall bracket stands at one x: its pieces are all there, or it is not one.
@@ -140,6 +138,19 @@ def _line(glyphs: list[Glyph]) -> str:
         if whole is None:
             raise _Unknown("a bracket with pieces missing")
         parts.append((stack.x, _TALL[whole]))
+    if not print_:
+        parts.sort(key=lambda item: item[0])
+        return " ".join(text for _, text in parts)
+
+    largest = max(
+        (g.size for g in print_ if g.char.isalnum()),
+        default=max(g.size for g in print_),
+    )
+    full = [g for g in print_ if not is_script_size(g.size, largest)]
+    base = max((g.baseline for g in full if g.char.isalnum()), default=full[0].baseline)
+    # Brackets taller than the print around them hang lower than its baseline.
+    if any(abs(g.baseline - base) > _LEVEL for g in full if g.char not in "()[]"):
+        raise _Unknown("characters on several lines with no bar between them")
 
     def parted(a: Glyph, b: Glyph) -> bool:
         """Whether a tall bracket stands between two characters."""

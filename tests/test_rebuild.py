@@ -190,3 +190,34 @@ def test_cells_a_human_wrote_stand_for_a_grid_rebuilt_to_say_the_same(tmp_path):
 
     assert status(written) == "verified"
     assert status([*written[:2], ["DLC", "5", "t<sub>q</sub>"]]) == "stale"
+
+
+def test_thin_filled_boxes_work_as_table_borders_and_fraction_bars(tmp_path):
+    document = pymupdf.open()
+    page = document.new_page(width=595, height=842)
+    for x, y, text, *size in MERGED_TEXT:
+        page.insert_text((x, y), text, fontsize=size[0] if size else 10)
+    for x0, y0, x1, y1 in MERGED_LINES:
+        rect = (
+            pymupdf.Rect(x0, y0 - 0.5, x1, y0 + 0.5)
+            if y0 == y1
+            else pymupdf.Rect(x0 - 0.5, y0, x0 + 0.5, y1)
+        )
+        page.draw_rect(rect, color=None, fill=(0, 0, 0))
+
+    page2 = document.new_page(width=595, height=842)
+    for x, y, text, *size in FORMULA:
+        page2.insert_text((x, y), text, fontsize=size[0] if size else 10)
+    for x0, y0, x1, _y1 in BAR:
+        page2.draw_rect(pymupdf.Rect(x0, y0 - 0.4, x1, y0 + 0.4), color=None, fill=(0, 0, 0))
+
+    pdf = tmp_path / "thin-boxes.pdf"
+    document.save(pdf)
+    layer = load_text_layer(pdf)
+
+    assert grid_of(layer) == [
+        ["Field", "Bits", "<"], ["^", "CC", "FD"], ["DLC", "4", "t<sub>q</sub>"],
+    ]
+    assert rebuilt_latex(layer, 2, FORMULA_BOX) == (
+        r"t_{\text{bit}} < \frac{\mathit{SJW}(N)}{2 \times 10} - x^{2} \tag{3}"
+    )
