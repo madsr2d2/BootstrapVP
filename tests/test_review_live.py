@@ -18,6 +18,7 @@ from canary.mining.chunks_cli import main as write_chunks
 from canary.mining.render import write_bundles
 from canary.mining.requirements import (
     KeptQuestion,
+    Permission,
     Requirement,
     RequirementsFile,
     read_requirements,
@@ -26,7 +27,16 @@ from canary.mining.requirements import (
 from canary.review.cli import main as review_main
 from canary.review.server import make_server
 from canary.review.tabs import question_tab, requirement_tab
-from canary.review.update import propose_formula, propose_table, update_question, update_requirement
+from canary.review.update import (
+    add_requirement,
+    delete_requirement,
+    merge_requirements,
+    propose_formula,
+    propose_table,
+    set_requirement_scope,
+    update_question,
+    update_requirement,
+)
 from specification_profiles import ISO
 
 
@@ -267,3 +277,119 @@ def test_unified_review_html_has_no_textareas_and_uses_accept_reject():
     assert "✓ Accept" in html
     assert "api/reject" in html
     assert "api/events" in html
+    assert "toggle-scope" in html
+    assert "out_of_scope" in html
+
+
+def test_add_merge_delete_follow_frozen_numbering_and_preserve_permissions(tmp_path):
+    req_path, chunks, conv = _setup_workspace(tmp_path)
+    # Attach a Permission referencing R2 so merge/delete permission integrity is tested.
+    file = read_requirements(req_path)
+    file.permission = [
+        Permission(permission="It may click.", applies_to="a lock", requirements=["R2"], cites=["6.2-2"])
+    ]
+    write_requirements(req_path, file)
+
+    # 1. Add while unfrozen -> inserts in printed clause order and keeps contiguous R1..R3.
+    added, _ = add_requirement(
+        req_path,
+        data={
+            "name": "Early check", "rule": "The door closes in 5 s.", "strength": "SHALL",
+            "watches": "door", "internal": [], "when": "Request.", "passes": "Closes.",
+            "parameters": [], "from": ["6.2-1"],
+        },
+        chunks_dir=chunks,
+        conversion_dir=conv,
+    )
+    assert added.status == "needs_review"
+    after_add = read_requirements(req_path)
+    assert [r.id for r in after_add.requirement] == ["R1", "R2", "R3"]
+    assert after_add.permission[0].requirements == ["R3"]  # R2 shifted to R3 cleanly!
+
+    # 2. Merge R3 into R1 while unfrozen -> rewires Permission to R1, renumbers R1..R2.
+    merged, _ = merge_requirements(
+        req_path,
+        "R1",
+        ["R3"],
+        patch={"rule": "The door closes in 5 s and locks within 2 s."},
+        chunks_dir=chunks,
+        conversion_dir=conv,
+    )
+    assert merged.id == "R1" and merged.pages == [1, 2] and merged.status == "needs_review"
+    after_merge = read_requirements(req_path)
+    assert [r.id for r in after_merge.requirement] == ["R1", "R2"]
+    assert after_merge.permission[0].requirements == ["R1"]
+
+    # 3. Delete R1 while unfrozen -> prunes Permission ref, renumbers remaining to R1.
+    delete_requirement(req_path, "R1", chunks_dir=chunks, conversion_dir=conv)
+    after_del = read_requirements(req_path)
+    assert [r.id for r in after_del.requirement] == ["R1"]
+    assert after_del.permission[0].requirements == []
+
+    # 4. Now freeze the file: add gets R2, delete R1 leaves gap (R2 stays R2, last_number=2),
+    #    next add gets R3 (never reuses R1!).
+    after_del.frozen = True
+    write_requirements(req_path, after_del)
+    added_frozen, _ = add_requirement(
+        req_path,
+        data={
+            "name": "Locking check", "rule": "It locks within 2 s.", "strength": "SHALL",
+            "watches": "lock", "internal": [], "when": "Closed.", "passes": "Locked.",
+            "parameters": [], "from": ["6.2-2"],
+        },
+        chunks_dir=chunks,
+        conversion_dir=conv,
+    )
+    assert added_frozen.id == "R2"
+    delete_requirement(req_path, "R1", chunks_dir=chunks, conversion_dir=conv)
+    frozen_after_del = read_requirements(req_path)
+    assert [r.id for r in frozen_after_del.requirement] == ["R2"]
+    assert frozen_after_del.last_number == 2
+
+    added_frozen2, _ = add_requirement(
+        req_path,
+        data={
+            "name": "Third check", "rule": "The door closes in 5 s.", "strength": "SHALL",
+            "watches": "door", "internal": [], "when": "Request.", "passes": "Closes.",
+            "parameters": [], "from": ["6.2-1"],
+        },
+        chunks_dir=chunks,
+        conversion_dir=conv,
+    )
+    assert added_frozen2.id == "R3"
+
+
+def test_scope_is_orthogonal_to_status_in_cli_and_http(tmp_path):
+    req_path, _, _ = _setup_workspace(tmp_path)
+
+    # CLI scope toggle preserves existing status (R2 stays accepted).
+    set_requirement_scope(req_path, ["R2"], scope="out_of_scope", reason="Phase 2 feature")
+    reloaded = read_requirements(req_path)
+    assert reloaded.requirement[1].status == "accepted"
+    assert reloaded.requirement[1].scope == "out_of_scope"
+    assert reloaded.requirement[1].scope_reason == "Phase 2 feature"
+
+    # HTTP scope toggle via /api/verdicts/requirements preserves status too.
+    out = tmp_path / "review"
+    out.mkdir()
+    server = make_server(out, tabs=[requirement_tab(req_path)], host="127.0.0.1", port=0)
+    port = server.server_address[1]
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        base = f"http://127.0.0.1:{port}"
+        status, _ = _post_json(f"{base}/api/verdicts/requirements", {"id": "R1", "scope": "out_of_scope"})
+        assert status == 200
+        mid = read_requirements(req_path)
+        assert mid.requirement[0].status == "needs_review"
+        assert mid.requirement[0].scope == "out_of_scope"
+
+        # Accepting R1 without passing scope preserves out_of_scope.
+        status, _ = _post_json(f"{base}/api/verdicts/requirements", {"id": "R1", "status": "accepted"})
+        assert status == 200
+        final = read_requirements(req_path)
+        assert final.requirement[0].status == "accepted"
+        assert final.requirement[0].scope == "out_of_scope"
+    finally:
+        server.shutdown()
+        server.server_close()

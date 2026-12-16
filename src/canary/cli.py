@@ -75,12 +75,14 @@ def status_command(argv: list[str] | None = None) -> int:
 
     req_file = read_requirements(args.requirements)
     counts = Counter(r.status for r in req_file.requirement)
+    out_of_scope = sum(r.scope == "out_of_scope" for r in req_file.requirement)
     answered = sum(bool(q.answer.strip()) for q in req_file.question)
     frozen = "frozen" if req_file.frozen else "unfrozen"
+    scope_note = f", {out_of_scope} out_of_scope" if out_of_scope else ""
     print(
         f"Requirements:  {len(req_file.requirement)} ({frozen}) — "
         f"{counts['accepted']} accepted, {counts['needs_revision']} needs_revision, "
-        f"{counts['rejected']} rejected, {counts['needs_review']} needs_review"
+        f"{counts['rejected']} rejected, {counts['needs_review']} needs_review{scope_note}"
     )
     print(
         f"Context:       {len(req_file.permission)} Permissions; "

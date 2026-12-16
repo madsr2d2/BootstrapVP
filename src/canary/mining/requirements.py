@@ -34,6 +34,7 @@ from canary.conversion.clause_numbering import clause_number
 from canary.conversion.specification_profile import NormativeLevel
 
 Status = Literal["needs_review", "accepted", "needs_revision", "rejected"]
+Scope = Literal["in_scope", "out_of_scope"]
 NonBlank = Annotated[str, StringConstraints(pattern=r"\S")]
 
 ClauseOf = Callable[[str], str | None]
@@ -114,6 +115,8 @@ class Requirement(DerivedRequirement):
     status: Status = "needs_review"
     rejection_reason: str = ""
     review_note: str = ""
+    scope: Scope = "in_scope"
+    scope_reason: str = ""
 
     @model_validator(mode="after")
     def _consistent(self) -> Requirement:
@@ -320,7 +323,9 @@ def _update(old: Requirement, new: GroundedRequirement, notes: list[tuple[str, s
     if old.status != "needs_review":
         because = f" ({old.rejection_reason})" if old.rejection_reason else ""
         notes.append((old.id, f"its text changed, to review again; it was {old.status}{because}"))
-    return Requirement(id=old.id, pages=new.pages, **text)
+    return Requirement(
+        id=old.id, pages=new.pages, scope=old.scope, scope_reason=old.scope_reason, **text
+    )
 
 
 def read_requirements(path: Path) -> RequirementsFile:
@@ -345,7 +350,10 @@ def write_requirements(path: Path, requirements: RequirementsFile) -> None:
     for requirement in sorted(requirements.requirement, key=lambda r: r.number):
         values = requirement.model_dump(by_alias=True)
         first = {name: values.pop(name) for name in ("id", "name", "strength", "rule")}
-        last = {name: values.pop(name) for name in ("from", "pages", "status", "rejection_reason", "review_note")}
+        last = {
+            name: values.pop(name)
+            for name in ("from", "pages", "status", "rejection_reason", "review_note", "scope", "scope_reason")
+        }
         parts.append(_table("[[requirement]]", first | values | last))
     for heading, items in (
         ("[[permission]]", requirements.permission),

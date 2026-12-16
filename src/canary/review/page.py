@@ -431,8 +431,10 @@ def requirement_cards(
                 "status": req.status,
                 "rejection_reason": req.rejection_reason,
                 "review_note": req.review_note,
+                "scope": req.scope,
+                "scope_reason": req.scope_reason,
             }
-            if req.status != "needs_review"
+            if req.status != "needs_review" or req.scope != "in_scope"
             else None
         )
         cards.append(
@@ -451,6 +453,8 @@ def requirement_cards(
                 "citations": citations,
                 "permissions": perms_by_req.get(req.id, []),
                 "status": req.status,
+                "scope": req.scope,
+                "scope_reason": req.scope_reason,
                 "verdict": verdict,
             }
         )

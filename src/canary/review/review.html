@@ -83,6 +83,7 @@
   .discuss-banner { padding: 10px 14px; border-radius: 6px; margin-bottom: 12px; font-size: 14px; border: 1px solid var(--edit); background: #ddf4ff; color: #0550ae; }
   .pill.revision { color: var(--edit); border-color: var(--edit); background: #ddf4ff; }
   .pill.bb { color: #116329; border-color: #1a7f37; background: #dafbe1; }
+  .pill.oos { color: var(--muted); border-color: var(--muted); background: #eaeef2; }
   .req-box { background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; margin-bottom: 10px; }
   .req-rule { white-space: pre-wrap; margin: 0; font: 15px/1.5 system-ui, sans-serif; }
   .req-grid { display: grid; gap: 8px; margin: 8px 0; }
@@ -686,11 +687,18 @@ function bindPdfPane(card, rerender) {
   if (mode) mode.onclick = () => { pdfState.mode = pdfState.mode === "raw" ? "page" : "raw"; rerender(); };
 }
 
+function reqScope(card) {
+  const v = tab && tab.kind.id === "requirements" ? tab.verdict(card) : null;
+  return (v && v.scope) || card.scope || "in_scope";
+}
+
 const REQUIREMENTS = {
   id: "requirements", title: "Requirements", nouns: "requirements", file: "requirements-review.json",
   wide: true, stage: 2,
   filters: [
     ["todo", "To review", (c, s) => s === "unreviewed" || s === "revision"],
+    ["in_scope", "In scope", (c) => reqScope(c) === "in_scope"],
+    ["out_of_scope", "Out of scope", (c) => reqScope(c) === "out_of_scope"],
     ["verified", "Accepted", (c, s) => s === "verified"],
     ["wrong", "Rejected", (c, s) => s === "wrong"],
     ["bb", "Black box only", (c) => c.black_box],
@@ -718,13 +726,22 @@ const REQUIREMENTS = {
       ? `<div class="perm-box"><b>Attached permissions (must not be flagged):</b><ul>${card.permissions.map((p) => `<li>${escapeHtml(p.permission)} <i>(${escapeHtml(p.applies_to)})</i></li>`).join("")}</ul></div>` : "";
     const rejReason = verdict && verdict.rejection_reason
       ? `<div class="req-kv"><b>Rejection reason</b>${escapeHtml(verdict.rejection_reason)}</div>` : "";
+    const scope = (verdict && verdict.scope) || card.scope || "in_scope";
+    const isOut = scope === "out_of_scope";
+    const scopeReasonText = (verdict && verdict.scope_reason !== undefined ? verdict.scope_reason : card.scope_reason) || "";
+    const scopeReason = scopeReasonText
+      ? `<div class="req-kv"><b>Scope note</b>${escapeHtml(scopeReasonText)}</div>` : "";
     const left = `<div>
       <div class="head">
         <h2>${escapeHtml(card.id)} — ${escapeHtml(card.name)}</h2>
         <span class="pill">${escapeHtml(card.strength)}</span>
         <span class="pill ${card.black_box ? "bb" : ""}">${card.black_box ? "Black box" : "Internal"}</span>
+        <span class="pill ${isOut ? "oos" : ""}">${isOut ? "Out of scope" : "In scope"}</span>
         <span class="pill ${status}">${escapeHtml(REQUIREMENTS.words[status] || status)}</span>
         <span class="hint">${place}</span>
+      </div>
+      <div class="tools">
+        <button type="button" id="toggle-scope" class="${isOut ? "on" : ""}">${isOut ? "Move to In scope" : "Mark Out of scope"}</button>
       </div>
       <div class="req-box"><pre class="req-rule">${escapeHtml(card.rule)}</pre></div>
       <div class="req-grid">
@@ -733,18 +750,51 @@ const REQUIREMENTS = {
         <div class="req-kv"><b>Watches</b>${escapeHtml(card.watches)}</div>
         ${card.internal.length ? `<div class="req-kv"><b>Internal state</b><div class="chips">${card.internal.map((x) => `<span class="chip">${escapeHtml(x)}</span>`).join("")}</div></div>` : ""}
         ${card.parameters.length ? `<div class="req-kv"><b>Parameters (coverage)</b><div class="chips">${card.parameters.map((x) => `<span class="chip">${escapeHtml(x)}</span>`).join("")}</div></div>` : ""}
+        ${scopeReason}
         ${rejReason}
       </div>
       <h3>Citations (click to jump in PDF)</h3>
       <div class="chips">${citesHtml}</div>
       ${preview}
       ${perms}
-      <p class="hint">Click ✓ Accept if accurate, or ✗ Reject to discuss and revise live with the agent in your terminal.</p>
+      <p class="hint">✓ Accept / ✗ Reject judge faithfulness to the Specification. Use the scope button above to mark whether this Requirement is in your current verification scope.</p>
     </div>`;
     return `${gateBannerHtml()}<div class="sides">${left}${pdfPaneHtml()}</div>`;
   },
-  bind(card) { bindPdfPane(card, () => render()); },
-  accept(card) { return { id: card.id, status: "accepted", rejection_reason: "", review_note: "" }; },
+  bind(card) {
+    bindPdfPane(card, () => render());
+    const btn = $("toggle-scope");
+    if (btn) btn.onclick = async () => {
+      const existing = tab.verdict(card) || {};
+      const curScope = existing.scope || card.scope || "in_scope";
+      const nextScope = curScope === "out_of_scope" ? "in_scope" : "out_of_scope";
+      const payload = {
+        id: card.id,
+        scope: nextScope,
+        scope_reason: nextScope === "in_scope" ? "" : (existing.scope_reason !== undefined ? existing.scope_reason : card.scope_reason) || "",
+      };
+      if (existing.status) {
+        payload.status = existing.status;
+        payload.rejection_reason = existing.rejection_reason || "";
+        payload.review_note = existing.review_note || "";
+      }
+      if (await tab.store(payload)) {
+        flash(`${card.id} marked ${nextScope === "out_of_scope" ? "out of scope" : "in scope"}`);
+        render();
+      }
+    };
+  },
+  accept(card) {
+    const v = tab.verdict(card);
+    return {
+      id: card.id,
+      status: "accepted",
+      rejection_reason: "",
+      review_note: "",
+      scope: (v && v.scope) || card.scope || "in_scope",
+      scope_reason: (v && v.scope_reason !== undefined ? v.scope_reason : card.scope_reason) || "",
+    };
+  },
   said: (v) => `${v.id} accepted`,
 };
 

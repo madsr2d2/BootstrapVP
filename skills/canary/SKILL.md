@@ -38,11 +38,19 @@ Use `canary --help` (and `canary <command> --help`) as the live reference rather
    - Run `uv run canary review wait`. Clicking **✓ Accept** in the browser saves directly into `specs/local/requirements.toml` and advances to the next item.
    - When the user clicks **✗ Reject** on a Requirement or Open Question, `canary review wait` prints the item and exits:
      - Prompt the user for what is wrong and discuss until aligned in chat.
-     - **Guardrail — NEVER hand-edit `specs/local/requirements.toml` or verdict files.** Always apply agreed edits via the guarded CLI:
-       - Update a Requirement (validates schema, grounds citations, recomputes `pages`, resets status to `needs_review`, and live-refreshes the browser):
+     - **Guardrail — NEVER hand-edit `specs/local/requirements.toml` or verdict files.** Always apply agreed edits via the guarded CLI (all operations validate schemas, ground citations, respect `frozen` ID numbering, and live-refresh the browser):
+       - Update a Requirement (resets status to `needs_review`):
          `uv run canary review update requirement <ID> --json '{"rule": "...", ...}'`
-       - Permanently reject a Requirement (only when the user agrees it should be rejected):
+       - Permanently reject a Requirement (only when the user agrees it is unfaithful to the spec):
          `uv run canary review update requirement <ID> --reject --reason "..."`
+       - Add a new grounded Requirement (renumbers `R1..RN` while unfrozen; uses `R{last_number+1}` once frozen):
+         `uv run canary review update add --json '{"name": "...", "rule": "...", ...}'`
+       - Merge Requirements (rewires Permissions, grounds merged text, renumbers while unfrozen):
+         `uv run canary review update merge <KEEP_ID> <DROP_ID...> --json '{"rule": "...", ...}'`
+       - Delete a Requirement (prunes Permissions, renumbers while unfrozen):
+         `uv run canary review update delete <ID>`
+       - Mark Requirement(s) in/out of scope without touching `status`:
+         `uv run canary review update scope <ID...> --out-of-scope --reason "..."` (or `--in-scope`)
        - Record an agreed Open Question answer:
          `uv run canary review update question --index <N> --answer "..."`
      - Once the card refreshes in the browser and the user is happy, they click **✓ Accept**; run `uv run canary review wait` for the next event until they click **Finish review → Agent**.

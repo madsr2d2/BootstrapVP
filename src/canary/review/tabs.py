@@ -18,7 +18,7 @@ from canary.conversion.formula_review import RegisteredFormula
 from canary.conversion.specification_profile import figure_order
 from canary.conversion.table_registry import RegisteredTable
 from canary.conversion.traceability import Miss
-from canary.mining.requirements import Status, read_requirements, write_requirements
+from canary.mining.requirements import Scope, Status, read_requirements, write_requirements
 
 
 @dataclass(frozen=True)
@@ -96,21 +96,26 @@ def miss_tab(path: Path, misses: list[Miss]) -> ReviewTab[text_review.MissVerdic
 
 
 class RequirementVerdict(BaseModel):
-    """A human review decision on one Requirement, saved directly into ``requirements.toml``."""
+    """A human review decision or scope toggle on one Requirement, saved into ``requirements.toml``."""
 
     model_config = ConfigDict(extra="ignore")
 
     id: str
-    status: Status
+    status: Status | None = None
     rejection_reason: str = ""
     review_note: str = ""
+    scope: Scope | None = None
+    scope_reason: str | None = None
 
     @model_validator(mode="after")
     def _consistent(self) -> RequirementVerdict:
-        if (self.status == "rejected") != bool(self.rejection_reason.strip()):
-            raise ValueError("a rejected Requirement, and no other, needs a rejection_reason")
-        if (self.status == "needs_revision") != bool(self.review_note.strip()):
-            raise ValueError("a needs_revision Requirement, and no other, needs a review_note")
+        if self.status is None and self.scope is None:
+            raise ValueError("a Requirement verdict must set status or scope")
+        if self.status is not None:
+            if (self.status == "rejected") != bool(self.rejection_reason.strip()):
+                raise ValueError("a rejected Requirement, and no other, needs a rejection_reason")
+            if (self.status == "needs_revision") != bool(self.review_note.strip()):
+                raise ValueError("a needs_revision Requirement, and no other, needs a review_note")
         return self
 
 
@@ -133,9 +138,11 @@ def requirement_tab(path: Path) -> ReviewTab[RequirementVerdict]:
                 status=r.status,
                 rejection_reason=r.rejection_reason,
                 review_note=r.review_note,
+                scope=r.scope,
+                scope_reason=r.scope_reason,
             )
             for r in read_requirements(path).requirement
-            if r.status != "needs_review"
+            if r.status != "needs_review" or r.scope != "in_scope"
         ]
 
     def is_current(verdict: RequirementVerdict) -> bool:
@@ -145,13 +152,20 @@ def requirement_tab(path: Path) -> ReviewTab[RequirementVerdict]:
         file = read_requirements(path)
         for index, requirement in enumerate(file.requirement):
             if requirement.id == verdict.id:
-                file.requirement[index] = requirement.model_copy(
-                    update={
+                updates: dict[str, object] = {}
+                if verdict.status is not None:
+                    updates |= {
                         "status": verdict.status,
                         "rejection_reason": verdict.rejection_reason.strip(),
                         "review_note": verdict.review_note.strip(),
                     }
-                )
+                if verdict.scope is not None:
+                    updates["scope"] = verdict.scope
+                    if verdict.scope_reason is not None:
+                        updates["scope_reason"] = verdict.scope_reason.strip()
+                    elif verdict.scope == "in_scope":
+                        updates["scope_reason"] = ""
+                file.requirement[index] = requirement.model_copy(update=updates)
                 break
         write_requirements(path, file)
 
