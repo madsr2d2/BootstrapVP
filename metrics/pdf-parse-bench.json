@@ -1,79 +1,80 @@
 {
   "dataset": "piushorn/pdf-parse-bench",
-  "docs_per_split": 5,
+  "table_docs": 50,
+  "formula_docs": 5,
   "tables": {
-    "gt_parsed": 19,
-    "matched": 19,
+    "gt_parsed": 221,
+    "matched": 189,
     "results": {
       "bvp_rules": {
         "total": {
-          "right": 1,
-          "refused": 17,
-          "wrong": 1
-        },
-        "by_feature": {
-          "moderate": {
-            "right": 0,
-            "refused": 8,
-            "wrong": 0
-          },
-          "simple": {
-            "right": 0,
-            "refused": 6,
-            "wrong": 1
-          },
-          "complex": {
-            "right": 1,
-            "refused": 3,
-            "wrong": 0
-          }
-        }
-      },
-      "pymupdf": {
-        "total": {
-          "right": 1,
-          "refused": 0,
-          "wrong": 18
-        },
-        "by_feature": {
-          "moderate": {
-            "right": 0,
-            "refused": 0,
-            "wrong": 8
-          },
-          "simple": {
-            "right": 1,
-            "refused": 0,
-            "wrong": 6
-          },
-          "complex": {
-            "right": 0,
-            "refused": 0,
-            "wrong": 4
-          }
-        }
-      },
-      "docling": {
-        "total": {
-          "right": 6,
-          "refused": 0,
+          "right": 8,
+          "refused": 168,
           "wrong": 13
         },
         "by_feature": {
           "moderate": {
             "right": 2,
-            "refused": 0,
+            "refused": 57,
             "wrong": 6
           },
           "simple": {
-            "right": 3,
-            "refused": 0,
-            "wrong": 4
+            "right": 2,
+            "refused": 58,
+            "wrong": 6
           },
           "complex": {
-            "right": 1,
+            "right": 4,
+            "refused": 53,
+            "wrong": 1
+          }
+        }
+      },
+      "pymupdf": {
+        "total": {
+          "right": 5,
+          "refused": 0,
+          "wrong": 184
+        },
+        "by_feature": {
+          "moderate": {
+            "right": 0,
             "refused": 0,
-            "wrong": 3
+            "wrong": 65
+          },
+          "simple": {
+            "right": 5,
+            "refused": 0,
+            "wrong": 61
+          },
+          "complex": {
+            "right": 0,
+            "refused": 0,
+            "wrong": 58
+          }
+        }
+      },
+      "docling": {
+        "total": {
+          "right": 37,
+          "refused": 0,
+          "wrong": 152
+        },
+        "by_feature": {
+          "moderate": {
+            "right": 13,
+            "refused": 0,
+            "wrong": 52
+          },
+          "simple": {
+            "right": 20,
+            "refused": 0,
+            "wrong": 46
+          },
+          "complex": {
+            "right": 4,
+            "refused": 0,
+            "wrong": 54
           }
         }
       }
@@ -126,6 +127,132 @@
       "exp_shape": [
         12,
         4
+      ]
+    },
+    {
+      "kind": "table",
+      "pdf": "005.pdf",
+      "page": 1,
+      "complexity": "simple",
+      "got_shape": [
+        8,
+        6
+      ],
+      "exp_shape": [
+        8,
+        6
+      ]
+    },
+    {
+      "kind": "table",
+      "pdf": "005.pdf",
+      "page": 1,
+      "complexity": "moderate",
+      "got_shape": [
+        7,
+        4
+      ],
+      "exp_shape": [
+        6,
+        4
+      ]
+    },
+    {
+      "kind": "table",
+      "pdf": "005.pdf",
+      "page": 1,
+      "complexity": "moderate",
+      "got_shape": [
+        3,
+        9
+      ],
+      "exp_shape": [
+        6,
+        9
+      ]
+    },
+    {
+      "kind": "table",
+      "pdf": "006.pdf",
+      "page": 1,
+      "complexity": "complex",
+      "got_shape": [
+        3,
+        7
+      ],
+      "exp_shape": [
+        10,
+        7
+      ]
+    },
+    {
+      "kind": "table",
+      "pdf": "018.pdf",
+      "page": 1,
+      "complexity": "moderate",
+      "got_shape": [
+        3,
+        5
+      ],
+      "exp_shape": [
+        8,
+        4
+      ]
+    },
+    {
+      "kind": "table",
+      "pdf": "019.pdf",
+      "page": 1,
+      "complexity": "moderate",
+      "got_shape": [
+        5,
+        3
+      ],
+      "exp_shape": [
+        5,
+        3
+      ]
+    },
+    {
+      "kind": "table",
+      "pdf": "026.pdf",
+      "page": 1,
+      "complexity": "moderate",
+      "got_shape": [
+        6,
+        5
+      ],
+      "exp_shape": [
+        6,
+        5
+      ]
+    },
+    {
+      "kind": "table",
+      "pdf": "031.pdf",
+      "page": 1,
+      "complexity": "simple",
+      "got_shape": [
+        3,
+        3
+      ],
+      "exp_shape": [
+        9,
+        3
+      ]
+    },
+    {
+      "kind": "table",
+      "pdf": "035.pdf",
+      "page": 1,
+      "complexity": "moderate",
+      "got_shape": [
+        2,
+        5
+      ],
+      "exp_shape": [
+        9,
+        5
       ]
     }
   ]

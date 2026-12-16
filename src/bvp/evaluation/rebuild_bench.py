@@ -729,6 +729,8 @@ def main(argv: list[str] | None = None) -> int:
         help="Download and benchmark on piushorn/pdf-parse-bench instead of the synthetic suite",
     )
     parser.add_argument("--docs", type=int, default=10, help="PDFs per split for --pdf-parse-bench")
+    parser.add_argument("--table-docs", type=int, default=None, help="Table PDFs for --pdf-parse-bench")
+    parser.add_argument("--formula-docs", type=int, default=None, help="Formula PDFs for --pdf-parse-bench")
     parser.add_argument("--per-feature", type=int, default=3)
     parser.add_argument("--skip-docling", action="store_true", help="Skip docling (fast mode)")
     parser.add_argument("--skip-iso", action="store_true", help="Skip local ISO 11898-1 check")
@@ -739,6 +741,10 @@ def main(argv: list[str] | None = None) -> int:
         from bvp.evaluation.pdf_parse_bench import DEFAULT_OUT, main as external_main
 
         ext_args = ["--docs", str(args.docs)]
+        if args.table_docs is not None:
+            ext_args += ["--table-docs", str(args.table_docs)]
+        if args.formula_docs is not None:
+            ext_args += ["--formula-docs", str(args.formula_docs)]
         if args.out is not None:
             ext_args += ["--out", str(args.out)]
         else:

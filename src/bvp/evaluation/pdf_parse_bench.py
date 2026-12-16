@@ -273,9 +273,13 @@ class ExternalBenchResult:
 def run_pdf_parse_bench(
     *,
     docs: int = 10,
+    table_docs: int | None = None,
+    formula_docs: int | None = None,
     cache: Path = DEFAULT_CACHE,
 ) -> dict:
     """Download a slice of ``piushorn/pdf-parse-bench`` and score Tables & formulas."""
+    n_table_docs = docs if table_docs is None else table_docs
+    n_formula_docs = docs if formula_docs is None else formula_docs
     spec_profile = load_specification_profile(DEFAULT_SPECIFICATION_PROFILE)
     profile = profile_named(DEFAULT_PROFILE).profile
 
@@ -284,7 +288,7 @@ def run_pdf_parse_bench(
     tables_matched = 0
     wrong_examples: list[dict] = []
 
-    for pdf_path, gt_items in load_split_entries("2026-q1-tables-only", cache, docs):
+    for pdf_path, gt_items in load_split_entries("2026-q1-tables-only", cache, n_table_docs):
         gt_tables: list[tuple[int, str, Grid]] = []
         for idx, item in enumerate(gt_items):
             if item.get("type") != "table":
@@ -335,7 +339,7 @@ def run_pdf_parse_bench(
     formulas_gt_total = 0
     formulas_matched = 0
 
-    for pdf_path, gt_items in load_split_entries("2026-q1-formulas-only", cache, docs):
+    for pdf_path, gt_items in load_split_entries("2026-q1-formulas-only", cache, n_formula_docs):
         gt_formulas: list[tuple[int, str]] = [
             (idx, item["data"])
             for idx, item in enumerate(gt_items)
@@ -380,7 +384,8 @@ def run_pdf_parse_bench(
 
     return {
         "dataset": "piushorn/pdf-parse-bench",
-        "docs_per_split": docs,
+        "table_docs": n_table_docs,
+        "formula_docs": n_formula_docs,
         "tables": {
             "gt_parsed": tables_gt_total,
             "matched": tables_matched,
@@ -396,7 +401,9 @@ def run_pdf_parse_bench(
 
 
 def _print_report(data: dict) -> None:
-    print(f"\n=== pdf-parse-bench ({data['docs_per_split']} PDFs per split) ===")
+    print(
+        f"\n=== pdf-parse-bench (table_docs={data['table_docs']}, formula_docs={data['formula_docs']}) ==="
+    )
     for kind, label in (("tables", "TABLES"), ("formulas", "FORMULAS")):
         sec = data[kind]
         print(f"\n[{label}] matched={sec['matched']}")
@@ -421,11 +428,18 @@ def main(argv: list[str] | None = None) -> int:
         description="Benchmark bvp rebuild rules on piushorn/pdf-parse-bench.",
     )
     parser.add_argument("--docs", type=int, default=10, help="PDFs per split (default: 10)")
+    parser.add_argument("--table-docs", type=int, default=None, help="Override table PDFs count")
+    parser.add_argument("--formula-docs", type=int, default=None, help="Override formula PDFs count")
     parser.add_argument("--cache", type=Path, default=DEFAULT_CACHE)
     parser.add_argument("--out", type=Path, default=DEFAULT_OUT)
     args = parser.parse_args(argv)
 
-    data = run_pdf_parse_bench(docs=args.docs, cache=args.cache)
+    data = run_pdf_parse_bench(
+        docs=args.docs,
+        table_docs=args.table_docs,
+        formula_docs=args.formula_docs,
+        cache=args.cache,
+    )
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
     _print_report(data)

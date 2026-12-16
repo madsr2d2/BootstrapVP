@@ -43,19 +43,19 @@ Both `dev` and `held_out` splits produced identical counts:
 | **Formulas — `bvp_rules`** | **14** | **0** | **0** |
 | Formulas — `docling` (raw) | 0 | 0 | 14 |
 
-### Open-source third-party LaTeX benchmark: `piushorn/pdf-parse-bench` (`metrics/pdf-parse-bench.json`, 5 PDFs/split)
+### Open-source third-party LaTeX benchmark: `piushorn/pdf-parse-bench` (`metrics/pdf-parse-bench.json`, 50 table PDFs / 5 formula PDFs)
 
-Running `uv run bvp bench --pdf-parse-bench --docs 5` on real `pdflatex`-compiled academic PDFs exposed a real bug in `rebuild_tables._ruled`: tables with internal vertical rules (`\begin{tabular}{c|c|c}`) and no outer left/right border silently dropped the outer columns because `_holds_all` only checked the interior rule bounding box instead of the full table box. Checking the union of `table_box` and the rules fixed all three silent column-drop failures into clean refusals.
+Running `uv run bvp bench --pdf-parse-bench --table-docs 50 --formula-docs 5` on real `pdflatex`-compiled academic PDFs exposed a real bug in `rebuild_tables._ruled`: tables with internal vertical rules (`\begin{tabular}{c|c|c}`) and no outer left/right border silently dropped the outer columns because `_holds_all` only checked the interior rule bounding box instead of the full table box. Checking the union of `table_box` and the rules fixed those silent column-drop failures into clean refusals.
 
 | Extractor | Matched | Right | Refused | Wrong |
 | :-- | --: | --: | --: | --: |
-| **Tables — `bvp_rules`** | 19 | **1** | **17** | **1*** |
-| Tables — `pymupdf` (`find_tables`) | 19 | 1 | 0 | 18 |
-| Tables — `docling` | 19 | 6 | 0 | 13 |
+| **Tables — `bvp_rules`** | 189 | **8** | **168** | **13*** |
+| Tables — `pymupdf` (`find_tables`) | 189 | 5 | 0 | 184 |
+| Tables — `docling` | 189 | 37 | 0 | 152 |
 | **Formulas — `bvp_rules`** | 30 | **5** | **25** | **0** |
 | Formulas — `docling` | 30 | 16 | 0 | 14 |
 
-*\*The single remaining Table "wrong" (`002.pdf`, 12×4) is a LaTeX math-symbol reference table where `bvp_rules` extracted all 12×4 cells accurately as printed Unicode glyphs, while the ground-truth LaTeX contained `\verb"..."` and command names.*
+*\*The 13 Table "wrong" cases split into (a) academic tables with vertical rules and no horizontal lines between data rows (where `_ruled` concatenates unruled data rows into one band) and (b) LaTeX-vs-Unicode ground-truth formatting differences where `bvp_rules` extracted the printed Unicode/scripts accurately.*
 
 ## Decision
 
