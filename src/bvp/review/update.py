@@ -53,6 +53,7 @@ from bvp.mining.requirements import (
     read_requirements,
     write_requirements,
 )
+from bvp.paths import resolve_workspace
 
 _ALLOWED_REQ_FIELDS = frozenset(
     {"name", "rule", "strength", "watches", "internal", "when", "passes", "parameters", "from", "cites"}
@@ -461,20 +462,19 @@ def _load_json_arg(raw: str) -> object:
         raise ValueError(f"Invalid JSON: {error}") from error
 
 
-def _add_req_paths(parser: argparse.ArgumentParser, default_req: Path) -> None:
+def _add_req_paths(
+    parser: argparse.ArgumentParser,
+    default_req: Path,
+    default_chunks: Path = DEFAULT_CHUNKS,
+    default_conversion: Path = DEFAULT_CONVERSION,
+) -> None:
     parser.add_argument("--requirements", type=Path, default=default_req)
-    parser.add_argument("--chunks", type=Path, default=DEFAULT_CHUNKS)
-    parser.add_argument("--conversion", type=Path, default=DEFAULT_CONVERSION)
+    parser.add_argument("--chunks", type=Path, default=default_chunks)
+    parser.add_argument("--conversion", type=Path, default=default_conversion)
 
 
 def main(argv: list[str] | None = None) -> int:
-    from bvp.review.cli import (
-        DEFAULT_DOCLING,
-        DEFAULT_FORMULA_PROPOSALS,
-        DEFAULT_PDF,
-        DEFAULT_REQUIREMENTS,
-        DEFAULT_TABLE_PROPOSALS,
-    )
+    ws = resolve_workspace()
 
     parser = argparse.ArgumentParser(
         prog="bvp review update",
@@ -489,21 +489,21 @@ def main(argv: list[str] | None = None) -> int:
     p_req.add_argument("--json", dest="patch_json", help="JSON object of fields to update, or '-' for stdin")
     p_req.add_argument("--reject", action="store_true", help="Permanently reject this Requirement")
     p_req.add_argument("--reason", default="", help="Required with --reject")
-    _add_req_paths(p_req, DEFAULT_REQUIREMENTS)
+    _add_req_paths(p_req, ws.requirements, ws.chunks, ws.conversion)
 
     p_add = sub.add_parser("add", help="Add one new grounded Requirement")
     p_add.add_argument("--json", dest="data_json", required=True, help="JSON object for the new Requirement, or '-' for stdin")
-    _add_req_paths(p_add, DEFAULT_REQUIREMENTS)
+    _add_req_paths(p_add, ws.requirements, ws.chunks, ws.conversion)
 
     p_merge = sub.add_parser("merge", help="Merge one or more Requirements into a kept Requirement")
     p_merge.add_argument("keep_id", help="Requirement ID to keep")
     p_merge.add_argument("drop_ids", nargs="+", help="Requirement ID(s) to absorb and remove")
     p_merge.add_argument("--json", dest="patch_json", default="{}", help="JSON object of merged fields, or '-' for stdin")
-    _add_req_paths(p_merge, DEFAULT_REQUIREMENTS)
+    _add_req_paths(p_merge, ws.requirements, ws.chunks, ws.conversion)
 
     p_del = sub.add_parser("delete", help="Delete one Requirement (renumbers R1..RN while unfrozen)")
     p_del.add_argument("id", help="Requirement ID to delete")
-    _add_req_paths(p_del, DEFAULT_REQUIREMENTS)
+    _add_req_paths(p_del, ws.requirements, ws.chunks, ws.conversion)
 
     p_scope = sub.add_parser("scope", help="Mark Requirement(s) as in_scope or out_of_scope")
     p_scope.add_argument("ids", nargs="+", help="Requirement ID(s)")
@@ -511,33 +511,33 @@ def main(argv: list[str] | None = None) -> int:
     scope_group.add_argument("--in-scope", action="store_true")
     scope_group.add_argument("--out-of-scope", action="store_true")
     p_scope.add_argument("--reason", default="", help="Optional reason (e.g. deferred feature)")
-    p_scope.add_argument("--requirements", type=Path, default=DEFAULT_REQUIREMENTS)
+    p_scope.add_argument("--requirements", type=Path, default=ws.requirements)
 
     p_q = sub.add_parser("question", help="Record an answer to an Open Question")
     p_q.add_argument("--index", type=int, help="1-based question index")
     p_q.add_argument("--question", help="Exact question text")
     p_q.add_argument("--answer", required=True, help="Agreed answer (empty string clears)")
-    p_q.add_argument("--requirements", type=Path, default=DEFAULT_REQUIREMENTS)
+    p_q.add_argument("--requirements", type=Path, default=ws.requirements)
 
     p_tbl = sub.add_parser("table", help="Write a validated Table proposal for human acceptance")
     p_tbl.add_argument("key", help="Table key (e.g. 'Table 4')")
     p_tbl.add_argument("--cells-json", required=True, help="2D JSON array of cell strings, or '-' for stdin")
     p_tbl.add_argument("--note", required=True, help="Short note explaining the proposed cells")
     p_tbl.add_argument("--fingerprint", help="Override table fingerprint (otherwise computed from registry)")
-    p_tbl.add_argument("--proposals", type=Path, default=DEFAULT_TABLE_PROPOSALS)
-    p_tbl.add_argument("--pdf", type=Path, default=DEFAULT_PDF)
-    p_tbl.add_argument("--docling", type=Path, default=DEFAULT_DOCLING)
-    p_tbl.add_argument("--specification-profile", type=Path, default=DEFAULT_SPECIFICATION_PROFILE)
+    p_tbl.add_argument("--proposals", type=Path, default=ws.table_proposals)
+    p_tbl.add_argument("--pdf", type=Path, default=ws.active_pdf())
+    p_tbl.add_argument("--docling", type=Path, default=ws.docling)
+    p_tbl.add_argument("--specification-profile", type=Path, default=ws.active_profile())
 
     p_frm = sub.add_parser("formula", help="Write a validated Formula proposal for human acceptance")
     p_frm.add_argument("key", help="Formula key (e.g. 'Formula (3)')")
     p_frm.add_argument("--latex", required=True, help="Proposed LaTeX without $")
     p_frm.add_argument("--note", required=True, help="Short note explaining the proposed LaTeX")
     p_frm.add_argument("--fingerprint", help="Override formula fingerprint (otherwise computed from registry)")
-    p_frm.add_argument("--proposals", type=Path, default=DEFAULT_FORMULA_PROPOSALS)
-    p_frm.add_argument("--pdf", type=Path, default=DEFAULT_PDF)
-    p_frm.add_argument("--docling", type=Path, default=DEFAULT_DOCLING)
-    p_frm.add_argument("--specification-profile", type=Path, default=DEFAULT_SPECIFICATION_PROFILE)
+    p_frm.add_argument("--proposals", type=Path, default=ws.formula_proposals)
+    p_frm.add_argument("--pdf", type=Path, default=ws.active_pdf())
+    p_frm.add_argument("--docling", type=Path, default=ws.docling)
+    p_frm.add_argument("--specification-profile", type=Path, default=ws.active_profile())
 
     args = parser.parse_args(argv)
     try:
@@ -603,15 +603,25 @@ def main(argv: list[str] | None = None) -> int:
             cells = _load_json_arg(args.cells_json)
             if not isinstance(cells, list):
                 raise ValueError("--cells-json must decode to a 2D array of strings.")
-            fp = args.fingerprint or _table_fingerprint_for(
-                args.key, args.pdf, args.docling, args.specification_profile
-            )
+            if args.fingerprint:
+                fp = args.fingerprint
+            else:
+                if args.pdf is None or args.specification_profile is None:
+                    raise ValueError("Pass --pdf and --specification-profile (or run `bvp convert` first).")
+                fp = _table_fingerprint_for(
+                    args.key, args.pdf, args.docling, args.specification_profile
+                )
             propose_table(args.proposals, args.key, cells, args.note, fingerprint=fp)
             print(f"Saved proposal for {args.key} in {args.proposals} (awaiting human Accept).")
         elif args.kind == "formula":
-            fp = args.fingerprint or _formula_fingerprint_for(
-                args.key, args.pdf, args.docling, args.specification_profile
-            )
+            if args.fingerprint:
+                fp = args.fingerprint
+            else:
+                if args.pdf is None or args.specification_profile is None:
+                    raise ValueError("Pass --pdf and --specification-profile (or run `bvp convert` first).")
+                fp = _formula_fingerprint_for(
+                    args.key, args.pdf, args.docling, args.specification_profile
+                )
             propose_formula(args.proposals, args.key, args.latex, args.note, fingerprint=fp)
             print(f"Saved proposal for {args.key} in {args.proposals} (awaiting human Accept).")
     except ValueError as error:

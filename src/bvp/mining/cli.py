@@ -35,18 +35,20 @@ from bvp.conversion.figure_crops import FigureCrop, load_verified_crops
 from bvp.conversion.specification_profile import recorded_specification_profile
 from bvp.mining.bundles import build_bundles
 from bvp.mining.render import clear_bundles, write_bundles
+from bvp.paths import resolve_workspace
 
 DEFAULT_OUT = Path("out/bundles")
 
 
 def main(argv: list[str] | None = None) -> int:
+    ws = resolve_workspace()
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--conversion", type=Path, default=DEFAULT_CONVERSION)
-    parser.add_argument("--verdicts", type=Path, default=DEFAULT_VERDICTS)
-    parser.add_argument("--table-verdicts", type=Path, default=DEFAULT_TABLE_VERDICTS)
-    parser.add_argument("--formula-verdicts", type=Path, default=DEFAULT_FORMULA_VERDICTS)
-    parser.add_argument("--explanations", type=Path, default=DEFAULT_EXPLANATIONS)
-    parser.add_argument("--out", type=Path, default=DEFAULT_OUT)
+    parser.add_argument("--conversion", type=Path, default=ws.conversion)
+    parser.add_argument("--verdicts", type=Path, default=ws.figure_verdicts)
+    parser.add_argument("--table-verdicts", type=Path, default=ws.table_verdicts)
+    parser.add_argument("--formula-verdicts", type=Path, default=ws.formula_verdicts)
+    parser.add_argument("--explanations", type=Path, default=ws.text_explanations)
+    parser.add_argument("--out", type=Path, default=ws.bundles)
     args = parser.parse_args(argv)
 
     records_dir = args.conversion / "records"
@@ -54,6 +56,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"No conversion in {args.conversion}: run bvp-convert first", file=sys.stderr)
         return 2
 
+    ws.ensure_gitignore_for(args.out)
     clear_bundles(args.out)  # first, so that none outlives what let it through the gate
     profile = recorded_specification_profile(args.conversion)
     if profile is None:

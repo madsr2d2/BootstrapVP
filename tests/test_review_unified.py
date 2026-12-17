@@ -221,7 +221,7 @@ def test_top_level_bvp_cli_help_and_status(tmp_path, capsys):
     out = capsys.readouterr().out
     assert "not run yet" in out and "bvp profile draft" in out
 
-    # Populated workspace with needs_revision -> suggests revise.py.
+    # Populated workspace with needs_revision -> suggests bvp revise.
     (tmp_path / "conv").mkdir()
     record_specification_profile(ISO, tmp_path / "conv")
     req_path = _sample_requirements(tmp_path / "req.toml")
@@ -232,7 +232,7 @@ def test_top_level_bvp_cli_help_and_status(tmp_path, capsys):
     write_requirements(req_path, file)
     assert main(["status", "--conversion", str(tmp_path / "conv"), "--chunks", str(tmp_path / "chunks"), "--requirements", str(req_path)]) == 0
     out = capsys.readouterr().out
-    assert "1 accepted, 1 needs_revision" in out and "revise.py" in out
+    assert "1 accepted, 1 needs_revision" in out and "bvp revise" in out
 
 
 def test_review_server_handles_concurrent_verdict_posts_without_losing_updates(tmp_path):

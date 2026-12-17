@@ -19,12 +19,14 @@ from bvp.mining.chunks import build_chunks
 from bvp.mining.cli import DEFAULT_OUT as DEFAULT_BUNDLES
 from bvp.mining.held_back import DEFAULT_HELD_BACK, read_held_back
 from bvp.mining.render import clear_bundles, write_chunks
+from bvp.paths import resolve_workspace
 
 DEFAULT_OUT = Path("out/chunks")
 DEFAULT_CHARACTERS = 15000
 
 
 def main(argv: list[str] | None = None) -> int:
+    ws = resolve_workspace()
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "--characters",
@@ -32,14 +34,18 @@ def main(argv: list[str] | None = None) -> int:
         default=DEFAULT_CHARACTERS,
         help="a Chunk's own text, at most; a longer Clause is a Chunk of its own",
     )
-    parser.add_argument("--bundles", type=Path, default=DEFAULT_BUNDLES)
-    parser.add_argument("--conversion", type=Path, default=DEFAULT_CONVERSION)
-    parser.add_argument("--held-back", type=Path, default=DEFAULT_HELD_BACK)
-    parser.add_argument("--out", type=Path, default=DEFAULT_OUT)
+    parser.add_argument("--bundles", type=Path, default=ws.bundles)
+    parser.add_argument("--conversion", type=Path, default=ws.conversion)
+    parser.add_argument("--held-back", type=Path, default=ws.held_back)
+    parser.add_argument("--out", type=Path, default=ws.chunks)
     args = parser.parse_args(argv)
+    ws.ensure_gitignore_for(args.out)
     clear_bundles(args.out)  # first, so that none outlives the bundles it came from
     try:
-        held_back = read_held_back(args.held_back)
+        if not ws.legacy and args.held_back == ws.held_back and not args.held_back.exists():
+            held_back: frozenset[str] = frozenset()
+        else:
+            held_back = read_held_back(args.held_back)
         bundles = load_bundles(args.bundles)
         profile = recorded_specification_profile(args.conversion)
         if not bundles:

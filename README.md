@@ -14,7 +14,7 @@
 curl -fsSL https://raw.githubusercontent.com/madsr2d2/BootstrapVP/main/install.sh | sh
 ```
 
-This installs `uv` (if needed), installs the `bvp` CLI on your `PATH` with Python 3.12, and links the `bvp` and `bvp-derive` skills into `~/.agents/skills` and `~/.claude/skills` so your agent harness discovers them automatically.
+This installs `uv` (if needed), installs the `bvp` CLI on your `PATH` with Python 3.12, and links the `bootstrap-pv`, `bvp`, and `bvp-derive` skills into `~/.agents/skills`, `~/.claude/skills`, and `~/.gemini/config/skills` so you can run `/bootstrap-pv @my-standard.pdf` directly from your coding agent in any RTL/project repo.
 
 <details>
 <summary>Manual / contributor setup from a local clone</summary>
@@ -62,7 +62,7 @@ flowchart LR
 
 ## End-to-End Walkthrough
 
-You can drive every step through your agent (*"Use the bvp skill to onboard my-spec.pdf"*) **or** run the CLI directly in agent-free mode:
+You can drive every step through your agent (`/bootstrap-pv @my-standard.pdf`) **or** run the CLI directly in agent-free mode (all artifacts are kept inside a visible `bvp/` folder with an auto-generated `bvp/.gitignore`):
 
 ```sh
 # 0. Inspect all commands or check where a workspace stands
@@ -70,11 +70,11 @@ bvp --help
 bvp status
 
 # 1. Draft a house-style Specification profile from any PDF (zero LLM calls)
-bvp profile draft path/to/spec.pdf --out specs/profiles/my-spec.toml
-bvp profile check path/to/spec.pdf specs/profiles/my-spec.toml
+bvp profile draft path/to/spec.pdf --out bvp/profiles/my-spec.toml
+bvp profile check path/to/spec.pdf bvp/profiles/my-spec.toml
 
 # 2. Convert the PDF with deterministic table/formula rebuilds & traceability
-bvp convert --pdf path/to/spec.pdf --specification-profile specs/profiles/my-spec.toml
+bvp convert --pdf path/to/spec.pdf --specification-profile bvp/profiles/my-spec.toml
 
 # 3. Stage 1 Visual Gate: verify figures, tables, formulas, and text misses
 bvp review --serve
@@ -85,17 +85,17 @@ bvp chunks
 
 # 5. Derive & join Requirements using your preferred harness & model
 #    Supported harnesses: claude | agy | gemini | "<custom command>"
-uv run python skills/bvp-derive/derive.py 001 --cap 150000 --harness agy --model gemini-4-neon-medium
-uv run python skills/bvp-derive/join.py all --cap 900000 --harness agy --step-model write=gemini-4-neon-low
+bvp derive 001 --cap 150000 --harness agy --model gemini-4-neon-medium
+bvp join all --cap 900000 --harness agy --step-model write=gemini-4-neon-low
 
-# 6. Ground into specs/local/requirements.toml (single source of truth)
-bvp ground out/join/answer.json --of all
+# 6. Ground into bvp/local/requirements.toml (single source of truth)
+bvp ground bvp/out/join/answer.json --of all
 
 # 7. Stage 2 Visual Gate: review Requirements & Open Questions beside the highlighted PDF
 bvp review --serve   # open http://127.0.0.1:8765/#requirements
 
 # 8. Revise only Requirements you marked "Needs revision" with a note for the model
-uv run python skills/bvp-derive/revise.py --cap 120000 --harness agy
+bvp revise --cap 120000 --harness agy
 ```
 
 ---

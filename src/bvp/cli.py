@@ -16,6 +16,7 @@ from pathlib import Path
 
 from bvp.conversion.specification_profile import recorded_specification_profile
 from bvp.mining.requirements import read_requirements
+from bvp.paths import resolve_workspace
 
 _SUBCOMMANDS: dict[str, tuple[str, str]] = {
     "profile": ("bvp.conversion.profile_tools", "Draft or check a Specification profile against a PDF"),
@@ -23,23 +24,26 @@ _SUBCOMMANDS: dict[str, tuple[str, str]] = {
     "review": ("bvp.review.cli", "Build or serve the unified browser review UI"),
     "bundle": ("bvp.mining.cli", "Bundle verified Clauses with cross-referenced context"),
     "chunks": ("bvp.mining.chunks_cli", "Assemble Clause bundles into derivation Chunks"),
+    "derive": ("bvp.derive.derive", "Derive, compare, and repair Requirements for one Chunk"),
+    "join": ("bvp.derive.join", "Join derived Chunk Requirements into one deduplicated set"),
     "ground": ("bvp.mining.ground_cli", "Ground derived/joined Requirements into requirements.toml"),
+    "revise": ("bvp.derive.revise", "Revise Requirements marked needs_revision using review notes"),
     "score": ("bvp.evaluation.cli", "Score Conversion fidelity against hand-checked gold"),
     "bench": ("bvp.evaluation.rebuild_bench", "Benchmark Table and formula rebuild rules against rivals"),
 }
 
 _HELP_EPILOG = """\
 Pipeline order (agent-free or agent-driven):
-  1. bvp profile draft <pdf> --out specs/profiles/<name>.toml
-  2. bvp convert --pdf <pdf> --specification-profile specs/profiles/<name>.toml
-  3. bvp review --serve              # Stage 1 visual review (figures, tables, formulas, misses)
-  4. bvp bundle && bvp chunks     # Prepare verified Clauses for extraction
-  5. LLM derivation & join (via skills/bvp-derive/, harness-agnostic):
-       uv run python skills/bvp-derive/derive.py <chunk> --cap <tokens> --harness <claude|agy|gemini>
-       uv run python skills/bvp-derive/join.py all --cap <tokens> --harness <claude|agy|gemini>
-  6. bvp ground out/join/answer.json --of <chunks>
-  7. bvp review --serve              # Stage 2 visual review (Requirements + PDF + model notes)
-  8. uv run python skills/bvp-derive/revise.py --cap <tokens> --harness <claude|agy|gemini>
+  1. bvp profile draft <pdf> --out bvp/profiles/<name>.toml
+  2. bvp profile check <pdf> bvp/profiles/<name>.toml
+  3. bvp convert --pdf <pdf> --specification-profile bvp/profiles/<name>.toml
+  4. bvp review --serve              # Stage 1 visual review (figures, tables, formulas, misses)
+  5. bvp bundle && bvp chunks        # Prepare verified Clauses for extraction
+  6. bvp derive <chunk> --cap <tokens> --harness <claude|agy|gemini>
+     bvp join all --cap <tokens> --harness <claude|agy|gemini>
+  7. bvp ground bvp/out/join/answer.json --of <chunks>
+  8. bvp review --serve              # Stage 2 visual review (Requirements + PDF + model notes)
+  9. bvp revise --cap <tokens> --harness <claude|agy|gemini>
 
 Run ``bvp <command> --help`` for options on any subcommand.
 """
@@ -47,16 +51,34 @@ Run ``bvp <command> --help`` for options on any subcommand.
 
 def status_command(argv: list[str] | None = None) -> int:
     """Inspect local workspace state and report the next recommended pipeline step."""
+    ws = resolve_workspace()
     parser = argparse.ArgumentParser(prog="bvp status", description="Show pipeline progress in this workspace.")
-    parser.add_argument("--conversion", type=Path, default=Path("out/conversion"))
-    parser.add_argument("--chunks", type=Path, default=Path("out/chunks"))
-    parser.add_argument("--requirements", type=Path, default=Path("specs/local/requirements.toml"))
+    parser.add_argument("--conversion", type=Path, default=ws.conversion)
+    parser.add_argument("--chunks", type=Path, default=ws.chunks)
+    parser.add_argument("--requirements", type=Path, default=ws.requirements)
     args = parser.parse_args(argv)
+
+    state = ws.load_state()
+    if not ws.legacy:
+        print(f"Workspace:     {ws.root}")
+        if state.pdf:
+            print(f"PDF:           {state.pdf}")
+        if state.specification_profile:
+            print(f"Profile:       {state.specification_profile}")
 
     profile = recorded_specification_profile(args.conversion)
     if profile is None:
-        print("Conversion:   not run yet (no out/conversion/specification-profile.json)")
-        print("Next step:    uv run bvp profile draft <spec.pdf>  # then: uv run bvp convert")
+        print(f"Conversion:    not run yet (no {args.conversion / 'specification-profile.json'})")
+        if state.pdf and state.specification_profile:
+            print(
+                f"Next step:     review {state.specification_profile}, then run: "
+                f"bvp convert --pdf {state.pdf} --specification-profile {state.specification_profile}"
+            )
+        else:
+            print(
+                f"Next step:     bvp profile draft <spec.pdf> --out {ws.profiles_dir}/<name>.toml  "
+                f"# review, then: bvp convert"
+            )
         return 0
 
     clauses_path = args.conversion / "records/clauses.json"
@@ -69,9 +91,12 @@ def status_command(argv: list[str] | None = None) -> int:
     if not args.requirements.exists():
         print(f"Requirements:  none yet ({args.requirements} not found)")
         if not chunk_files:
-            print("Next step:     uv run bvp review --serve  # verify conversion, then: bvp bundle && bvp chunks")
+            print("Next step:     bvp review --serve  # verify conversion, then: bvp bundle && bvp chunks")
         else:
-            print("Next step:     derive chunks with skills/bvp-derive/derive.py, then join.py and bvp ground")
+            print(
+                f"Next step:     bvp derive <chunk> --cap <tokens>, then bvp join all --cap <tokens> "
+                f"and bvp ground {ws.join}/answer.json --of all"
+            )
         return 0
 
     req_file = read_requirements(args.requirements)
@@ -92,12 +117,12 @@ def status_command(argv: list[str] | None = None) -> int:
 
     if counts["needs_revision"] > 0:
         print(
-            f"Next step:     uv run python skills/bvp-derive/revise.py --cap 120000 "
+            f"Next step:     bvp revise --cap 120000 "
             f"({counts['needs_revision']} Requirement(s) have review notes for the model)"
         )
     elif counts["needs_review"] > 0:
         print(
-            f"Next step:     uv run bvp review --serve  "
+            f"Next step:     bvp review --serve  "
             f"(open http://127.0.0.1:8765/#requirements to review {counts['needs_review']} remaining)"
         )
     elif not req_file.frozen:

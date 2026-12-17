@@ -38,6 +38,7 @@ from bvp.conversion.table_registry import RegisteredTable, build_table_registry
 from bvp.conversion.table_review import load_table_proposals, load_table_verdicts, table_status
 from bvp.conversion.text_layer import TextLayer, load_text_layer
 from bvp.conversion.text_review import load_miss_verdicts, miss_status
+from bvp.paths import resolve_workspace
 from bvp.review.page import (
     _citation_index,
     figure_cards,
@@ -112,7 +113,7 @@ def _format_reject_event(event: dict) -> str:
         cite_ids = ", ".join(f"{c.get('id')} (p.{c.get('page')})" for c in cites if isinstance(c, dict))
         if cite_ids:
             lines.append(f"  citations: {cite_ids}")
-    lines.append("Prompt the user for what is wrong, discuss until aligned, then apply edits with `uv run bvp review update ...`.")
+    lines.append("Prompt the user for what is wrong, discuss until aligned, then apply edits with `bvp review update ...`.")
     return "\n".join(lines)
 
 
@@ -159,34 +160,35 @@ def main(argv: list[str] | None = None) -> int:
     if args_list and args_list[0] == "wait":
         return wait_main(args_list[1:])
 
+    ws = resolve_workspace()
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--pdf", type=Path, default=DEFAULT_PDF)
+    parser.add_argument("--pdf", type=Path, default=ws.active_pdf())
     parser.add_argument(
-        "--specification-profile", type=Path, default=DEFAULT_SPECIFICATION_PROFILE,
+        "--specification-profile", type=Path, default=ws.active_profile(),
         help="the Specification's house style",
     )
-    parser.add_argument("--docling", type=Path, default=DEFAULT_DOCLING)
-    parser.add_argument("--out", type=Path, default=DEFAULT_OUT)
-    parser.add_argument("--verdicts", type=Path, default=DEFAULT_VERDICTS)
-    parser.add_argument("--table-verdicts", type=Path, default=DEFAULT_TABLE_VERDICTS)
+    parser.add_argument("--docling", type=Path, default=ws.docling)
+    parser.add_argument("--out", type=Path, default=ws.review)
+    parser.add_argument("--verdicts", type=Path, default=ws.figure_verdicts)
+    parser.add_argument("--table-verdicts", type=Path, default=ws.table_verdicts)
     parser.add_argument(
-        "--table-proposals", type=Path, default=DEFAULT_TABLE_PROPOSALS,
+        "--table-proposals", type=Path, default=ws.table_proposals,
         help="cells prepared for the reviewer to accept",
     )
-    parser.add_argument("--formula-verdicts", type=Path, default=DEFAULT_FORMULA_VERDICTS)
+    parser.add_argument("--formula-verdicts", type=Path, default=ws.formula_verdicts)
     parser.add_argument(
-        "--formula-proposals", type=Path, default=DEFAULT_FORMULA_PROPOSALS,
+        "--formula-proposals", type=Path, default=ws.formula_proposals,
         help="LaTeX prepared for the reviewer to accept",
     )
-    parser.add_argument("--explanations", type=Path, default=DEFAULT_EXPLANATIONS)
+    parser.add_argument("--explanations", type=Path, default=ws.text_explanations)
     parser.add_argument(
-        "--conversion", type=Path, default=DEFAULT_CONVERSION, help="what bvp-convert wrote"
+        "--conversion", type=Path, default=ws.conversion, help="what bvp-convert wrote"
     )
     parser.add_argument(
-        "--requirements", type=Path, default=DEFAULT_REQUIREMENTS, help="requirements.toml to review"
+        "--requirements", type=Path, default=ws.requirements, help="requirements.toml to review"
     )
     parser.add_argument(
-        "--chunks", type=Path, default=DEFAULT_CHUNKS, help="chunks directory for citation text and boxes"
+        "--chunks", type=Path, default=ws.chunks, help="chunks directory for citation text and boxes"
     )
     parser.add_argument("--import", dest="imported", type=Path, help="verdicts saved by the page")
     parser.add_argument("--serve", action="store_true", help="serve for remote review (dev only)")
@@ -194,9 +196,22 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--port", type=int, default=8765)
     args = parser.parse_args(args_list)
 
+    if args.pdf is None:
+        print(
+            "No Specification PDF recorded. Pass --pdf <spec.pdf> or run `bvp convert` first.",
+            file=sys.stderr,
+        )
+        return 2
     if not args.pdf.exists():
         print(f"Specification PDF not found: {args.pdf} (see ADR 0001)", file=sys.stderr)
         return 2
+    if args.specification_profile is None:
+        print(
+            "No Specification profile recorded. Pass --specification-profile <profile.toml> or run `bvp convert` first.",
+            file=sys.stderr,
+        )
+        return 2
+    ws.ensure_gitignore_for(args.out, args.verdicts, args.requirements)
 
     layer = load_text_layer(args.pdf)
     profile = load_specification_profile(args.specification_profile)

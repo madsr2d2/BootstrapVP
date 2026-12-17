@@ -32,25 +32,32 @@ The *"bootstrap"* framing is intentional and honest: senior DV engineers rightly
    All PDF parsing, table/formula rebuilding, text traceability, citation grounding, ID stability, and file I/O live in pure Python (`src/bvp/`). The Python package holds **zero LLM API keys** and makes **zero LLM calls** ([ADR 0004](adr/0004-cpu-only-pipeline-vision-through-claude.md), [ADR 0009](adr/0009-mining-is-skill-driven-and-exactly-grounded.md), [ADR 0012](adr/0012-requirements-are-derived-from-chunks.md)).
 
 2. **Agent harness is the control plane; Browser UI is the visual lens.**
-   Developers work in their coding agent (`agy`, Claude Code, OpenCode, Gemini CLI) via thin skills (`skills/bvp/SKILL.md`, `skills/bvp-derive/SKILL.md`) anchored on live `bvp --help` and `bvp status`. The browser UI (`bvp review --serve`) opens on demand only for visual tasks terminals do poorly (figure crops, wide tables, KaTeX formulas, and side-by-side highlighted PDF review) and hands control back to the agent cleanly via **Finish review → Agent**.
+   Developers work in their coding agent (`agy`, Claude Code, OpenCode, Gemini CLI) via thin skills (`skills/bootstrap-pv/SKILL.md`, `skills/bvp/SKILL.md`, `skills/bvp-derive/SKILL.md`) anchored on live `bvp --help` and `bvp status` — e.g. invoking `/bootstrap-pv @my-standard.pdf` inside their RTL/project repo. The browser UI (`bvp review --serve`) opens on demand only for visual tasks terminals do poorly (figure crops, wide tables, KaTeX formulas, and side-by-side highlighted PDF review) and hands control back to the agent cleanly via **Finish review → Agent**.
 
-3. **Single source of truth on disk.**
-   Local files (`specs/local/requirements.toml`, `specs/local/gold/*.json`) are the only shared state between CLI, browser UI, and agent skills. Verdicts (`accepted`, `needs_revision` + `review_note`, `rejected`) and Open Question answers write directly to `requirements.toml`.
+3. **Human steers and approves; Agent edits through a guarded CLI (no direct manual edit path).**
+   By design, BootstrapVP is a **human/agent collaboration tool**, not a manual requirements editor. For teams accustomed to authoring requirements by hand, this split of responsibilities is intentional:
+   - **Human authority (browser + chat):** The verification engineer reviews Requirements side-by-side with the highlighted PDF, clicks **✓ Accept** (human-only — the CLI refuses to let an agent set `status = "accepted"`), clicks **✗ Reject** or leaves a `review_note`, and guides what should change in chat.
+   - **Agent execution (guarded CLI only):** The agent never hand-edits `requirements.toml` or verdict JSONs. Every edit (`update`, `add`, `merge`, `delete`, `scope`, `question`, `revise`) goes through `bvp review update` / `bvp revise`, which deterministically validates schemas, re-grounds citations against converted Chunks, recomputes exact PDF page numbers, maintains `Permission` references and `frozen` ID numbering, resets modified Requirements to `needs_review`, and live-refreshes the browser for human sign-off.
+   This prevents the silent drift (broken quotes, stale page numbers, shifted IDs) that plagues manual editing while keeping the human firmly in charge of every accepted Requirement.
 
-4. **Standard-neutral & multi-standard tested.**
-   Document house style (caption regexes, list glyphs, informative openers, `shall`/`MUST`/`RULE` vocabularies) lives in ~25-line `SpecificationProfile` TOML files under `specs/profiles/` — bootstrapped and pre-flight checked deterministically by `bvp profile` — never hardcoded in Python. Parser changes are tested simultaneously against **ISO 11898-1**, **Wishbone B4**, **OASIS MQTT 5.0**, and **IETF RFC 9110** (`tests/test_multi_standard.py`) to prevent single-standard overfitting.
+4. **Single source of truth on disk (visible `bvp/` workspace).**
+   In a user's repo, all BootstrapVP artifacts live inside one visible `bvp/` directory (`bvp/profiles/`, `bvp/local/requirements.toml`, `bvp/local/reviews/`, `bvp/out/`) with an auto-generated `bvp/.gitignore` so nothing pollutes the repo root (the legacy `specs/` + `out/` layout remains supported inside this repo). These local files are the only shared state between CLI, browser UI, and agent skills; verdicts (`accepted`, `needs_revision` + `review_note`, `rejected`) and Open Question answers write directly to `requirements.toml`.
 
-5. **Harness-agnostic.**
-   All skill scripts (`derive.py`, `join.py`, `revise.py`) accept `--harness` (`claude`, `agy`, `gemini`, or any custom command speaking JSON over stdin/stdout), `--model`, and `--step-model STEP=MODEL`.
+5. **Standard-neutral & multi-standard tested.**
+   Document house style (caption regexes, list glyphs, informative openers, `shall`/`MUST`/`RULE` vocabularies) lives in ~25-line `SpecificationProfile` TOML files (`bvp/profiles/` in user repos, `specs/profiles/` here) — bootstrapped and pre-flight checked deterministically by `bvp profile` — never hardcoded in Python. Parser changes are tested simultaneously against **ISO 11898-1**, **Wishbone B4**, **OASIS MQTT 5.0**, and **IETF RFC 9110** (`tests/test_multi_standard.py`) to prevent single-standard overfitting.
 
-6. **Local-first privacy ([ADR 0001](adr/0001-licensed-specifications-stay-local.md)).**
-   Licensed PDFs and everything derived from them stay in gitignored paths (`specs/local/`, `out/`). The review server refuses to bind to public network addresses. All public demos, CI fixtures, and examples use public-domain or open standards.
+6. **Harness-agnostic.**
+   All derivation commands (`bvp derive`, `bvp join`, `bvp revise`) accept `--harness` (`claude`, `agy`, `gemini`, or any custom command speaking JSON over stdin/stdout), `--model`, and `--step-model STEP=MODEL`.
+
+7. **Local-first privacy ([ADR 0001](adr/0001-licensed-specifications-stay-local.md)).**
+   Licensed PDFs and everything derived from them stay in gitignored paths (`bvp/local/`, `bvp/out/` via `bvp/.gitignore`, or `specs/local/`, `out/` here). The review server refuses to bind to public network addresses. All public demos, CI fixtures, and examples use public-domain or open standards.
 
 ---
 
 ## 4. Explicit Non-Goals
 
 - **Not a "zero-human" autonomous verifier** — human visual sign-off on conversion and requirements is a feature, not a temporary crutch.
+- **Not a manual requirements editor** — the browser UI is intentionally a review and sign-off lens, not a form editor; edits flow through human/agent collaboration and the guarded CLI so citation grounding, PDF page numbers, and frozen IDs never silently drift.
 - **Not a hosted SaaS or ALM database** — `requirements.toml` stays plain text in Git; teams needing enterprise ALM export to StrictDoc/ReqIF ([#28](https://github.com/madsr2d2/BootstrapVP/issues/28)).
 - **Not an LLM SDK/API wrapper** — rely on the agent harnesses engineers already authenticate and work in.
 

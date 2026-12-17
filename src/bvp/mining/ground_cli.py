@@ -33,6 +33,7 @@ from bvp.mining.requirements import (
     read_requirements,
     write_requirements,
 )
+from bvp.paths import resolve_workspace
 
 DEFAULT_REQUIREMENTS = Path("specs/local/requirements.toml")
 DEFAULT_FINDINGS = Path("out/ground/findings.json")
@@ -41,6 +42,7 @@ ALL = "all"
 
 
 def main(argv: list[str] | None = None) -> int:
+    ws = resolve_workspace()
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("answer", nargs="?", type=Path, help="the JSON object a model handed in")
     parser.add_argument(
@@ -53,11 +55,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--freeze", action="store_true", help="make the IDs final, once the whole Specification is joined"
     )
-    parser.add_argument("--chunks", type=Path, default=DEFAULT_CHUNKS)
-    parser.add_argument("--conversion", type=Path, default=DEFAULT_CONVERSION)
-    parser.add_argument("--requirements", type=Path, default=DEFAULT_REQUIREMENTS)
-    parser.add_argument("--findings", type=Path, default=DEFAULT_FINDINGS)
-    parser.add_argument("--metrics", type=Path, default=DEFAULT_METRICS)
+    parser.add_argument("--chunks", type=Path, default=ws.chunks)
+    parser.add_argument("--conversion", type=Path, default=ws.conversion)
+    parser.add_argument("--requirements", type=Path, default=ws.requirements)
+    parser.add_argument("--findings", type=Path, default=ws.ground_findings)
+    parser.add_argument("--metrics", type=Path, default=ws.metrics)
     args = parser.parse_args(argv)
 
     if args.answer is None:
@@ -87,8 +89,10 @@ def main(argv: list[str] | None = None) -> int:
         citable = Citable(_chosen(chunks, args.of), vocabulary)
         grounded, findings = ground(_read_answer(args.answer), citable)
         if args.check:
+            ws.ensure_gitignore_for(args.findings)
             _report(grounded, findings, args.findings)
             return 0
+        ws.ensure_gitignore_for(args.requirements, args.findings, args.metrics)
         with _alone(args.requirements.parent):
             requirements = read_requirements(args.requirements)
             everything = Citable(list(chunks.values()), vocabulary)

@@ -63,6 +63,7 @@ from bvp.conversion.table_review import (
 from bvp.conversion.text_layer import load_text_layer
 from bvp.conversion.text_review import load_miss_verdicts, miss_status
 from bvp.conversion.traceability import check_traceability, printed_captions, with_formula_text
+from bvp.paths import resolve_workspace
 
 DEFAULT_PDF = Path("specs/local/ISO_11898_1_CAN_bus_link.pdf")
 DEFAULT_DOCLING = CONVERSION_CACHE / DEFAULT_PROFILE
@@ -77,25 +78,42 @@ FORMULAS_JSON = "formulas.json"
 
 
 def main(argv: list[str] | None = None) -> int:
+    ws = resolve_workspace()
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--pdf", type=Path, default=DEFAULT_PDF)
+    parser.add_argument("--pdf", type=Path, default=ws.active_pdf())
     parser.add_argument(
-        "--specification-profile", type=Path, default=DEFAULT_SPECIFICATION_PROFILE,
+        "--specification-profile", type=Path, default=ws.active_profile(),
         help="the Specification's house style",
     )
-    parser.add_argument("--docling", type=Path, default=DEFAULT_DOCLING, help="conversion cache")
-    parser.add_argument("--verdicts", type=Path, default=DEFAULT_VERDICTS)
-    parser.add_argument("--table-verdicts", type=Path, default=DEFAULT_TABLE_VERDICTS)
-    parser.add_argument("--formula-verdicts", type=Path, default=DEFAULT_FORMULA_VERDICTS)
-    parser.add_argument("--explanations", type=Path, default=DEFAULT_EXPLANATIONS)
-    parser.add_argument("--out", type=Path, default=DEFAULT_OUT)
+    parser.add_argument("--docling", type=Path, default=ws.docling, help="conversion cache")
+    parser.add_argument("--verdicts", type=Path, default=ws.figure_verdicts)
+    parser.add_argument("--table-verdicts", type=Path, default=ws.table_verdicts)
+    parser.add_argument("--formula-verdicts", type=Path, default=ws.formula_verdicts)
+    parser.add_argument("--explanations", type=Path, default=ws.text_explanations)
+    parser.add_argument("--out", type=Path, default=ws.conversion)
     args = parser.parse_args(argv)
 
+    if args.pdf is None:
+        print(
+            "No Specification PDF given. Pass --pdf <spec.pdf> or run `bvp profile draft <spec.pdf> --out ...`.",
+            file=sys.stderr,
+        )
+        return 2
     if not args.pdf.exists():
         print(f"Specification PDF not found: {args.pdf} (see ADR 0001)", file=sys.stderr)
         return 2
+    if args.specification_profile is None:
+        print(
+            "No Specification profile given. Pass --specification-profile <profile.toml> "
+            "or run `bvp profile draft <spec.pdf> --out ...`.",
+            file=sys.stderr,
+        )
+        return 2
 
     profile = load_specification_profile(args.specification_profile)
+    ws.ensure_gitignore_for(args.out, args.docling)
+    if not ws.legacy and ws.contains(args.out):
+        ws.save_state(pdf=args.pdf, specification_profile=args.specification_profile)
     layer = load_text_layer(args.pdf)
     for warning in check_profile(layer, profile).warnings:
         print(f"Profile warning: {warning}")

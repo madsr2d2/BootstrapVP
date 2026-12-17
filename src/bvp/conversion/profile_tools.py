@@ -357,11 +357,16 @@ def main(argv: list[str] | None = None) -> int:
     layer = load_text_layer(args.pdf)
 
     if args.command == "draft":
+        from bvp.paths import resolve_workspace
+
         profile, report = draft_profile(layer, args.name or args.pdf.stem)
         toml_text = render_profile_toml(profile, report)
         if args.out:
+            ws = resolve_workspace()
             args.out.parent.mkdir(parents=True, exist_ok=True)
             args.out.write_text(toml_text, encoding="utf-8")
+            if not ws.legacy and ws.contains(args.out):
+                ws.save_state(pdf=args.pdf, specification_profile=args.out)
             print(f"Wrote {args.out}")
         else:
             print(toml_text)

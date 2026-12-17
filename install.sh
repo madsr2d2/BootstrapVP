@@ -52,12 +52,13 @@ uv tool install --python 3.12 --force --editable "$BVP_HOME"
 
 # 4. Link agent skills for Antigravity (agy), Claude Code, OpenCode, etc.
 if [ "${BVP_SKIP_SKILLS:-0}" != "1" ]; then
-    for target in "$HOME/.agents/skills" "$HOME/.claude/skills"; do
+    for target in "$HOME/.agents/skills" "$HOME/.claude/skills" "$HOME/.gemini/config/skills"; do
         mkdir -p "$target"
+        ln -sfn "$BVP_HOME/skills/bootstrap-pv" "$target/bootstrap-pv"
         ln -sfn "$BVP_HOME/skills/bvp" "$target/bvp"
         ln -sfn "$BVP_HOME/skills/bvp-derive" "$target/bvp-derive"
     done
-    info "Linked skills (bvp, bvp-derive) into ~/.agents/skills and ~/.claude/skills"
+    info "Linked skills (bootstrap-pv, bvp, bvp-derive) into ~/.agents/skills, ~/.claude/skills, and ~/.gemini/config/skills"
 fi
 
 echo ""
@@ -67,7 +68,7 @@ echo "Make sure ~/.local/bin is on your PATH, then try:"
 echo "  bvp --help"
 echo "  bvp status"
 echo ""
-echo "Or open your coding agent (agy, claude, opencode) in a project directory and ask:"
-echo '  "Use the bvp skill to onboard my-spec.pdf"'
+echo "Or open your coding agent (agy, claude, opencode) in your RTL/project directory and run:"
+echo "  /bootstrap-pv @my-standard.pdf"
 echo ""
 echo "Checkout & skill scripts live at: $BVP_HOME"

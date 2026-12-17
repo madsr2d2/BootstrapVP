@@ -26,6 +26,9 @@ bvp-profile = "bvp.conversion.profile_tools:main"
 bvp-convert = "bvp.conversion.cli:main"
 bvp-bundle = "bvp.mining.cli:main"
 bvp-chunks = "bvp.mining.chunks_cli:main"
+bvp-derive = "bvp.derive.derive:main"
+bvp-join = "bvp.derive.join:main"
+bvp-revise = "bvp.derive.revise:main"
 bvp-ground = "bvp.mining.ground_cli:main"
 
 [dependency-groups]
