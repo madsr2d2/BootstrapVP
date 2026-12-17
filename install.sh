@@ -7,7 +7,7 @@
 #   BVP_HOME        Where to clone BootstrapVP (default: ~/.local/share/bvp)
 #   BVP_REPO        Git repository URL (default: https://github.com/madsr2d2/BootstrapVP.git)
 #   BVP_REF         Branch or tag to install (default: main)
-#   BVP_SKIP_SKILLS Set to 1 to skip linking skills into ~/.agents/skills and ~/.claude/skills
+#   BVP_SKIP_SKILLS Set to 1 to skip linking skills into ~/.agents/skills, ~/.claude/skills, and ~/.gemini/config/skills
 
 set -eu
 

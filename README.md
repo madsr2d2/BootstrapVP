@@ -47,16 +47,16 @@ BootstrapVP splits responsibilities cleanly into three layers:
 
 ```mermaid
 flowchart LR
-    A["Agent Harness<br/>(agy / claude / opencode)<br/>Control plane & skills"] -->|runs CLI & skill scripts| B["bvp CLI (Python)<br/>Profile, Convert, Ground,<br/>Bundle, Chunks, Status"]
-    B -->|writes single source of truth| C["Local Files<br/>specs/local/requirements.toml<br/>specs/local/gold/*.json"]
+    A["Agent Harness<br/>(agy / claude / opencode)<br/>Control plane & skills"] -->|runs bvp CLI| B["bvp CLI (Python)<br/>Profile, Convert, Derive,<br/>Join, Ground, Status"]
+    B -->|writes single source of truth| C["Local Files (bvp/)<br/>bvp/local/requirements.toml<br/>bvp/local/reviews/*.json"]
     A -->|opens on demand| D["Unified Browser UI<br/>bvp review --serve<br/>PDF + Crops + Model Notes"]
     D -->|saves verdicts & notes directly| C
     D -->|Finish review -> Agent| A
 ```
 
-1. **Control surface (Your Agent Harness + Skills)** — Talk to your agent in the terminal (`skills/bvp/SKILL.md` and `skills/bvp-derive/SKILL.md`). The agent runs `bvp status`, orchestrates conversion/derivation/revision, and edits testbenches.
+1. **Control surface (Your Agent Harness + Skills)** — Talk to your agent in the terminal (`/bootstrap-pv @my-standard.pdf`, `skills/bvp/SKILL.md`, `skills/bvp-derive/SKILL.md`). The agent runs `bvp status`, orchestrates conversion/derivation/revision, and edits testbenches.
 2. **Deterministic Engine (`bvp` CLI)** — Pure Python, CPU-only, zero LLM keys. Handles profiling, PDF conversion, traceability, chunking, citation grounding, and stable IDs.
-3. **Visual Gate (`bvp review --serve`)** — A local, private-network-only browser UI for the things terminals can't do well: verifying figure crops, wide tables, KaTeX formulas, and reviewing Requirements side-by-side with the **highlighted PDF** (plus a one-click **Raw PDF** toggle). Leave a `review_note` on any Requirement, click **Finish review → Agent**, and let `revise.py` update only the flagged Requirements.
+3. **Visual Gate (`bvp review --serve`)** — A local, private-network-only browser UI for the things terminals can't do well: verifying figure crops, wide tables, KaTeX formulas, and reviewing Requirements side-by-side with the **highlighted PDF** (plus a one-click **Raw PDF** toggle). Leave a `review_note` on any Requirement, click **Finish review → Agent**, and let `bvp revise` update only the flagged Requirements.
 
 ---
 
@@ -103,8 +103,8 @@ bvp revise --cap 120000 --harness agy
 ## Multi-Standard & Harness-Agnostic
 
 - **Standard-neutral by design**: House style (caption regexes, list glyphs, informative openers, and `shall`/`MUST`/`RULE` vocabularies) lives in ~25-line TOML files under [specs/profiles/](specs/profiles/) — verified across **ISO 11898-1**, **Wishbone B4**, **OASIS MQTT 5.0**, and **IETF RFC 9110**.
-- **Harness-agnostic**: Every LLM script (`derive.py`, `join.py`, `revise.py`) accepts `--harness` (`claude`, `agy`, `gemini`, or a custom shell command speaking JSON over stdin/stdout), `--model`, and `--step-model STEP=MODEL` (or `BVP_HARNESS` / `BVP_MODEL` / `BVP_STEP_MODELS` env vars).
-- **Local-first privacy ([ADR 0001](docs/adr/0001-licensed-specifications-stay-local.md))**: Licensed PDFs and all derived text stay in gitignored paths (`specs/local/`, `out/`). The review server refuses to bind to public addresses.
+- **Harness-agnostic**: Every LLM command (`bvp derive`, `bvp join`, `bvp revise`) accepts `--harness` (`claude`, `agy`, `gemini`, or a custom shell command speaking JSON over stdin/stdout), `--model`, and `--step-model STEP=MODEL` (or `BVP_HARNESS` / `BVP_MODEL` / `BVP_STEP_MODELS` env vars).
+- **Local-first privacy ([ADR 0001](docs/adr/0001-licensed-specifications-stay-local.md))**: Licensed PDFs and all derived text stay in gitignored paths (`bvp/local/`, `bvp/out/` via auto-generated `bvp/.gitignore`, or `specs/local/`, `out/` in this repo). The review server refuses to bind to public addresses.
 
 ---
 
@@ -119,7 +119,10 @@ bvp revise --cap 120000 --harness agy
 | `bvp review` | Build or `--serve` the unified two-stage browser review UI |
 | `bvp bundle` | Write Clause bundles for Clauses that pass the Conversion gate |
 | `bvp chunks` | Assemble Clause bundles into Chunks for Requirement derivation |
-| `bvp ground` | Ground derived/joined Requirements into `specs/local/requirements.toml` |
+| `bvp derive` | Derive, compare, and repair Requirements for one Chunk |
+| `bvp join` | Join derived Chunk Requirements into one deduplicated set |
+| `bvp ground` | Ground derived/joined Requirements into `bvp/local/requirements.toml` |
+| `bvp revise` | Revise Requirements marked `needs_revision` using human review notes |
 | `bvp score` | Score Conversion fidelity against hand-checked gold |
 | `bvp bench` | Benchmark Table & formula rebuild rules against rivals and docling |
 
@@ -132,4 +135,4 @@ bvp revise --cap 120000 --harness agy
 - [docs/CHARTER.md](docs/CHARTER.md) — Living project charter, positioning, architectural constitution, and proof points.
 - [GLOSSARY.md](GLOSSARY.md) — Shared domain terminology across code, skills, and issues.
 - [docs/adr/](docs/adr/) — Architecture Decision Records ([ADR 0012](docs/adr/0012-requirements-are-derived-from-chunks.md) chunk derivation, [ADR 0013](docs/adr/0013-testbench-auditing-is-skill-driven-and-tag-based.md) testbench auditing).
-- [skills/bvp/SKILL.md](skills/bvp/SKILL.md) & [skills/bvp-derive/SKILL.md](skills/bvp-derive/SKILL.md) — Agent skill definitions.
+- [skills/bootstrap-pv/SKILL.md](skills/bootstrap-pv/SKILL.md), [skills/bvp/SKILL.md](skills/bvp/SKILL.md), & [skills/bvp-derive/SKILL.md](skills/bvp-derive/SKILL.md) — Agent skill definitions.
