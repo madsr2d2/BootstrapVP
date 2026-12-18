@@ -8,7 +8,7 @@ A merge keeps everything: every condition, exception, limit, value and direction
 
 - **rule**: the whole rule, in the fewest words that keep every condition, exception, limit and direction. A fixed table, such as a coding or a mapping, belongs here, one row per line.
 - **watches**: what the checker looks at, and what it compares that with. Nouns only.
-- **white_box_signals**: those of the watched things that cannot be seen at an interface of the design, such as a counter or a state. Empty if everything can be seen. Prefer what can be seen: a counter usually shows in what the design does.
+- **white_box_signals**: only internal state that has **no** observable effect at any external interface when the rule triggers (such as an internal counter or hidden state that has not changed an output yet). Leave empty (black box) whenever a testbench watching only the external interfaces can directly see pass/fail — even if the text says "detects X", as long as that detection produces an observable interface reaction.
 - **trigger**: the situation that triggers the check, in one sentence. Leave out what is expected.
 - **expected**: the expected outcome, in one sentence. Leave out the situation and the reasons; `rule` and `trigger` have them.
 - **coverage**: what a test varies, each with its values. This is the coverage list of the checker: full coverage is every combination of values that the rule allows. So give each parameter a short, closed list of values that could fail differently, such as each case of the rule, the limits of a range and one value between them. Say where a value goes only with some values of another parameter. Leave out what cannot change the outcome. What is fixed belongs in the rule.
