@@ -12,7 +12,7 @@ The rules of the other Requirements are given so that you do not repeat them or 
 
 Keep the size: what one pass sentence judges by one comparison, with cases that differ only in a parameter, is one Requirement. Add a missing case to the Requirement whose pass sentence judges it.
 
-`rule` holds the whole rule and its fixed tables; `monitor` a list of the external interfaces/signals tapped; `white_box_signals` any hidden internal state needed; `trigger` the exact fail condition on the monitored signals that causes the checker to fire and fail the DUT; `coverage` only what a test varies, each with a short, closed list of values, since full coverage is every combination of them.
+`rule` holds the whole rule and its fixed tables; `monitor` a list of the external interfaces/signals tapped; `white_box_signals` any hidden internal state needed; `trigger` one concise positive check statement on the monitored signals (firing event and pass condition); `coverage` only what a test varies, each with a short, closed list of values, since full coverage is every combination of them.
 
 Answer only this JSON. Give changed and new Requirements whole, in the form you received, a new one with the next free ID; leave the unchanged ones out. Give `permissions` only if one of them changes, and then all of them.
 

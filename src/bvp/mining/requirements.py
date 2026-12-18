@@ -74,7 +74,7 @@ class DerivedRequirement(_Cites):
     )
     """Those of the watched things that no interface of the design shows."""
     trigger: NonBlank = Field(validation_alias=AliasChoices("trigger", "when"))
-    """The condition on the monitored signals that causes the checker to fire and fail the DUT."""
+    """The positive check condition on the monitored signals (event -> pass outcome)."""
     coverage: list[NonBlank] = Field(validation_alias=AliasChoices("coverage", "parameters"))
     """What a test varies, each with its values: the checker's coverage list. Full coverage is
     every combination the rule allows. Suggestions, not the Specification's words."""
