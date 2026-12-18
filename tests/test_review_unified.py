@@ -22,7 +22,7 @@ from bvp.mining.requirements import (
 )
 from bvp.review.page import question_cards, requirement_cards, write_review_page
 from bvp.review.server import make_server
-from bvp.review.tabs import question_tab, requirement_tab
+from bvp.review.tabs import RequirementVerdict, question_tab, requirement_tab
 from fake_claude import FakeClaude, faithful, repair, requirement
 from specification_profiles import ISO
 
@@ -159,6 +159,97 @@ def test_unified_review_page_renders_requirements_questions_and_gate(tmp_path):
     html = index.read_text()
     assert "The door shall close in 5 s." in html
     assert '"figures_left": 2' in html
+
+
+def test_requirement_cards_mark_changed_sources_and_accepting_refreshes_them(tmp_path):
+    req_path = _sample_requirements(tmp_path / "requirements.toml")
+    clause = BundleClause(
+        clause_id="6.2", title="Doors", page_start=1, page_end=1, subclauses=[],
+        blocks=[
+            BundleBlock(kind="text", markdown="The door shall close in 5 s.", page=1, informative=False),
+            BundleBlock(kind="text", markdown="It shall lock.", page=1, informative=False),
+            BundleBlock(kind="text", markdown="It may creak.", page=1, informative=False),
+        ],
+        figures=[],
+    )
+    write_bundles({0: ClauseBundle(clause=clause)}, tmp_path / "bundles")
+    (tmp_path / "conv").mkdir()
+    record_specification_profile(ISO, tmp_path / "conv")
+    (tmp_path / "held-back.toml").write_text("clauses = []\n")
+    write_chunks([
+        "--bundles", str(tmp_path / "bundles"), "--conversion", str(tmp_path / "conv"),
+        "--held-back", str(tmp_path / "held-back.toml"), "--out", str(tmp_path / "chunks"),
+    ])
+    current = {
+        e["id"]: e["fingerprint"]
+        for p in sorted((tmp_path / "chunks").glob("*.json"))
+        for e in json.loads(p.read_text())["evidence"]
+    }
+    file = read_requirements(req_path)
+    file.requirement[0] = file.requirement[0].model_copy(
+        update={"source_fingerprints": {"6.2-1": "old"}, "stale_sources": ["6.2-1"]}
+    )
+    write_requirements(req_path, file)
+
+    cards = requirement_cards(req_path, SAMPLE_PDF, tmp_path / "chunks", tmp_path / "conv")
+
+    assert cards[0]["stale_sources"] == ["6.2-1"]
+    assert cards[0]["source_fingerprints"] == {"6.2-1": "old"}
+    assert cards[0]["citations"][0]["fingerprint"] == current["6.2-1"]
+    tab = requirement_tab(req_path, current)
+    tab.record(RequirementVerdict(id="R1", status="accepted"))
+    after = read_requirements(req_path).requirement[0]
+    assert after.status == "accepted"
+    assert after.stale_sources == []
+    assert after.source_fingerprints == {"6.2-1": current["6.2-1"]}
+
+
+def test_accepting_without_current_fingerprints_or_with_a_missing_source_keeps_stale_mark(tmp_path):
+    req_path = _sample_requirements(tmp_path / "requirements.toml")
+    file = read_requirements(req_path)
+    file.requirement[0] = file.requirement[0].model_copy(
+        update={"source_fingerprints": {"6.2-1": "old"}, "stale_sources": ["6.2-1"]}
+    )
+    write_requirements(req_path, file)
+
+    requirement_tab(req_path).record(RequirementVerdict(id="R1", status="accepted"))
+    after = read_requirements(req_path).requirement[0]
+    assert (after.status, after.stale_sources, after.source_fingerprints) == (
+        "accepted", ["6.2-1"], {"6.2-1": "old"}
+    )
+
+    calls = [{}]
+    tab = requirement_tab(req_path, lambda: calls[-1])
+    tab.record(RequirementVerdict(id="R1", status="needs_review"))
+    tab.record(RequirementVerdict(id="R1", status="accepted"))
+    after = read_requirements(req_path).requirement[0]
+    assert (after.status, after.stale_sources, after.source_fingerprints) == (
+        "accepted", ["6.2-1"], {"6.2-1": ""}
+    )
+
+    tab.record(RequirementVerdict(id="R1", status="rejected", rejection_reason="gone"))
+    after = read_requirements(req_path).requirement[0]
+    assert (after.status, after.stale_sources, after.source_fingerprints) == (
+        "rejected", [], {"6.2-1": ""}
+    )
+
+
+def test_requirement_tab_reloads_current_fingerprints_for_each_decision(tmp_path):
+    req_path = _sample_requirements(tmp_path / "requirements.toml")
+    file = read_requirements(req_path)
+    file.requirement[0] = file.requirement[0].model_copy(
+        update={"source_fingerprints": {"6.2-1": "one"}, "stale_sources": []}
+    )
+    write_requirements(req_path, file)
+
+    current = ["one"]
+    tab = requirement_tab(req_path, lambda: {"6.2-1": current[0]})
+    tab.record(RequirementVerdict(id="R1", status="needs_review"))
+    current[0] = "two"
+    tab.record(RequirementVerdict(id="R1", status="accepted"))
+    after = read_requirements(req_path).requirement[0]
+    assert after.source_fingerprints == {"6.2-1": "two"}
+    assert after.stale_sources == []
 
 
 def test_revise_script_processes_human_notes_and_preserves_accepted_requirements(tmp_path):

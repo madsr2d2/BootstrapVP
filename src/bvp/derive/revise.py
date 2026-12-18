@@ -28,6 +28,7 @@ from bvp.mining.requirements import (
     read_requirements,
     write_requirements,
 )
+from bvp.mining.sources import sync_sources
 from bvp.paths import resolve_workspace
 
 
@@ -96,6 +97,7 @@ def main(argv: list[str] | None = None) -> int:
 
     chunks = [Chunk.model_validate_json(p.read_text()) for p in sorted(args.chunks.glob("*.json"))]
     citable = Citable(chunks, profile.normative_vocabulary)
+    sync_sources(req_file, citable.fingerprints)
     answer = {
         "requirements": [
             {"id": r.id} | r.model_dump(
@@ -156,6 +158,7 @@ def main(argv: list[str] | None = None) -> int:
                     review_note="",
                     scope=old.scope,
                     scope_reason=old.scope_reason,
+                    source_fingerprints=gr.source_fingerprints,
                     **new_fields,
                 )
             )
@@ -176,6 +179,7 @@ def main(argv: list[str] | None = None) -> int:
                 status="needs_review",
                 rejection_reason="",
                 review_note="",
+                source_fingerprints=gr.source_fingerprints,
                 **gr.requirement.model_dump(),
             )
         )

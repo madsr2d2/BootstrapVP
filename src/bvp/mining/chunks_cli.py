@@ -8,6 +8,7 @@ nor are the Tables and Figures printed in them.
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import sys
 from pathlib import Path
@@ -17,8 +18,10 @@ from bvp.conversion.specification_profile import recorded_specification_profile
 from bvp.mining.bundles import BundleFigure, load_bundles
 from bvp.mining.chunks import build_chunks
 from bvp.mining.cli import DEFAULT_OUT as DEFAULT_BUNDLES
+from bvp.mining.grounding import Citable
 from bvp.mining.held_back import DEFAULT_HELD_BACK, read_held_back
 from bvp.mining.render import clear_bundles, write_chunks
+from bvp.mining.sources import CHUNK_DEPENDENCIES_JSON, build_source_map
 from bvp.paths import resolve_workspace
 
 DEFAULT_OUT = Path("out/chunks")
@@ -64,6 +67,14 @@ def main(argv: list[str] | None = None) -> int:
         for clause in chunk.context:
             clause.figures = [_relative(f, args.bundles, args.out) for f in clause.figures]
     paths = write_chunks(chunks, profile.normative_vocabulary, args.out)
+    citable = Citable(chunks, profile.normative_vocabulary)
+    source_map = build_source_map(
+        chunks, citable.fingerprints, pages={label: page for label, page in citable.context.items()}
+    )
+    args.conversion.mkdir(parents=True, exist_ok=True)
+    (args.conversion / CHUNK_DEPENDENCIES_JSON).write_text(
+        json.dumps(source_map, indent=1, ensure_ascii=False) + "\n"
+    )
 
     for path, chunk in zip(paths, chunks, strict=True):
         empty = "" if chunk.evidence else "; nothing in it binds"

@@ -112,8 +112,11 @@
   .cite-item { text-align: left; width: 100%; padding: 8px 10px; border: 1px solid var(--line); border-left: 3px solid var(--line); border-radius: 6px; background: #fff; cursor: pointer; font: 14px/1.45 system-ui, sans-serif; color: var(--ink); }
   .cite-item:hover { border-color: var(--edit); background: #f6f8fa; }
   .cite-item.active { border-color: var(--edit); border-left-color: var(--edit); background: #eef6ff; }
+  .cite-item.stale { border-left-color: var(--bad); }
+  .cite-item.stale .cite-head { color: var(--bad); }
   .cite-item .cite-head { font-weight: 600; font-size: 13px; color: var(--edit); margin-bottom: 2px; }
   .cite-item .cite-text { white-space: pre-wrap; color: var(--ink); }
+  .cite-item .cite-figure { display: block; max-width: 100%; max-height: 260px; object-fit: contain; margin: 4px 0 6px; }
   .perm-list { margin: 0; padding: 0; list-style: none; display: grid; gap: 10px; font-size: 14px; line-height: 1.45; }
   .perm-cites { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
   .perm-cite { font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 5px; border: 1px solid var(--line); background: #f6f8fa; color: var(--edit); cursor: pointer; }
@@ -662,19 +665,30 @@ function citeLabel(id) {
   return m[2].startsWith("N") ? `Clause ${m[1]} (Note)` : `Clause ${m[1]}`;
 }
 
-function citeListHtml(citations) {
+function citeListHtml(citations, staleSources = []) {
   return citations.map((c, i) => {
     const isSectionRef = String(c.id).startsWith("Clause ");
+    const isStale = staleSources.includes(String(c.id));
     const head = isSectionRef
       ? `See ${escapeHtml(c.id)} · p. ${c.page}`
       : `${escapeHtml(citeLabel(c.id))} · p. ${c.page}`;
-    const body = isSectionRef
-      ? `<div class="cite-text">${escapeHtml(c.text || c.id)} <span class="hint">(referenced section)</span></div>`
-      : c.text
+    const stale = isStale ? ` <span class="pill wrong">source changed</span>` : "";
+    let body;
+    if (isSectionRef) {
+      body = `<div class="cite-text">${escapeHtml(c.text || c.id)} <span class="hint">(referenced section)</span></div>`;
+    } else if (c.kind === "figure") {
+      const image = c.image ? `<img class="cite-figure" src="${escapeHtml(c.image)}" alt="${escapeHtml(c.text || c.id)}" onerror="this.style.display='none'">` : "";
+      body = `${image}<div class="cite-text">${escapeHtml(c.text || "")}</div>`;
+    } else if (c.kind === "formula" && c.text) {
+      const latex = c.text.replace(/^\$\$|\$\$$/g, "").trim();
+      body = `${formulaHtml(latex)}<div class="cite-text">${escapeHtml(c.text)}</div>`;
+    } else {
+      body = c.text
         ? `<div class="cite-text">${escapeHtml(c.text)}</div>`
         : `<div class="cite-text hint">(Figure or Table — click to view on p. ${c.page})</div>`;
-    return `<button type="button" class="cite-item ${i === pdfState.activeCite ? "active" : ""}" data-cite="${i}" title="${escapeHtml(c.id)}">
-      <div class="cite-head">${head}</div>
+    }
+    return `<button type="button" class="cite-item ${i === pdfState.activeCite ? "active" : ""} ${isStale ? "stale" : ""}" data-cite="${i}" title="${escapeHtml(c.id)}">
+      <div class="cite-head">${head}${stale}</div>
       ${body}
     </button>`;
   }).join("");
@@ -743,6 +757,7 @@ const REQUIREMENTS = {
   wide: true, stage: 2,
   filters: [
     ["todo", "To review", (c, s) => s === "unreviewed" || s === "revision"],
+    ["stale", "Source changed", (c) => (c.stale_sources || []).length > 0],
     ["in_scope", "In scope", (c) => reqScope(c) === "in_scope"],
     ["out_of_scope", "Out of scope", (c) => reqScope(c) === "out_of_scope"],
     ["verified", "Accepted", (c, s) => s === "verified"],
@@ -799,14 +814,16 @@ const REQUIREMENTS = {
         <span class="pill">${escapeHtml(strengthLabel)}</span>
         <span class="pill ${card.black_box ? "bb" : ""}">${card.black_box ? "Black box" : "White box"}</span>
         ${status !== "unreviewed" ? `<span class="pill ${status}">${escapeHtml(REQUIREMENTS.words[status] || status)}</span>` : ""}
+        ${(card.stale_sources || []).length ? `<span class="pill wrong">Source changed</span>` : ""}
         <button type="button" id="toggle-scope" class="scope-toggle ${isOut ? "oos" : ""}" role="switch" aria-checked="${!isOut}" title="Toggle verification scope"><span class="track"></span>${isOut ? "Out of scope" : "In scope"}</button>
       </div>
+      ${(card.stale_sources || []).length ? `<div class="gate-banner">⚠ Cited source changed since this Requirement was derived: ${card.stale_sources.map(escapeHtml).join(", ")}. Check the cited passage and re-review.</div>` : ""}
       <div class="req-box"><pre class="req-rule" style="font-weight:600">${escapeHtml(card.rule)}</pre></div>
       <h3>Verification</h3>
       <dl class="spec-dl">${rows.join("")}</dl>
       ${perms}
       <h3>Cited passages</h3>
-      <div class="cite-list">${citeListHtml(card.citations)}</div>
+      <div class="cite-list">${citeListHtml(card.citations, card.stale_sources || [])}</div>
     </div>`;
     return `${gateBannerHtml()}<div class="sides">${left}${pdfPaneHtml()}</div>`;
   },
@@ -892,7 +909,7 @@ const QUESTIONS = {
       <div class="req-box"><pre class="req-rule" style="font-weight:600">${escapeHtml(card.question)}</pre></div>
       ${contextBox}
       <h3>Cited passages</h3>
-      <div class="cite-list">${citeListHtml(card.citations)}</div>
+      <div class="cite-list">${citeListHtml(card.citations, card.stale_sources || [])}</div>
       ${answerBox}
     </div>`;
     return `${gateBannerHtml()}<div class="sides">${left}${pdfPaneHtml()}</div>`;

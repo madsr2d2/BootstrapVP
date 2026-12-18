@@ -120,6 +120,7 @@ def _format_reject_event(event: dict) -> str:
         "question",
         "context",
         "text",
+        "stale_sources",
     ):
         value = card.get(field)
         if value not in (None, "", []):
@@ -239,12 +240,27 @@ def main(argv: list[str] | None = None) -> int:
     formulas = build_formula_registry(records, layer)
     converted = converted_misses(args.conversion)
     misses = converted or []
+
+    def load_cites_index() -> dict[str, dict]:
+        if not args.requirements.exists():
+            return {}
+        return _citation_index(args.pdf, args.chunks, args.conversion)
+
+    def current_fingerprints() -> dict[str, str] | None:
+        if not args.chunks.exists() or not any(args.chunks.glob("*.json")):
+            return None
+        return {
+            cited: entry["fingerprint"]
+            for cited, entry in load_cites_index().items()
+            if entry.get("fingerprint")
+        }
+
     tabs: list[ReviewTab] = [
         figure_tab(args.verdicts, registry),
         table_tab(args.table_verdicts, tables),
         formula_tab(args.formula_verdicts, formulas),
         miss_tab(args.explanations, misses),
-        requirement_tab(args.requirements),
+        requirement_tab(args.requirements, current_fingerprints),
         question_tab(args.requirements),
     ]
     if args.imported:
@@ -271,13 +287,13 @@ def main(argv: list[str] | None = None) -> int:
         "misses_left": sum(s == "undecided" for s in decided),
         "total_pages": len(layer.pages),
     }
-    cites_index = _citation_index(args.pdf, args.chunks, args.conversion) if args.requirements.exists() else {}
 
     def build_cards() -> dict[str, list[dict]]:
         cur_verdicts = load_verdicts(args.verdicts)
         cur_tables = load_table_verdicts(args.table_verdicts)
         cur_formulas = load_formula_verdicts(args.formula_verdicts)
         cur_misses = load_miss_verdicts(args.explanations)
+        cites_index = load_cites_index()
         return {
             "figures": figure_cards(args.pdf, registry, cur_verdicts, args.out),
             "tables": table_cards(

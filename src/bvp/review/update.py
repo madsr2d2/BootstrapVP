@@ -53,6 +53,7 @@ from bvp.mining.requirements import (
     read_requirements,
     write_requirements,
 )
+from bvp.mining.sources import sync_sources
 from bvp.paths import resolve_workspace
 
 _LEGACY_FIELD_MAP: dict[str, str] = {
@@ -183,8 +184,26 @@ def update_requirement(
         if not reason:
             raise ValueError("Rejection reason must not be empty.")
         updated = existing.model_copy(
-            update={"status": "rejected", "rejection_reason": reason, "review_note": ""}
+            update={
+                "status": "rejected",
+                "rejection_reason": reason,
+                "review_note": "",
+                "stale_sources": [],
+            }
         )
+        try:
+            citable = _load_citable(chunks_dir, conversion_dir)
+        except ValueError:
+            citable = None
+        if citable is not None:
+            updated = updated.model_copy(
+                update={
+                    "source_fingerprints": {
+                        cited: citable.fingerprints.get(cited, "")
+                        for cited in existing.cites
+                    }
+                }
+            )
         req_file.requirement[idx] = updated
         _commit_requirements(req_path, req_file)
         return updated, []
@@ -199,6 +218,7 @@ def update_requirement(
     citable = _load_citable(chunks_dir, conversion_dir)
     gr, warnings = _ground_one(req_id, base | clean_patch, citable)
 
+    sync_sources(req_file, citable.fingerprints)
     updated = Requirement(
         id=existing.id,
         pages=gr.pages,
@@ -207,6 +227,7 @@ def update_requirement(
         review_note="",
         scope=existing.scope,
         scope_reason=existing.scope_reason,
+        source_fingerprints=gr.source_fingerprints,
         **gr.requirement.model_dump(),
     )
     req_file.requirement[idx] = updated
@@ -228,6 +249,7 @@ def add_requirement(
     temp_id = f"R{req_file.last_number + 1}"
     gr, warnings = _ground_one(temp_id, clean, citable)
 
+    sync_sources(req_file, citable.fingerprints)
     req_file.last_number += 1
     added = Requirement(
         id=temp_id,
@@ -235,6 +257,7 @@ def add_requirement(
         status="needs_review",
         rejection_reason="",
         review_note="",
+        source_fingerprints=gr.source_fingerprints,
         **gr.requirement.model_dump(),
     )
     req_file.requirement.append(added)
@@ -276,6 +299,7 @@ def merge_requirements(
     citable = _load_citable(chunks_dir, conversion_dir)
     gr, warnings = _ground_one(keep_id, base | clean_patch, citable)
 
+    sync_sources(req_file, citable.fingerprints)
     merged = Requirement(
         id=keep_id,
         pages=gr.pages,
@@ -284,6 +308,7 @@ def merge_requirements(
         review_note="",
         scope=kept.scope,
         scope_reason=kept.scope_reason,
+        source_fingerprints=gr.source_fingerprints,
         **gr.requirement.model_dump(),
     )
     drop_set = set(unique_drops)

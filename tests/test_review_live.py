@@ -92,6 +92,17 @@ def _setup_workspace(tmp_path: Path) -> tuple[Path, Path, Path]:
             question=[KeptQuestion(question="Does it beep?", cites=["6.2-1"])],
         ),
     )
+    fingerprints = {
+        e["id"]: e["fingerprint"]
+        for p in sorted(chunks.glob("*.json"))
+        for e in json.loads(p.read_text())["evidence"]
+    }
+    file = read_requirements(req_path)
+    file.requirement = [
+        r.model_copy(update={"source_fingerprints": {c: fingerprints[c] for c in r.cites}})
+        for r in file.requirement
+    ]
+    write_requirements(req_path, file)
     return req_path, chunks, conv
 
 
@@ -132,6 +143,59 @@ def test_guarded_requirement_update_grounds_recomputes_pages_and_blocks_self_acc
         req_path, "R1", reject_reason="Duplicate of R2.", chunks_dir=chunks, conversion_dir=conv
     )
     assert rejected.status == "rejected" and rejected.rejection_reason == "Duplicate of R2."
+
+
+def _rebuild_chunks_with_changed_text(tmp_path: Path, changed: str) -> None:
+    clause = BundleClause(
+        clause_id="6.2", title="Doors", page_start=1, page_end=2, subclauses=[],
+        blocks=[
+            BundleBlock(kind="text", markdown="The door shall close in 5 s.", page=1, informative=False),
+            BundleBlock(kind="text", markdown=changed, page=2, informative=False),
+        ],
+        figures=[],
+    )
+    write_bundles({0: ClauseBundle(clause=clause)}, tmp_path / "bundles")
+    write_chunks([
+        "--bundles", str(tmp_path / "bundles"), "--conversion", str(tmp_path / "conv"),
+        "--held-back", str(tmp_path / "held-back.toml"), "--out", str(tmp_path / "chunks"),
+    ])
+
+
+def test_a_guarded_edit_reopens_another_accepted_requirement_whose_source_changed(tmp_path):
+    req_path, chunks, conv = _setup_workspace(tmp_path)
+    _rebuild_chunks_with_changed_text(tmp_path, "It shall lock within 3 s.")
+
+    updated, _ = update_requirement(
+        req_path, "R1", patch={"rule": "The door closes in 5 s."},
+        chunks_dir=chunks, conversion_dir=conv,
+    )
+    file = read_requirements(req_path)
+    r1, r2 = file.requirement
+    assert r1.status == "needs_review"
+    assert r1.source_fingerprints == updated.source_fingerprints
+    assert set(r1.source_fingerprints or {}) == {"6.2-1"}
+    assert (r2.status, r2.stale_sources) == ("needs_review", ["6.2-2"])
+    assert r2.source_fingerprints and r2.source_fingerprints["6.2-2"] != ""
+
+
+def test_rejecting_a_stale_requirement_clears_its_stale_mark_and_refreshes_fingerprints(tmp_path):
+    req_path, chunks, conv = _setup_workspace(tmp_path)
+    _rebuild_chunks_with_changed_text(tmp_path, "It shall lock within 3 s.")
+
+    rejected, _ = update_requirement(
+        req_path, "R2", reject_reason="No longer needed.",
+        chunks_dir=chunks, conversion_dir=conv,
+    )
+    assert (rejected.status, rejected.stale_sources) == ("rejected", [])
+    assert rejected.source_fingerprints and rejected.source_fingerprints["6.2-2"] != ""
+
+    # Another guarded write must not flag the rejected Requirement again.
+    update_requirement(
+        req_path, "R1", patch={"rule": "The door closes in 5 s."},
+        chunks_dir=chunks, conversion_dir=conv,
+    )
+    r2 = read_requirements(req_path).requirement[1]
+    assert (r2.status, r2.stale_sources) == ("rejected", [])
 
 
 def test_guarded_question_table_and_formula_updates(tmp_path):

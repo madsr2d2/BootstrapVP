@@ -42,6 +42,7 @@ from bvp.conversion.traceability import Miss
 from bvp.mining.chunks import Chunk
 from bvp.mining.references import clause_label
 from bvp.mining.requirements import read_requirements
+from bvp.mining.sources import clause_fingerprint, evidence_fingerprint, stale_citations
 
 KATEX = "katex"
 """The folder of KaTeX, which draws LaTeX: its script, style sheet and fonts."""
@@ -369,20 +370,28 @@ def _citation_index(
             chunk = Chunk.model_validate_json(path.read_text())
             for ev in chunk.evidence:
                 if ev.id not in index:
-                    index[ev.id] = {
+                    entry = {
                         "id": ev.id,
+                        "kind": ev.kind,
                         "page": ev.page,
                         "text": ev.text,
+                        "fingerprint": ev.fingerprint
+                        or evidence_fingerprint(ev.kind, ev.clause_id, ev.page, ev.text),
                         "boxes": _find_boxes(ev.clause_id, ev.kind, ev.page, ev.text, ev.id),
                     }
+                    if ev.kind == "figure":
+                        entry["image"] = f"crops/figure-{ev.id.removeprefix('Figure ').strip()}.png"
+                    index[ev.id] = entry
             for ctx in chunk.context:
                 lbl = clause_label(ctx.clause_id)
                 if lbl not in index:
                     rec = clauses_by_id.get(ctx.clause_id, {})
                     index[lbl] = {
                         "id": lbl,
+                        "kind": "clause",
                         "page": ctx.page_start,
                         "text": f"{ctx.clause_id} {ctx.title}",
+                        "fingerprint": ctx.source_fingerprint or clause_fingerprint(ctx),
                         "boxes": _norm_boxes(rec.get("heading_provenance", []), ctx.page_start),
                     }
             for cl in chunk.clauses:
@@ -392,8 +401,10 @@ def _citation_index(
                     page = rec.get("page_start", 1)
                     index[lbl] = {
                         "id": lbl,
+                        "kind": "clause",
                         "page": page,
                         "text": f"{cl.clause_id} {cl.title}",
+                        "fingerprint": cl.source_fingerprint or clause_fingerprint(cl),
                         "boxes": _norm_boxes(rec.get("heading_provenance", []), page),
                     }
     return index
@@ -431,9 +442,29 @@ def requirement_cards(
     cards = []
     for req in file.requirement:
         citations = [
-            cites_index.get(cid, {"id": cid, "page": req.pages[0] if req.pages else 1, "text": "", "boxes": []})
+            cites_index.get(
+                cid,
+                {
+                    "id": cid,
+                    "page": req.pages[0] if req.pages else 1,
+                    "text": "",
+                    "fingerprint": "",
+                    "boxes": [],
+                },
+            )
             for cid in req.cites
         ]
+        current = {
+            cited: entry["fingerprint"]
+            for cited in req.cites
+            if (entry := cites_index.get(cited)) and entry.get("fingerprint")
+        }
+        stale = list(
+            dict.fromkeys(
+                [*req.stale_sources, *stale_citations(req.cites, req.source_fingerprints, current)]
+            )
+        )
+        stale = [cited for cited in req.cites if cited in stale]
         verdict = (
             {
                 "id": req.id,
@@ -463,6 +494,8 @@ def requirement_cards(
                 "status": req.status,
                 "scope": req.scope,
                 "scope_reason": req.scope_reason,
+                "source_fingerprints": req.source_fingerprints,
+                "stale_sources": stale,
                 "verdict": verdict,
             }
         )

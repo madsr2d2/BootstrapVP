@@ -18,6 +18,7 @@ from bvp.conversion.clauses import plain
 from bvp.conversion.specification_profile import NormativeLevel, NormativeVocabulary
 from bvp.mining.chunks import Chunk, Evidence
 from bvp.mining.references import clause_label, find_references
+from bvp.mining.sources import clause_fingerprint, evidence_fingerprint
 from bvp.mining.requirements import (
     DerivedPermission,
     DerivedRequirement,
@@ -75,13 +76,25 @@ class Citable:
         """The Clauses to derive from: those of the Chunks themselves."""
         self.levels: dict[str, frozenset[NormativeLevel]] = {}
         """The Normative levels a sentence's own words, or the label above it, give it."""
+        self.fingerprints: dict[str, str] = {}
+        """Current source fingerprint of every citable Evidence and context Clause."""
         for chunk in chunks:
             self.evidence |= {e.id: e for e in chunk.evidence}
+            self.fingerprints |= {
+                e.id: e.fingerprint
+                or evidence_fingerprint(e.kind, e.clause_id, e.page, e.text)
+                for e in chunk.evidence
+            }
             for clause in chunk.context:
-                self.context[clause_label(clause.clause_id)] = clause.page_start
+                label = clause_label(clause.clause_id)
+                self.context[label] = clause.page_start
+                self.fingerprints[label] = clause.source_fingerprint or clause_fingerprint(clause)
             self.unavailable |= {o.reference: o.reason for o in chunk.omitted}
             for clause in chunk.clauses:
                 self.clause_ids.add(clause.clause_id)
+                self.fingerprints[clause_label(clause.clause_id)] = (
+                    clause.source_fingerprint or clause_fingerprint(clause)
+                )
                 self.informative |= {p.id: clause.clause_id for p in clause.passages if p.informative}
                 passages = [(p.id, p.informative, p.text) for p in clause.passages]
                 self.levels.update(self._levels_in(passages))
@@ -227,6 +240,9 @@ def _ground(key: str, requirement: DerivedRequirement, citable: Citable) -> Grou
         key=key,
         pages=sorted(pages),
         requirement=requirement,
+        source_fingerprints={
+            cited: citable.fingerprints.get(cited, "") for cited in requirement.cites
+        },
     )
 
 

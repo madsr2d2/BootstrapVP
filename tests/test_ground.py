@@ -439,6 +439,70 @@ def test_any_text_survives_the_file(deriving):
     assert '\n"""' not in deriving.requirements.read_text()  # no line is added at the end
 
 
+def test_a_requirement_records_the_fingerprints_of_what_it_cites(deriving):
+    deriving.chunks(
+        clause("6.2", "The door shall close.", figures=("Door",)),
+        clause("4.7", "Faults."),
+    )
+    deriving.ground(requirement("6.2-1", "Figure 1", "Clause 4.7"))
+
+    [kept] = deriving.kept()
+    chunks = [json.loads(p.read_text()) for p in sorted((deriving.root / "chunks").glob("*.json"))]
+    evidence = {e["id"]: e["fingerprint"] for chunk in chunks for e in chunk["evidence"]}
+    clause_labels = {
+        c["clause_id"]: c["source_fingerprint"]
+        for chunk in chunks
+        for c in chunk["clauses"] + chunk["context"]
+    }
+    assert kept["source_fingerprints"]["6.2-1"] == evidence["6.2-1"]
+    assert kept["source_fingerprints"]["Figure 1"] == evidence["Figure 1"]
+    assert kept["source_fingerprints"]["Clause 4.7"] == clause_labels["4.7"]
+    assert kept["stale_sources"] == []
+
+
+def test_a_changed_source_reopens_an_accepted_requirement_and_names_the_chunk(deriving, capsys):
+    from bvp.mining.requirements import read_requirements, write_requirements
+
+    deriving.chunks(clause("6.2", "The door shall close."), clause("7.1", "The lamp shall light."), characters=1)
+    deriving.ground(requirement("6.2-1"), requirement("7.1-1", name="Lamp", rule="The lamp lights."))
+    file = read_requirements(deriving.requirements)
+    for item in file.requirement:
+        item.status = "accepted"
+    write_requirements(deriving.requirements, file)
+
+    deriving.chunks(
+        clause("6.2", "The door shall close within 5 s."), clause("7.1", "The lamp shall light."), characters=1
+    )
+    deriving.ground(requirement("7.1-1", name="Lamp", rule="The lamp lights."), of="2")
+
+    first, second = read_requirements(deriving.requirements).requirement
+    assert (first.status, first.stale_sources) == ("needs_review", ["6.2-1"])
+    assert (second.status, second.stale_sources) == ("accepted", [])
+    printed = capsys.readouterr().out
+    assert "source changed (6.2-1)" in printed
+    assert "Affected Chunks: 001" in printed
+
+
+def test_a_deleted_cited_source_stays_marked_and_names_the_old_clause_chunk(deriving, capsys):
+    from bvp.mining.requirements import read_requirements, write_requirements
+
+    deriving.chunks(clause("6.2", "It shall close. It shall lock."))
+    deriving.ground(requirement("6.2-2", name="Lock", rule="It locks."))
+    file = read_requirements(deriving.requirements)
+    file.requirement[0].status = "accepted"
+    write_requirements(deriving.requirements, file)
+
+    deriving.chunks(clause("6.2", "It shall close."))
+    deriving.ground(requirement("6.2-1", name="Close", rule="It closes."))
+
+    old = next(r for r in deriving.kept() if r["from"] == ["6.2-2"])
+    assert (old["status"], old["stale_sources"]) == ("needs_review", ["6.2-2"])
+    assert old["source_fingerprints"] == {"6.2-2": ""}
+    printed = capsys.readouterr().out
+    assert "source changed (6.2-2)" in printed
+    assert "Affected Chunks: 001" in printed
+
+
 @pytest.mark.parametrize(
     ("old", "new", "named"),
     [

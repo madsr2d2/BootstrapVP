@@ -270,6 +270,19 @@ def test_a_verified_figure_referred_to_comes_as_a_crop_path_relative_to_the_bund
     assert f"({figure['crop_path']})" in spec.markdown("1")
 
 
+def test_a_figure_bundle_fingerprint_changes_when_its_crop_region_changes(spec):
+    spec.write(clause("1", 100, text("Figure 2 shows it.", 120)), figures={2: True})
+    spec.bundle()
+    before = spec.read("1")["figures"][0]["source_fingerprint"]
+    crops_path = spec.conversion / "figure-crops.json"
+    crops = json.loads(crops_path.read_text())
+    crops[0]["region"] = [0, 0, 12, 12]
+    crops_path.write_text(json.dumps(crops))
+    spec.bundle()
+    after = spec.read("1")["figures"][0]["source_fingerprint"]
+    assert len(before) == 16 and after != before
+
+
 def test_what_the_clause_itself_holds_is_not_repeated_as_context(spec):
     own = clause("1", 100, text("Table 1 and Figure 2 are in Clause 1.", 120), table_1())
     own.figures.append(FigureEntry(number=2, caption="Figure 2 — Drawing", page=1))

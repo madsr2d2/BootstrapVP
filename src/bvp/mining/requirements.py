@@ -128,6 +128,10 @@ class Requirement(DerivedRequirement):
     review_note: str = ""
     scope: Scope = "in_scope"
     scope_reason: str = ""
+    source_fingerprints: dict[str, str] | None = None
+    """Fingerprint of each cited source when grounded or reviewed; None before tracking."""
+    stale_sources: list[str] = []
+    """Cited source IDs that changed after this Requirement was derived."""
 
     @model_validator(mode="after")
     def _consistent(self) -> Requirement:
@@ -181,6 +185,7 @@ class GroundedRequirement(BaseModel):
     """What the answer it came in calls it."""
     pages: list[int]
     requirement: DerivedRequirement
+    source_fingerprints: dict[str, str] = {}
 
 
 class GroundedSet(BaseModel):
@@ -294,7 +299,10 @@ class RequirementsFile(BaseModel):
     def _number(self, new: GroundedRequirement) -> Requirement:
         self.last_number += 1
         return Requirement(
-            id=f"R{self.last_number}", pages=new.pages, **new.requirement.model_dump()
+            id=f"R{self.last_number}",
+            pages=new.pages,
+            source_fingerprints=new.source_fingerprints,
+            **new.requirement.model_dump(),
         )
 
 
@@ -330,13 +338,37 @@ def _wording(requirement: DerivedRequirement) -> list[str]:
 
 def _update(old: Requirement, new: GroundedRequirement, notes: list[tuple[str, str]]) -> Requirement:
     text = new.requirement.model_dump()
+    changed_sources = (
+        [
+            cited
+            for cited in old.cites
+            if old.source_fingerprints.get(cited) != new.source_fingerprints.get(cited)
+        ]
+        if old.source_fingerprints is not None
+        else []
+    )
     if text == {name: getattr(old, name) for name in text}:
-        return old.model_copy(update={"pages": new.pages})
+        updates: dict[str, object] = {
+            "pages": new.pages,
+            "source_fingerprints": new.source_fingerprints,
+        }
+        if changed_sources:
+            marked = set(old.stale_sources) | set(changed_sources)
+            updates["stale_sources"] = [cited for cited in old.cites if cited in marked]
+            if old.status == "accepted":
+                updates |= {"status": "needs_review", "rejection_reason": "", "review_note": ""}
+                notes.append((old.id, "its source changed, to review again"))
+        return old.model_copy(update=updates)
     if old.status != "needs_review":
         because = f" ({old.rejection_reason})" if old.rejection_reason else ""
         notes.append((old.id, f"its text changed, to review again; it was {old.status}{because}"))
     return Requirement(
-        id=old.id, pages=new.pages, scope=old.scope, scope_reason=old.scope_reason, **text
+        id=old.id,
+        pages=new.pages,
+        scope=old.scope,
+        scope_reason=old.scope_reason,
+        source_fingerprints=new.source_fingerprints,
+        **text,
     )
 
 
@@ -360,11 +392,22 @@ def write_requirements(path: Path, requirements: RequirementsFile) -> None:
         + f"last_number = {requirements.last_number}  # the highest ever given out: never lower it\n"
     ]
     for requirement in sorted(requirements.requirement, key=lambda r: r.number):
-        values = requirement.model_dump(by_alias=True)
+        values = requirement.model_dump(by_alias=True, exclude_none=True)
         first = {name: values.pop(name) for name in ("id", "name", "strength", "rule")}
         last = {
             name: values.pop(name)
-            for name in ("from", "pages", "status", "rejection_reason", "review_note", "scope", "scope_reason")
+            for name in (
+                "from",
+                "pages",
+                "status",
+                "rejection_reason",
+                "review_note",
+                "scope",
+                "scope_reason",
+                "source_fingerprints",
+                "stale_sources",
+            )
+            if name in values
         }
         parts.append(_table("[[requirement]]", first | values | last))
     for heading, items in (
@@ -387,6 +430,10 @@ def _table(heading: str, values: dict[str, object]) -> str:
 def _value(value: object) -> str:
     """JSON values are TOML values too, but for a bare DEL, which TOML wants escaped. A rule of
     several lines is written as such."""
+    if isinstance(value, dict):
+        return "{ " + ", ".join(
+            f"{json.dumps(str(key))} = {_value(item)}" for key, item in value.items()
+        ) + " }"
     if isinstance(value, str) and "\n" in value:
         lines = (json.dumps(line, ensure_ascii=False)[1:-1] for line in value.split("\n"))
         written = '"""\n' + "\n".join(lines) + '"""'

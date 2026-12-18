@@ -145,6 +145,37 @@ def test_nothing_in_an_informative_annex_can_be_cited(chunks, capsys):
     assert "nothing in it binds" in capsys.readouterr().out
 
 
+def test_a_source_map_links_each_citable_source_to_its_chunks(chunks):
+    other = BundleTable(
+        key="Table 7", caption="Table 7 - Parts", clause_id="7.1", page=5, markdown="Table 7 - Parts\n\n| A |",
+        grid=GRID,
+    )  # fmt: skip
+    chunks.run(
+        ClauseBundle(clause=clause("6.1", "See Table 7 and Figure 3."), tables=[other], figures=[figure(3)]),
+        clause("7.1", table("Table 7 - Parts\n\n| A |"), figures=[figure(3)]),
+    )
+
+    source_map = json.loads((chunks.root / "chunk-dependencies.json").read_text())
+
+    assert source_map["sources"]["6.1-1"]["kind"] == "sentence"
+    assert source_map["sources"]["6.1-1"]["chunks"] == ["001"]
+    assert source_map["sources"]["Table 7"]["chunks"] == ["001", "002"]
+    assert source_map["sources"]["Figure 3"]["chunks"] == ["001", "002"]
+    assert source_map["sources"]["Clause 6.1"]["fingerprint"]
+    assert source_map["clauses"]["7.1"] == ["002"]
+    assert source_map["chunks"]["001"]["sources"] == ["6.1-1", "Table 7", "Figure 3", "Clause 6.1"]
+
+
+def test_a_figure_crop_fingerprint_is_carried_into_chunk_evidence(chunks):
+    fig = figure(3).model_copy(update={"source_fingerprint": "crop-a"})
+    chunks.run(clause("6.1", "It shall close.", figures=[fig]))
+    before = chunks.read()[0]["evidence"][-1]["fingerprint"]
+    fig = fig.model_copy(update={"source_fingerprint": "crop-b"})
+    chunks.run(clause("6.1", "It shall close.", figures=[fig]))
+    after = chunks.read()[0]["evidence"][-1]["fingerprint"]
+    assert (before, after) == ("crop-a", "crop-b")
+
+
 def test_tables_and_figures_printed_in_another_chunk_can_be_cited(chunks):
     other = BundleTable(
         key="Table 7", caption="Table 7 - Parts", clause_id="7.1", page=5, markdown="Table 7 - Parts\n\n| A |",

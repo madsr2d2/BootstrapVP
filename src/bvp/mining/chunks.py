@@ -19,6 +19,7 @@ from bvp.conversion.clauses import parent_clause, plain
 from bvp.conversion.specification_profile import SpecificationProfile
 from bvp.mining.bundles import BundleBlock, BundleClause, BundleFigure, ClauseBundle, Omission
 from bvp.mining.references import clause_label
+from bvp.mining.sources import clause_fingerprint, evidence_fingerprint
 
 HELD_BACK = "held back on purpose: ask no question about it"
 
@@ -33,6 +34,8 @@ class Evidence(BaseModel):
     page: int
     text: str
     """Exactly as in the Clause bundle; for a Figure, its caption."""
+    fingerprint: str = ""
+    """Fingerprint of the converted source this Evidence came from (``bvp.mining.sources``)."""
 
 
 class Passage(BaseModel):
@@ -49,6 +52,8 @@ class ChunkClause(BaseModel):
     title: str
     passages: list[Passage]
     figures: list[BundleFigure]
+    source_fingerprint: str = ""
+    """Fingerprint of the Clause bundle this Chunk exposes."""
 
 
 class Chunk(BaseModel):
@@ -248,10 +253,19 @@ class _Assembler:
         if not clause.informative:
             for figure in clause.figures:
                 self._add(
-                    f"Figure {figure.number}", "figure", clause.clause_id, figure.page, figure.caption
+                    f"Figure {figure.number}",
+                    "figure",
+                    clause.clause_id,
+                    figure.page,
+                    figure.caption,
+                    fingerprint=figure.source_fingerprint,
                 )
         return ChunkClause(
-            clause_id=clause.clause_id, title=clause.title, passages=passages, figures=clause.figures
+            clause_id=clause.clause_id,
+            title=clause.title,
+            passages=passages,
+            figures=clause.figures,
+            source_fingerprint=clause.source_fingerprint or clause_fingerprint(clause),
         )
 
     def _table_name(self, block: BundleBlock) -> str | None:
@@ -267,9 +281,20 @@ class _Assembler:
         clause_id: str,
         page: int,
         text: str,
+        *,
+        fingerprint: str = "",
     ) -> None:
+        fingerprint = fingerprint or evidence_fingerprint(kind, clause_id, page, text)
         self.evidence.setdefault(
-            name, Evidence(id=name, kind=kind, clause_id=clause_id, page=page, text=text)
+            name,
+            Evidence(
+                id=name,
+                kind=kind,
+                clause_id=clause_id,
+                page=page,
+                text=text,
+                fingerprint=fingerprint,
+            ),
         )
 
     def _tables_elsewhere(self, bundle: ClauseBundle) -> None:
@@ -289,7 +314,14 @@ class _Assembler:
                 self._omit(name, HELD_BACK)
             else:
                 if not owner.informative:
-                    self._add(name, "figure", owner.clause_id, figure.page, figure.caption)
+                    self._add(
+                        name,
+                        "figure",
+                        owner.clause_id,
+                        figure.page,
+                        figure.caption,
+                        fingerprint=figure.source_fingerprint,
+                    )
                 yield figure
 
     def _binds(self, clause_id: str) -> bool:

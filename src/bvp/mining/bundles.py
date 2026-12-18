@@ -23,6 +23,7 @@ from bvp.conversion.grid import Grid
 from bvp.conversion.records import FRONT_MATTER, Block, ClauseRecord
 from bvp.conversion.specification_profile import FigureNumber, SpecificationProfile
 from bvp.mining.references import Reference, find_references
+from bvp.mining.sources import clause_fingerprint, crop_fingerprint
 
 NOT_FOUND = "not found in the converted Specification"
 TABLE_UNVERIFIED = "not verified in Table review"
@@ -48,6 +49,8 @@ class BundleFigure(BaseModel):
     page: int
     crop_path: str
     """The Verified Figure's crop, relative to the bundle's directory."""
+    source_fingerprint: str = ""
+    """Fingerprint of the crop's caption, region and verdict, carried into Chunks."""
 
 
 class BundleTable(BaseModel):
@@ -72,6 +75,8 @@ class BundleClause(BaseModel):
     """The ID and title of each direct sub-clause: its text is not part of this one's."""
     informative: bool = False
     """Whether it is in an informative Annex, where nothing binds, a Figure included."""
+    source_fingerprint: str = ""
+    """Fingerprint of this Clause bundle as a cited source."""
 
 
 class Omission(BaseModel):
@@ -215,7 +220,7 @@ class _Bundler:
                 self._omit(f"Uncaptioned picture, p. {entry.page}", "not a Verified Figure")
             else:
                 figures += self._figure(str(entry.number))
-        return BundleClause(
+        bundle = BundleClause(
             clause_id=record.clause_id,
             title=record.title,
             page_start=record.page_start,
@@ -234,6 +239,7 @@ class _Bundler:
             subclauses=self.specification.subclauses(record.clause_id),
             informative=informative,
         )
+        return bundle.model_copy(update={"source_fingerprint": clause_fingerprint(bundle)})
 
     def _referenced_clause(self, reference: Reference) -> list[BundleClause]:
         record = self.specification.records.get(reference.id)
@@ -283,6 +289,18 @@ class _Bundler:
             return []
         return [
             BundleFigure(
-                number=crop.number, caption=crop.caption, page=crop.page, crop_path=crop.crop_path
+                number=crop.number,
+                caption=crop.caption,
+                page=crop.page,
+                crop_path=crop.crop_path,
+                source_fingerprint=crop_fingerprint(
+                    number=crop.number,
+                    caption=crop.caption,
+                    page=crop.page,
+                    region=crop.region,
+                    region_source=crop.region_source,
+                    turned=crop.turned,
+                    verdict_fingerprint=crop.verdict_fingerprint,
+                ),
             )
         ]

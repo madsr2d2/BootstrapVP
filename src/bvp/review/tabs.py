@@ -6,7 +6,7 @@ The page, the server and ``--import`` handle every tab the same way through
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -129,8 +129,18 @@ class QuestionVerdict(BaseModel):
     accepted: bool = False
 
 
-def requirement_tab(path: Path) -> ReviewTab[RequirementVerdict]:
+def requirement_tab(
+    path: Path,
+    current_fingerprints: Mapping[str, str]
+    | Callable[[], Mapping[str, str] | None]
+    | None = None,
+) -> ReviewTab[RequirementVerdict]:
     """Review Requirements directly against ``requirements.toml`` (single source of truth)."""
+
+    def current() -> Mapping[str, str] | None:
+        if callable(current_fingerprints):
+            return current_fingerprints()
+        return current_fingerprints
 
     def load() -> list[RequirementVerdict]:
         return [
@@ -160,6 +170,18 @@ def requirement_tab(path: Path) -> ReviewTab[RequirementVerdict]:
                         "rejection_reason": verdict.rejection_reason.strip(),
                         "review_note": verdict.review_note.strip(),
                     }
+                    current_map = current()
+                    if current_map is not None:
+                        updates["source_fingerprints"] = {
+                            cited: current_map.get(cited, "") for cited in requirement.cites
+                        }
+                        if verdict.status == "rejected":
+                            updates["stale_sources"] = []
+                        else:
+                            missing = [
+                                cited for cited in requirement.cites if cited not in current_map
+                            ]
+                            updates["stale_sources"] = missing
                 if verdict.scope is not None:
                     updates["scope"] = verdict.scope
                     if verdict.scope_reason is not None:

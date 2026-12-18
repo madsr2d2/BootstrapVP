@@ -33,6 +33,12 @@ from bvp.mining.requirements import (
     read_requirements,
     write_requirements,
 )
+from bvp.mining.sources import (
+    CHUNK_DEPENDENCIES_JSON,
+    chunks_for_sources,
+    load_source_map,
+    sync_sources,
+)
 from bvp.paths import resolve_workspace
 
 DEFAULT_REQUIREMENTS = Path("specs/local/requirements.toml")
@@ -80,6 +86,9 @@ def main(argv: list[str] | None = None) -> int:
     if not args.of:
         parser.error("the following arguments are required: --of")
 
+    stale: dict[str, list[str]] = {}
+    affected: list[str] = []
+    unmapped_stale = False
     try:
         chunks = _read_chunks(args.chunks)
         profile = recorded_specification_profile(args.conversion)
@@ -99,9 +108,32 @@ def main(argv: list[str] | None = None) -> int:
             ids, notes = requirements.replace(
                 grounded, citable.clause_ids, citable.holds, everything.clause_of
             )
+            stale = sync_sources(requirements, everything.fingerprints)
+            for req_id, cites in stale.items():
+                notes.append(f"{req_id}: source changed ({', '.join(cites)}), to review again")
             for finding in findings:
                 if finding.kind != "refused":  # what is refused got no ID
                     finding.about = ids.get(finding.about, finding.about)
+            stale_cites = {
+                cited
+                for requirement in requirements.requirement
+                for cited in requirement.stale_sources
+            }
+            if stale_cites:
+                source_map = load_source_map(args.conversion / CHUNK_DEPENDENCIES_JSON)
+                found = set(chunks_for_sources(source_map, stale_cites))
+                missing = stale_cites - set(source_map.get("sources", {}))
+                if missing:
+                    for requirement in requirements.requirement:
+                        if not set(requirement.stale_sources) & missing:
+                            continue
+                        try:
+                            clause_id = requirement.clause(everything.clause_of)
+                        except ValueError:
+                            continue
+                        found.update(source_map.get("clauses", {}).get(clause_id, []))
+                affected = sorted(found)
+                unmapped_stale = not affected
             requirements.frozen |= args.freeze
             write_requirements(args.requirements, requirements)
             args.metrics.parent.mkdir(parents=True, exist_ok=True)
@@ -112,6 +144,10 @@ def main(argv: list[str] | None = None) -> int:
     _report(grounded, findings, args.findings)
     for note in notes:
         print(f"  {note}")
+    if affected:
+        print(f"  Affected Chunks: {', '.join(affected)}")
+    elif unmapped_stale:
+        print("  Affected Chunks: none found (a cited source disappeared)")
     print(f"Wrote {args.requirements}, {len(requirements.requirement)} Requirements")
     return 0
 
