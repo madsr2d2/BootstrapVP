@@ -20,7 +20,7 @@ Run the full, human-gated BootstrapVP (`bvp`) requirements extraction pipeline o
 2. If the user passed a Specification PDF (e.g. `/bootstrap-pv @docs/my-standard.pdf` or `/bootstrap-pv path/to/spec.pdf`), resolve it to a local file path (strip any leading `@` if passed literally) and verify it exists.
 3. **If `bvp/local/requirements.toml` already exists and is fully reviewed (`0 needs_review`, `0 needs_revision`) — never overwrite or re-extract automatically:**
    - **Same PDF or no PDF passed:** report the current counts and `frozen`/`unfrozen` status, then ask what the user wants to change:
-     1. **Edit or re-review Requirements** — open Stage 2 live review (`bvp review --serve` at `http://127.0.0.1:8765/#requirements` + `bvp review wait`), or discuss changes directly in chat and apply them via `bvp review update ...` (or `bvp revise` for `needs_revision` notes). If `frozen`, note that existing IDs stay intact and new Requirements get `R{last+1}`.
+     1. **Edit or re-review Requirements** — open Stage 2 live review (`bvp review --serve` at `http://127.0.0.1:8765/#requirements` + `bvp review wait`), or discuss changes directly in chat and apply them via `bvp review update ...`. If `frozen`, note that existing IDs stay intact and new Requirements get `R{last+1}`.
      2. **Freeze Requirement IDs** (if `unfrozen`) — run `bvp ground --freeze`.
      3. **Re-check Conversion** — open Stage 1 review (`http://127.0.0.1:8765/`) without touching `requirements.toml` until the user explicitly asks to re-derive/re-ground.
    - **Different PDF passed (e.g. a newer spec revision):** warn that a reviewed (or frozen) `bvp/local/requirements.toml` already exists for the previous PDF, and get explicit confirmation before re-profiling, re-converting, or re-deriving.
@@ -95,6 +95,5 @@ Skip if `bvp/out/conversion/specification-profile.json` already exists for this 
      - `bvp review update delete <ID>`
      - `bvp review update scope <ID...> --out-of-scope --reason "..."` (or `--in-scope`)
      - `bvp review update question --index <N> --answer "..."`
-   - For items marked `needs_revision` with review notes, run `bvp revise --cap <tokens>`.
    - Loop on `bvp review wait` until **Finish review** (if the user clicks **Pause review**, stop cleanly and let them resume later).
 3. Only freeze Requirement IDs (`bvp ground --freeze`) when the user confirms the full Specification (Questions and Requirements) is reviewed and ready for testbench tagging.
