@@ -139,7 +139,7 @@ def test_a_match_that_cannot_be_is_not_carried_out(skill, reply, why):
 
 
 TWO = match(["001/R1", "002/R1"], ["001/R1", "001/R2"])
-TWO["groups"][1] |= {"passes": "It is locked.", "watches": "the lock", "against": "the door position"}
+TWO["groups"][1] |= {"expected": "It is locked.", "monitor": "the lock", "against": "the door position"}
 
 
 def test_a_requirement_with_two_comparisons_goes_into_two_merges(skill):

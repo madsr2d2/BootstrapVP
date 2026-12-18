@@ -63,7 +63,7 @@ _LEGACY_FIELD_MAP: dict[str, str] = {
     "internal": "white_box_signals",
 }
 _ALLOWED_REQ_FIELDS = frozenset(
-    {"name", "rule", "strength", "watches", "white_box_signals", "trigger", "expected", "coverage", "from"}
+    {"name", "rule", "strength", "monitor", "white_box_signals", "trigger", "expected", "coverage", "from"}
     | set(_LEGACY_FIELD_MAP)
 )
 _PROTECTED_REQ_FIELDS = frozenset(

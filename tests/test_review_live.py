@@ -78,13 +78,13 @@ def _setup_workspace(tmp_path: Path) -> tuple[Path, Path, Path]:
             requirement=[
                 Requirement(
                     id="R1", name="Closing", rule="The door closes in 5 s.", strength="SHALL",
-                    watches="door position", white_box_signals=[], trigger="A request arrives.",
+                    monitor="door position", white_box_signals=[], trigger="A request arrives.",
                     expected="Closed within 5 s.", coverage=[], cites=["6.2-1"], pages=[1],
                     status="needs_review",
                 ),
                 Requirement(
                     id="R2", name="Locking", rule="It locks within 2 s.", strength="SHALL",
-                    watches="lock state", white_box_signals=[], trigger="Door closed.",
+                    monitor="lock state", white_box_signals=[], trigger="Door closed.",
                     expected="Locked within 2 s.", coverage=[], cites=["6.2-2"], pages=[2],
                     status="accepted",
                 ),
@@ -295,7 +295,7 @@ def test_add_merge_delete_follow_frozen_numbering_and_preserve_permissions(tmp_p
         req_path,
         data={
             "name": "Early check", "rule": "The door closes in 5 s.", "strength": "SHALL",
-            "watches": "door", "internal": [], "when": "Request.", "passes": "Closes.",
+            "monitor": "door", "white_box_signals": [], "trigger": "Request.", "expected": "Closes.",
             "parameters": [], "from": ["6.2-1"],
         },
         chunks_dir=chunks,
@@ -334,7 +334,7 @@ def test_add_merge_delete_follow_frozen_numbering_and_preserve_permissions(tmp_p
         req_path,
         data={
             "name": "Locking check", "rule": "It locks within 2 s.", "strength": "SHALL",
-            "watches": "lock", "internal": [], "when": "Closed.", "passes": "Locked.",
+            "monitor": "lock", "white_box_signals": [], "trigger": "Closed.", "expected": "Locked.",
             "parameters": [], "from": ["6.2-2"],
         },
         chunks_dir=chunks,
@@ -350,7 +350,7 @@ def test_add_merge_delete_follow_frozen_numbering_and_preserve_permissions(tmp_p
         req_path,
         data={
             "name": "Third check", "rule": "The door closes in 5 s.", "strength": "SHALL",
-            "watches": "door", "internal": [], "when": "Request.", "passes": "Closes.",
+            "monitor": "door", "white_box_signals": [], "trigger": "Request.", "expected": "Closes.",
             "parameters": [], "from": ["6.2-1"],
         },
         chunks_dir=chunks,

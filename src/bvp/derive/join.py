@@ -113,7 +113,7 @@ class Join(RequirementSet):
 
     def _match(self, so_far: set[str]) -> None:
         requirements = self._by_id()
-        short = ("name", "strength", "watches", "trigger", "expected")
+        short = ("name", "strength", "monitor", "trigger", "expected")
         legacy = {"trigger": "when", "expected": "passes"}
         listed = [
             {"id": i} | {k: requirements[i].get(k, requirements[i].get(legacy.get(k, ""), "")) for k in short}
@@ -220,8 +220,8 @@ class Join(RequirementSet):
             ]
             shared += [f"{i} is also part of the one judged by: {p}" for p in dict.fromkeys(expected_list) if p]
         said = [f"The one expected outcome said to judge them: {group.get('expected') or group.get('passes', '')}"]
-        if group.get("watches") and group.get("against"):
-            said.insert(0, f"The one comparison: {group['watches']}, against {group['against']}")
+        if group.get("monitor") and group.get("against"):
+            said.insert(0, f"The one comparison: {group['monitor']}, against {group['against']}")
         for i in names:
             if i in self.repaired_merges:
                 said.append(

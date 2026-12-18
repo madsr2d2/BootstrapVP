@@ -99,6 +99,8 @@
   .spec-row dd { margin: 0; min-width: 0; }
   .spec-list { margin: 0; padding-left: 18px; }
   .spec-list li + li { margin-top: 2px; }
+  .wb-sub { margin-top: 6px; padding-top: 6px; border-top: 1px dashed var(--line); }
+  .wb-tag { display: inline-block; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); background: #eaeef2; padding: 1px 6px; border-radius: 4px; margin-right: 6px; vertical-align: middle; }
   .scope-toggle { margin-left: auto; display: inline-flex; align-items: center; gap: 7px; font-size: 13px; font-weight: 500; padding: 3px 10px 3px 6px; border-radius: 6px; border: 1px solid var(--line); background: #fff; color: #1f2328; cursor: pointer; }
   .scope-toggle:hover { border-color: #1f2328; background: #f6f8fa; }
   .scope-toggle .track { position: relative; width: 28px; height: 16px; border-radius: 999px; background: var(--ok); transition: background .15s; }
@@ -769,16 +771,18 @@ const REQUIREMENTS = {
       ? escapeHtml(items[0])
       : `<ul class="spec-list">${items.map((x) => `<li>${escapeHtml(x)}</li>`).join("")}</ul>`;
     const strengthLabel = { SHALL: "Mandatory", SHOULD: "Recommended", MAY: "Optional" }[card.strength] || card.strength;
+    const monitorHtml = escapeHtml(card.monitor)
+      + (card.white_box_signals.length
+        ? `<div class="wb-sub"><span class="wb-tag">White-box</span>${listHtml(card.white_box_signals)}</div>`
+        : "");
     const rows = [
+      row("Monitor", monitorHtml),
       row("Trigger", escapeHtml(card.trigger)),
       row("Expected", escapeHtml(card.expected)),
     ];
     if (card.coverage.length) rows.push(row("Coverage", listHtml(card.coverage)));
     if (scopeReasonText) rows.push(row("Scope note", escapeHtml(scopeReasonText)));
     if (verdict && verdict.rejection_reason) rows.push(row("Rejected", escapeHtml(verdict.rejection_reason)));
-    const whiteBox = card.white_box_signals.length
-      ? `<h3>White-box signals</h3><div class="req-box" style="font-size:14px">${listHtml(card.white_box_signals)}</div>`
-      : "";
     const perms = card.permissions.length
       ? `<h3>Allowed behaviours</h3><div class="req-box"><ul class="perm-list">${card.permissions.map((p, pi) => {
           const pCites = (p.citations || []).map((c, ci) => {
@@ -800,7 +804,6 @@ const REQUIREMENTS = {
       <div class="req-box"><pre class="req-rule" style="font-weight:600">${escapeHtml(card.rule)}</pre></div>
       <h3>Verification</h3>
       <dl class="spec-dl">${rows.join("")}</dl>
-      ${whiteBox}
       ${perms}
       <h3>Cited passages</h3>
       <div class="cite-list">${citeListHtml(card.citations)}</div>

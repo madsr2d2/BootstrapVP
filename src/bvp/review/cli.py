@@ -112,6 +112,7 @@ def _format_reject_event(event: dict) -> str:
         "clause_id",
         "strength",
         "rule",
+        "monitor",
         "trigger",
         "expected",
         "coverage",

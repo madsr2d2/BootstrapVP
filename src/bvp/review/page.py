@@ -452,7 +452,7 @@ def requirement_cards(
                 "name": req.name,
                 "strength": req.strength,
                 "rule": req.rule,
-                "watches": req.watches,
+                "monitor": req.monitor,
                 "white_box_signals": req.white_box_signals,
                 "black_box": req.black_box,
                 "trigger": req.trigger,

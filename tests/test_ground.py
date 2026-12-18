@@ -35,7 +35,7 @@ def clause(clause_id: str, *blocks: BundleBlock | str, figures: tuple[str, ...] 
 def requirement(*cites: str, **fields) -> dict:
     return {
         "name": "Door closes", "rule": "The door closes in time.", "strength": "SHALL",
-        "watches": "door position, against the time", "internal": [], "when": "A request arrives.",
+        "monitor": "door position, elapsed time", "white_box_signals": [], "trigger": "A request arrives.",
         "passes": "The door is closed.", "parameters": ["floor (all)"], "from": list(cites), **fields,
     }  # fmt: skip
 
@@ -433,7 +433,7 @@ def test_requirements_are_numbered_in_printed_order(deriving):
 def test_any_text_survives_the_file(deriving):
     text = 'A "q" \\ \\n back\ttab\n"""three"""\n\nline \x7f − t<sub>q</sub> é\\'
     deriving.chunks(clause("6.2", "It shall stop."))
-    deriving.ground(requirement("6.2-1", rule=text, internal=[text]))
+    deriving.ground(requirement("6.2-1", rule=text, white_box_signals=[text]))
     [kept] = deriving.kept()
     assert kept["rule"] == text and kept["white_box_signals"] == [text]
     assert '\n"""' not in deriving.requirements.read_text()  # no line is added at the end
@@ -469,7 +469,7 @@ def test_metrics_hold_counts_only(deriving):
     deriving.chunks(clause("6.2", "It shall stop. It may wait. It should rest. It shall go."))
     deriving.ground(
         requirement("6.2-1"),
-        requirement("6.2-3", strength="SHOULD", internal=["counter"]),
+        requirement("6.2-3", strength="SHOULD", white_box_signals=["counter"]),
         permissions=[permission("6.2-2")],
         questions=[{"question": "When?", "from": ["6.2-1"]}],
     )

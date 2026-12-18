@@ -66,8 +66,8 @@ class DerivedRequirement(_Cites):
     rule: NonBlank
     """The whole rule, with everything that is fixed."""
     strength: NormativeLevel
-    watches: NonBlank
-    """What the checker compares with what."""
+    monitor: NonBlank
+    """External interfaces, signals, or transactions the testbench monitor observes."""
     white_box_signals: list[NonBlank] = Field(
         validation_alias=AliasChoices("white_box_signals", "internal")
     )

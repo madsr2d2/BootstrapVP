@@ -8,7 +8,7 @@ The set should be as small as it can be with one checker for each Requirement. T
 
 A case that needs a comparison or a calculation of its own, or has exceptions of its own, stays a Requirement of its own, also when its outcome is the same as another's. Do not group Requirements that have different field layouts, different calculation formulas, or incompatible parameter sets where most parameter values apply only to one case (such as "[only for X]"). Keep Requirements of a normative Annex or a distinct conformance profile separate from base-specification Requirements: do not merge them into base Requirements or mark them covered by each other. "The door works correctly" is no pass sentence, and "the door closes in time and the lamp shows the floor" is two: it must say what one thing is compared with, so that a failure tells what is wrong.
 
-So name the comparison of a group before its pass sentence: `watches`, the one thing its checker looks at, and `against`, the one thing it compares that with. Take both from the `watches` of its members, in their words. They must hold for every member. Where they would need "or", "and", or a vaguer word that covers two things, such as "the door or the lamp" or "the output", the group is several: make one group for each comparison.
+So name the comparison of a group before its expected outcome: `monitor`, the one interface/thing its checker observes, and `against`, the one thing it compares that with. Take `monitor` from the `monitor` field of its members, in their words. Both must hold for every member. Where they would need "or", "and", or a vaguer word that covers two things, such as "the door or the lamp" or "the output", the group is several: make one group for each comparison.
 
 A group may hold Requirements of the list, of the new chunk, or both. Look at every new Requirement against the whole list, and at the list against itself. Most Requirements belong to no group: leave those out. Requirements of different strength stay apart.
 
@@ -22,7 +22,7 @@ Answer an open question only where a Requirement given here settles it, and name
 
 Only this JSON:
 
-{"groups": [{"of": ["a/R1", "b/R3"], "watches": "the one thing", "against": "the one thing", "expected": "the one expected outcome"}],
+{"groups": [{"of": ["a/R1", "b/R3"], "monitor": "the one thing", "against": "the one thing", "expected": "the one expected outcome"}],
  "covered": [{"id": "b/R2", "by": ["a/R4", "b/R5"]}],
  "answered": [{"question": "a/Q2", "by": ["b/R1"], "answer": "..."}],
  "contradictions": [{"between": ["a/R1", "b/R2"], "what": "..."}]}

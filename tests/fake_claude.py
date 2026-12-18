@@ -25,7 +25,7 @@ print(json.dumps({{"type": "result", "is_error": False, "result": "Here it is: "
 def requirement(*cites: str, **fields) -> dict:
     return {
         "name": "Closing", "rule": "The door closes in 5 s.", "strength": "SHALL",
-        "watches": "door position", "internal": [], "when": "A request arrives.",
+        "monitor": "door position", "white_box_signals": [], "trigger": "A request arrives.",
         "passes": "The door is closed.", "parameters": [], "from": list(cites), **fields,
     }  # fmt: skip
 
