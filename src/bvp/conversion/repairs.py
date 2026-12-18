@@ -11,6 +11,7 @@ import re
 from collections import Counter
 
 from bvp.conversion.clauses import clause_record_at, plain, with_informative_marks
+from bvp.conversion.grid import MARKS, pipe_table, printed
 from bvp.conversion.records import Block, ClauseRecord, FigureEntry, Repair, Span
 from bvp.conversion.specification_profile import SpecificationProfile, figure_order
 from bvp.conversion.text_layer import TextLayer, masked, normalise, without_scripts
@@ -107,6 +108,51 @@ def _rejoined(
     return out
 
 
+def _split_cell_bullets(
+    block: Block, layer: TextLayer, profile: SpecificationProfile
+) -> Block:
+    """``block`` with table cells whose printed bullet items the parser joined split back."""
+    if block.kind != "table" or not block.cells:
+        return block
+    glyphs = "".join(sorted((set(profile.list_glyphs) | set("·∙⋅•")) - set("-*")))
+    separator = re.compile(rf"\s*[{re.escape(glyphs)}]\s*")
+    replacements: dict[str, str] = {}
+    cells = []
+    for cell in block.cells:
+        if not cell.provenance:
+            cells.append(cell)
+            continue
+        printed_cell = _flat(layer.text_in_spans(cell.provenance), profile)
+        if not printed_cell or _flat(cell.text, profile) in printed_cell:
+            cells.append(cell)
+            continue
+        pieces = [part.strip() for part in separator.split(cell.text) if part.strip()]
+        fixed = "\n".join(f"- {part}" for part in pieces)
+        if len(pieces) < 2 or _flat(fixed, profile) not in printed_cell:
+            cells.append(cell)
+            continue
+        replacements[_flat(printed(cell.text), profile)] = fixed
+        cells.append(cell.model_copy(update={"text": fixed}))
+    if not replacements:
+        return block
+
+    def cell_text(cell: str) -> str:
+        if cell in MARKS:
+            return cell
+        return replacements.get(_flat(printed(cell), profile), cell)
+
+    grid = [[cell_text(cell) for cell in row] for row in block.grid]
+    markdown = "\n\n".join(part for part in (block.caption, pipe_table(grid)) if part)
+    return block.model_copy(
+        update={
+            "cells": cells,
+            "grid": grid,
+            "markdown": markdown,
+            "repairs": [*block.repairs, "cell bullets split"],
+        }
+    )
+
+
 def _with_dropped_captions(
     records: list[ClauseRecord], captions: list[PrintedCaption]
 ) -> list[ClauseRecord]:
@@ -178,7 +224,8 @@ def repair_misses(
 
     def repaired(blocks: list[Block]) -> list[Block]:
         unmarked = [_without_invented_marker(b, layer, profile) for b in blocks]
-        return _rejoined(unmarked, layer, profile)
+        split = [_split_cell_bullets(block, layer, profile) for block in unmarked]
+        return _rejoined(split, layer, profile)
 
     # A repaired block may open with a label it did not open with before.
     return with_informative_marks(

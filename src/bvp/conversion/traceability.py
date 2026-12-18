@@ -35,9 +35,16 @@ from bvp.conversion.clauses import clause_record_at
 from bvp.conversion.figure_regions import FigureRegion
 from bvp.conversion.records import FRONT_MATTER, BBox, Block, ClauseRecord, Span
 from bvp.conversion.specification_profile import FigureNumber, SpecificationProfile
-from bvp.conversion.table_registry import directly_below
+from bvp.conversion.table_registry import caption_attached
 from bvp.conversion.table_registry import inside as _inside
-from bvp.conversion.text_layer import TextLayer, TextLine, masked, normalise, without_scripts
+from bvp.conversion.text_layer import (
+    RUNNING_PAGES,
+    TextLayer,
+    TextLine,
+    masked,
+    normalise,
+    without_scripts,
+)
 
 MissKind = Literal["invented", "lost"]
 MissCategory = Literal[
@@ -63,6 +70,13 @@ MissCategory = Literal[
 _PAGE_NUMBER = re.compile(r"^(?:\d+|[ivxlcdm]+)$", re.I)
 _PRIVATE_USE = re.compile("[-]")  # bracket pieces of typeset formulas
 _LIST_MARKER = re.compile(r"^- ")
+_HEADING_DOT = re.compile(r"^(\s*(?:Annex [A-Z]|[A-Z](?:\.\d+)+|\d+(?:\.\d+)*))\.(?=\s)")
+_REPEATED_BAND = 0.25
+"""Share of the page at top and bottom where repeated furniture may sit outside the margin."""
+_REPEATED_ROW = 4.0
+"""Points of vertical slack when matching a repeated page line across pages."""
+_PERIPHERAL_LINES = 6
+"""Most non-margin lines a cover or back-cover page may print."""
 
 
 class PrintedCaption(BaseModel):
@@ -163,6 +177,12 @@ class _Checker:
             span for r in records for b in r.blocks if b.kind == "table" for span in b.provenance
         ]
         self.picture_spans = [span for r in records for f in r.figures for span in f.provenance]
+        self.heading_pages = {
+            span.page
+            for record in records
+            if record.clause_id != FRONT_MATTER
+            for span in record.heading_provenance
+        }
 
     # -- helpers ---------------------------------------------------------------
 
@@ -207,11 +227,19 @@ class _Checker:
 
     # -- nothing invented ------------------------------------------------------
 
-    def invented_category(self, text: str, spans: list[Span], printed: str) -> MissCategory | None:
+    def invented_category(
+        self, text: str, spans: list[Span], printed: str, *, heading: bool = False
+    ) -> MissCategory | None:
         """None when ``text`` occurs in the text printed inside ``spans``; else why not."""
+        if heading:
+            printed = _HEADING_DOT.sub(r"\1", printed, count=1)
         found = self.norm(printed)
         wanted = self.norm(text, markdown=True)
         if wanted in found:
+            return None
+        if wanted in normalise(
+            printed, list_glyphs=self.profile.list_glyphs, keep_line_end_hyphen=True
+        )[0]:
             return None
         if self.flat(without_scripts(text), markdown=True) in self.flat(without_scripts(printed)):
             return "flattened script"
@@ -234,7 +262,9 @@ class _Checker:
             return "box misses its text"
         return "genuinely invented"
 
-    def check_text(self, text: str, spans: list[Span], clause_id: str, what: str) -> None:
+    def check_text(
+        self, text: str, spans: list[Span], clause_id: str, what: str, *, heading: bool = False
+    ) -> None:
         if not normalise(text, markdown=True)[0]:
             return
         if self.on_contents_page(spans):
@@ -244,7 +274,9 @@ class _Checker:
         if not spans:
             self.miss(0, (0, 0, 0, 0), "invented", "no provenance", clause_id, text)
             return
-        category = self.invented_category(text, spans, self.layer.text_in_spans(spans))
+        category = self.invented_category(
+            text, spans, self.layer.text_in_spans(spans), heading=heading
+        )
         if category:
             self.miss(spans[0].page, spans[0].bbox, "invented", category, clause_id, text)
 
@@ -285,10 +317,69 @@ class _Checker:
 
     # -- nothing lost ----------------------------------------------------------
 
-    def exclusion(self, line: TextLine, running: set[str]) -> str | None:
-        if self.layer.in_margin(line) and _PAGE_NUMBER.match(line.text):
-            return "page number"
-        if self.layer.in_margin(line) and masked(line.text) in running:
+    def _protected(self, text: str) -> bool:
+        """Whether a margin line carries a binding or informative opener that must stay."""
+        if self.profile.opens_binding(text) or self.profile.opens_informative(text):
+            return True
+        vocabulary = self.profile.normative_vocabulary
+        if vocabulary.marked_by != "verbal form":
+            return False
+        lowered = text.lower()
+        return any(
+            bool(re.search(rf"(?<!\w){re.escape(term.lower())}(?!\w)", lowered))
+            for term in vocabulary.levels
+        )
+
+    def _repeated_page_lines(self, covering_on: dict[int, list[Span]]) -> set[tuple[int, BBox]]:
+        """Repeated lines in the outer bands that no converted block covers."""
+        by_text: dict[str, list[tuple[int, float, BBox]]] = {}
+        for page in self.layer.pages:
+            height = self.layer.sizes[page][1]
+            boxes = covering_on.get(page, [])
+            for line in self.layer.lines(page):
+                if self.layer.in_margin(line):
+                    continue
+                center = (line.bbox[1] + line.bbox[3]) / 2
+                if not (
+                    center <= _REPEATED_BAND * height
+                    or center >= (1 - _REPEATED_BAND) * height
+                ):
+                    continue
+                if _inside(line, boxes):
+                    continue
+                by_text.setdefault(masked(line.text), []).append((page, center, line.bbox))
+        repeated: set[tuple[int, BBox]] = set()
+        for occurrences in by_text.values():
+            clusters: list[list[tuple[int, float, BBox]]] = []
+            for occurrence in sorted(occurrences, key=lambda item: item[1]):
+                if clusters and abs(occurrence[1] - clusters[-1][-1][1]) <= _REPEATED_ROW:
+                    clusters[-1].append(occurrence)
+                else:
+                    clusters.append([occurrence])
+            for cluster in clusters:
+                if len({page for page, _, _ in cluster}) >= RUNNING_PAGES:
+                    repeated.update((page, bbox) for page, _, bbox in cluster)
+        return repeated
+
+    def exclusion(
+        self,
+        line: TextLine,
+        running: set[str],
+        margin_rows: dict[int, list[BBox]],
+        peripheral_pages: set[int],
+        repeated: set[tuple[int, BBox]],
+    ) -> str | None:
+        if self.layer.in_margin(line):
+            if _PAGE_NUMBER.match(line.text):
+                return "page number"
+            if masked(line.text) in running:
+                return "header or footer"
+            if not self._protected(line.text):
+                if any(_same_row(line.bbox, row) for row in margin_rows.get(line.page, [])):
+                    return "header or footer"
+                if line.page in peripheral_pages:
+                    return "cover or back page"
+        elif not self._protected(line.text) and (line.page, line.bbox) in repeated:
             return "header or footer"
         if self.layer.is_contents_page(line.page):
             return "contents list"
@@ -313,14 +404,9 @@ class _Checker:
         return "genuinely lost"
 
     def check_table_caption(self, line: TextLine, covering: list[Span], tables: list[Block]) -> bool:
-        """Whether this Table caption line is attached to the table printed directly below it."""
+        """Whether this Table caption line is attached to its table."""
         self.checked["table caption lines"] += 1
-        attached = any(
-            _inside(line, table.caption_provenance)
-            # A table the reviewer wrote where the parser found no grid has no box to be below.
-            and (directly_below(line, table, covering) or (table.verified and not table.provenance))
-            for table in tables
-        )
+        attached = any(caption_attached(line, table, covering) for table in tables)
         if not attached:
             category = "mislabelled caption" if _inside(line, covering) else "genuinely lost"
             clause = self.clause_at(line.page, line.bbox[1])
@@ -343,13 +429,38 @@ class _Checker:
         covering_on, in_tables_on = _by_page(covering), _by_page(in_tables)
 
         running = self.layer.running_lines()
+        margin_rows = {
+            page: [
+                row.bbox
+                for row in self.layer.lines(page)
+                if self.layer.in_margin(row)
+                and (_PAGE_NUMBER.match(row.text) or masked(row.text) in running)
+            ]
+            for page in self.layer.pages
+        }
+        pages = sorted(self.layer.pages)
+        non_margin = {
+            page: sum(
+                1
+                for line in self.layer.lines(page)
+                if not self.layer.in_margin(line) and normalise(line.text)[0]
+            )
+            for page in pages
+        }
+        peripheral_pages = set()
+        if len(pages) > 1:
+            if pages[0] not in self.heading_pages and non_margin[pages[0]] <= _PERIPHERAL_LINES:
+                peripheral_pages.add(pages[0])
+            if pages[-1] not in self.heading_pages and non_margin[pages[-1]] <= _PERIPHERAL_LINES:
+                peripheral_pages.add(pages[-1])
+        repeated = self._repeated_page_lines(covering_on)
         lines = covered = 0
         for page in sorted(self.layer.pages):
             for line in self.layer.lines(page):
                 if not normalise(line.text)[0]:
                     continue
                 lines += 1
-                excluded = self.exclusion(line, running)
+                excluded = self.exclusion(line, running, margin_rows, peripheral_pages, repeated)
                 if excluded is None and self.profile.table_part(line.text):
                     # Judged by attachment to its table, not by coverage alone.
                     covered += self.check_table_caption(line, covering_on.get(page, []), tables)
@@ -379,7 +490,9 @@ class _Checker:
         for record in self.records:
             if record.heading_provenance:
                 heading = f"{record.clause_id} {record.title}"
-                self.check_text(heading, record.heading_provenance, record.clause_id, "headings")
+                self.check_text(
+                    heading, record.heading_provenance, record.clause_id, "headings", heading=True
+                )
             for block in record.blocks:
                 self.check_block(block, record.clause_id)
         self.check_figure_captions()
@@ -410,6 +523,11 @@ def _around(boxes: list[BBox]) -> BBox:
 
 def _overlap(a: BBox, b: BBox) -> bool:
     return a[0] < b[2] and b[0] < a[2] and a[1] < b[3] and b[1] < a[3]
+
+
+def _same_row(a: BBox, b: BBox) -> bool:
+    """Whether two boxes share a printed row, regardless of their horizontal positions."""
+    return a[1] < b[3] and b[1] < a[3]
 
 
 def check_traceability(

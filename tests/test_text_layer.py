@@ -32,6 +32,17 @@ def test_a_bullet_opening_a_printed_line_is_a_list_marker():
     assert used == {"list marker": 2}
 
 
+def test_a_middle_dot_at_line_start_is_a_list_marker_only_when_the_profile_lists_it():
+    text, used = normalise("· item", list_glyphs="•")
+    assert text == "•item" and "list marker" not in used
+    text, used = normalise("· item", list_glyphs="·")
+    assert text == "-item" and used == {"list marker": 1}
+
+
+def test_line_end_hyphen_can_be_kept_for_matching():
+    assert normalise("8-\nbit", keep_line_end_hyphen=True)[0] == "8-bit"
+
+
 def test_each_substitution_used_is_counted():
     _, used = normalise("a—b–c ‘d’ soft­ly")
     assert used == {"dash variant": 2, "quote variant": 2, "soft hyphen": 1}

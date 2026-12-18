@@ -25,9 +25,13 @@ def _table(element: Element, layer: TextLayer) -> Element:
     """``element`` with the grid the PDF prints; unchanged where the parser's says the same."""
     span = element.provenance[0]
     found = rebuilt_grid(layer, span.page, span.bbox)
-    if found is None or same_grid(found[0], element.grid):
+    if found is None:
         return element
     grid, cells = found
+    if same_grid(grid, element.grid):
+        # The parser's grid says the same, but its cell boxes can be too tight around
+        # wrapped text. Keep its markdown and take the PDF-rule cell boxes for tracing.
+        return element.model_copy(update={"cells": cells})
     text = "\n\n".join(part for part in (element.caption, pipe_table(grid)) if part)
     return element.model_copy(
         update={"grid": grid, "cells": cells, "text": text, "source": "pdf", "replaced": element.text}

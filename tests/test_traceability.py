@@ -5,7 +5,7 @@ from pathlib import Path
 import pymupdf
 
 from bvp.conversion.records import Block, Cell, ClauseRecord, FigureEntry, Span
-from bvp.conversion.text_layer import load_text_layer
+from bvp.conversion.text_layer import TextLayer, TextLine, load_text_layer
 from bvp.conversion.traceability import PrintedCaption, check_traceability, with_formula_text
 from specification_profiles import ISO
 
@@ -265,6 +265,22 @@ def test_a_clause_heading_is_checked_against_its_box(tmp_path):
     assert report.checked["headings"] == 1
 
 
+def test_a_table_caption_below_its_table_is_attached(tmp_path):
+    table = Block(
+        kind="table", markdown="", page=1, provenance=[Span(page=1, bbox=box(120))],
+        cells=[Cell(text="SOF", provenance=[Span(page=1, bbox=box(120))])],
+        caption="Table 1 — Bits", caption_provenance=[Span(page=1, bbox=box(140))],
+    )
+
+    report = check(
+        tmp_path,
+        [{100: "1 Scope", 120: "SOF", 140: "Table 1 — Bits"}],
+        [record("1", 100, table)],
+    )
+
+    assert [m for m in report.misses if m.category == "mislabelled caption"] == []
+
+
 def test_a_table_caption_with_other_text_between_it_and_its_table_is_not_attached(tmp_path):
     table = Block(
         kind="table", markdown="| SOF |", page=1, provenance=[Span(page=1, bbox=box(160))],
@@ -358,6 +374,147 @@ def test_characters_a_cell_dropped_from_its_line_are_lost(tmp_path):
     [miss] = [m for m in report.misses if m.kind == "lost"]
     assert (miss.category, miss.text) == ("dropped table cell", "twice")
     assert miss.box[0] > 120
+
+
+def _line(page: int, text: str, bbox: tuple[float, float, float, float]) -> TextLine:
+    chars = tuple((c, bbox) for c in text)
+    return TextLine(
+        page=page, text=text, bbox=bbox, chars=chars, scripts=("",) * len(text),
+        prints=((10.0, bbox[3]),) * len(text),
+    )
+
+
+def test_a_margin_line_on_a_running_row_is_header_or_footer():
+    pages = {
+        1: [_line(1, "Spec 1234", (72, 20, 200, 34)), _line(1, "Companion", (400, 20, 500, 34)),
+            _line(1, "1", (72, 100, 100, 114))],
+        2: [_line(2, "Spec 1234", (72, 20, 200, 34))],
+        3: [_line(3, "Spec 1234", (72, 20, 200, 34)), _line(3, "2", (72, 100, 100, 114))],
+    }
+    layer = TextLayer(pages=pages, sizes={p: (595.0, 842.0) for p in pages})
+    records = [record("1", 100, page=1), record("2", 100, page=3)]
+
+    report = check_traceability(records, layer, ISO)
+
+    assert report.misses == []
+    assert report.excluded == {"header or footer": 4}
+
+
+def test_cover_and_back_page_margin_lines_are_excluded_and_counted():
+    pages = {
+        1: [_line(1, "Cover label", (72, 800, 200, 814))],
+        2: [_line(2, "1", (72, 100, 100, 114))],
+        3: [_line(3, "iso.org", (400, 800, 500, 814))],
+    }
+    layer = TextLayer(pages=pages, sizes={p: (595.0, 842.0) for p in pages})
+
+    report = check_traceability([record("1", 100, page=2)], layer, ISO)
+
+    assert report.misses == []
+    assert report.excluded == {"cover or back page": 2}
+
+
+def test_cover_page_does_not_hide_an_informative_label():
+    pages = {
+        1: [_line(1, "NOTE This note matters", (72, 800, 300, 814))],
+        2: [_line(2, "1", (72, 100, 100, 114))],
+    }
+    layer = TextLayer(pages=pages, sizes={p: (595.0, 842.0) for p in pages})
+
+    report = check_traceability([record("1", 100, page=2)], layer, ISO)
+
+    assert [(m.kind, m.text) for m in report.misses] == [("lost", "NOTE This note matters")]
+    assert report.excluded == {}
+
+
+def test_cover_page_does_not_hide_a_verbal_form_obligation():
+    pages = {
+        1: [_line(1, "The value shall be 5.", (72, 800, 300, 814))],
+        2: [_line(2, "1", (72, 100, 100, 114))],
+    }
+    layer = TextLayer(pages=pages, sizes={p: (595.0, 842.0) for p in pages})
+
+    report = check_traceability([record("1", 100, page=2)], layer, ISO)
+
+    assert [(m.kind, m.text) for m in report.misses] == [("lost", "The value shall be 5.")]
+    assert report.excluded == {}
+
+
+def test_a_heading_with_a_printed_trailing_dot_matches(tmp_path):
+    report = check(
+        tmp_path,
+        [{100: "1.3. Core Semantics"}],
+        [record("1.3", 100).model_copy(update={"title": "Core Semantics"})],
+    )
+
+    assert report.misses == []
+
+
+def test_repeated_footer_outside_the_margin_band_is_excluded():
+    pages = {
+        p: [
+            _line(p, str(p), (72, 100, 100, 114)),
+            _line(p, "Fielding, et al.", (72, 729 + p * 0.2, 200, 743 + p * 0.2)),
+            _line(p, "Page 14", (450, 729, 520, 743)),
+        ]
+        for p in (1, 2, 3)
+    }
+    layer = TextLayer(pages=pages, sizes={p: (595.0, 841.0) for p in pages})
+    records = [record(str(p), 100, page=p) for p in pages]
+
+    report = check_traceability(records, layer, ISO)
+
+    assert report.misses == []
+    assert report.excluded == {"header or footer": 6}
+
+
+def test_a_dense_last_page_does_not_hide_a_lost_margin_line():
+    page1 = [_line(1, "1", (72, 100, 100, 114))] + [
+        _line(1, f"Body line {n}.", (72, 140 + n * 20, 300, 154 + n * 20)) for n in range(8)
+    ]
+    page2 = [_line(2, "See Annex B for details.", (72, 800, 300, 814))] + [
+        _line(2, f"More body {n}.", (72, 500 + n * 20, 300, 514 + n * 20)) for n in range(8)
+    ]
+    pages = {1: page1, 2: page2}
+    layer = TextLayer(pages=pages, sizes={p: (595.0, 842.0) for p in pages})
+
+    report = check_traceability([record("1", 100, page=1)], layer, ISO)
+
+    assert "See Annex B for details." in [m.text for m in report.misses]
+    assert "cover or back page" not in report.excluded
+
+
+def test_a_line_break_hyphen_matches_a_hyphenated_conversion(tmp_path):
+    report = check(
+        tmp_path,
+        [{100: "1 Scope", 120: "an 8-", 134: "bit operand"}],
+        [record("1", 100, text("an 8-bit operand", 120, lines=2))],
+    )
+
+    assert report.misses == []
+
+
+def test_underscore_leader_lines_mark_a_contents_page():
+    pages = {
+        1: [
+            _line(1, f"{n}.1 Title ____ {n}", (72, 100 + n * 20, 300, 114 + n * 20))
+            for n in range(1, 4)
+        ]
+    }
+    layer = TextLayer(pages=pages, sizes={1: (595.0, 842.0)})
+
+    assert layer.is_contents_page(1)
+
+
+def test_bullet_variant_glyphs_match_as_the_same_separator(tmp_path):
+    report = check(
+        tmp_path,
+        [{100: "1 Scope", 120: "CP 401 · Ch. de Blandonnet 8"}],
+        [record("1", 100, text("CP 401 • Ch. de Blandonnet 8", 120))],
+    )
+
+    assert report.misses == []
+    assert report.substitutions["bullet variant"] >= 1
 
 
 def test_a_flattened_subscript_is_a_miss(tmp_path):

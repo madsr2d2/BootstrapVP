@@ -20,7 +20,7 @@ from bvp.conversion.figure_regions import (
 )
 from bvp.conversion.records import FRONT_MATTER
 from bvp.conversion.specification_profile import FigureNumber, SpecificationProfile
-from bvp.conversion.text_layer import LEADER
+from bvp.conversion.text_layer import LEADER_LINE
 
 
 class TocEntry(BaseModel):
@@ -50,7 +50,7 @@ class Reference(BaseModel):
 
 
 def _is_contents_page(text: str) -> bool:
-    return sum(1 for line in text.split("\n") if LEADER.search(line)) >= 3
+    return sum(1 for line in text.split("\n") if LEADER_LINE.search(line)) >= 3
 
 
 def _heading_pattern(entry: TocEntry) -> re.Pattern[str]:

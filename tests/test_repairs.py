@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pymupdf
 
-from bvp.conversion.records import Block, ClauseRecord, FigureEntry, Span
+from bvp.conversion.records import Block, Cell, ClauseRecord, FigureEntry, Span
 from bvp.conversion.repairs import repair_misses, without_running_lines
 from bvp.conversion.text_layer import load_text_layer
 from bvp.conversion.traceability import PrintedCaption, check_traceability
@@ -115,6 +115,31 @@ def test_a_dropped_figure_caption_names_its_figure_in_the_clause_that_prints_it(
         FigureEntry(number=2, caption="Figure 2 - A", page=1, repairs=["caption restored"]), known,
     ]
     assert six.figures == []
+
+
+def test_a_table_cell_with_joined_bullets_is_split_back(tmp_path):
+    layer = make_layer(
+        tmp_path / "s.pdf",
+        HEADING,
+        (140, "•"),
+        (158, "First item"),
+        (140, "•"),
+        (158, "Second item"),
+    )
+    span = box(1, 4, x0=134)
+    cell = Cell(text="· First item · Second item", provenance=span)
+    table = Block(
+        kind="table", markdown="", page=1, provenance=span, cells=[cell],
+        grid=[["· First item · Second item"]],
+    )
+    profile = ISO.model_copy(update={"list_glyphs": "·•"})
+
+    [fixed] = repair_misses([record(table)], layer, [], profile)
+
+    [cell] = fixed.blocks[0].cells
+    assert cell.text == "- First item\n- Second item"
+    assert fixed.blocks[0].repairs == ["cell bullets split"]
+    assert check_traceability([fixed], layer, profile).misses == []
 
 
 def test_a_running_header_is_no_text_but_the_same_words_in_a_sentence_are(tmp_path):

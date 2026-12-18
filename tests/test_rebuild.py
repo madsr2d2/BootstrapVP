@@ -163,6 +163,23 @@ def test_what_the_parser_read_right_stays_as_it_is(tmp_path):
     assert (record.blocks[0].source, record.blocks[0].grid) == ("parser", grid)
 
 
+def test_a_parser_grid_keeps_the_rule_cell_boxes_for_tracing(tmp_path):
+    layer = draw(tmp_path / "s.pdf", MERGED_TEXT, MERGED_LINES)
+    grid = [["Field", "Bits", "Bits"], ["Field", "CC", "FD"], ["DLC", "4", "t<sub>q</sub>"]]
+    tight = element("table", "| right |", grid=grid)
+    tight = tight.model_copy(update={
+        "cells": [cell.model_copy(update={"provenance": [Span(page=1, bbox=(0, 0, 1, 1))]})
+                  for cell in rebuilt_grid(layer, 1, BOX)[1]]
+    })
+
+    [record] = rebuilt_records([HEADING, tight], layer, ISO)
+    block = record.blocks[0]
+
+    assert block.source == "parser"
+    assert block.cells == rebuilt_grid(layer, 1, BOX)[1]
+    assert all(cell.provenance[0].bbox != (0, 0, 1, 1) for cell in block.cells)
+
+
 @pytest.mark.parametrize(("extra", "source"), [([], "pdf"), ([(155, 108, "§")], "parser")])
 def test_a_formula_is_the_models_only_where_the_rules_refuse(tmp_path, extra, source):
     layer = draw(tmp_path / "s.pdf", [*FORMULA, *extra], BAR)

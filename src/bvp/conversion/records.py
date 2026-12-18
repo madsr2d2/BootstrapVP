@@ -23,7 +23,9 @@ ElementKind = Literal["heading", "text", "table", "picture", "formula"]
 BBox = tuple[float, float, float, float]
 
 
-Repair = Literal["list marker removed", "interleaved lines rejoined", "caption restored"]
+Repair = Literal[
+    "list marker removed", "interleaved lines rejoined", "caption restored", "cell bullets split"
+]
 """What ``bvp.conversion.repairs`` corrected, always from the PDF's text layer."""
 
 

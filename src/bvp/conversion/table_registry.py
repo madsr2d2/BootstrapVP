@@ -15,10 +15,10 @@ from collections import Counter
 from pydantic import BaseModel
 
 from bvp.conversion.clauses import clause_record_at, plain
-from bvp.conversion.grid import Grid
+from bvp.conversion.grid import SPAN_LEFT, SPAN_UP, Grid, pipe_table, printed
 from bvp.conversion.records import FRONT_MATTER, BBox, Block, ClauseRecord, Source, Span
 from bvp.conversion.specification_profile import SpecificationProfile
-from bvp.conversion.text_layer import INSIDE, TextLayer, TextLine
+from bvp.conversion.text_layer import INSIDE, TextLayer, TextLine, normalise
 
 
 class RegisteredTable(BaseModel):
@@ -104,13 +104,32 @@ def directly_above(line: TextLine, table: Block, covering: list[Span]) -> bool:
     )
 
 
+def _placement(line: TextLine, table: Block, covering: list[Span]) -> str | None:
+    """How a printed caption line sits by ``table``: below, inside, above, or not at all."""
+    if directly_below(line, table, covering):
+        return "below"
+    if inside(line, table.provenance):
+        return "inside"
+    if directly_above(line, table, covering):
+        return "above"
+    return None
+
+
 def _grid_for(line: TextLine, tables: list[Block], covering: list[Span]) -> Block | None:
     """The grid this caption names: directly below, enclosing the caption, or directly above
     (for standards such as IETF RFCs that print table captions underneath)."""
-    return (
-        next((t for t in tables if directly_below(line, t, covering)), None)
-        or next((t for t in tables if inside(line, t.provenance)), None)
-        or next((t for t in tables if directly_above(line, t, covering)), None)
+    placements = [(table, _placement(line, table, covering)) for table in tables]
+    for where in ("below", "inside", "above"):
+        if found := next((table for table, place in placements if place == where), None):
+            return found
+    return None
+
+
+def caption_attached(line: TextLine, table: Block, covering: list[Span]) -> bool:
+    """Whether a printed caption line is attached to ``table`` in the records."""
+    return inside(line, table.caption_provenance) and (
+        _placement(line, table, covering) is not None
+        or (table.verified and not table.provenance)
     )
 
 
@@ -130,24 +149,100 @@ def _loose_caption(
     )
 
 
+def _caption_row(block: Block, line: TextLine, profile: SpecificationProfile) -> int | None:
+    """The grid row holding an embedded caption line, when it is a spanning first or last row."""
+    if not block.grid or len(block.grid) < 2 or not inside(line, block.provenance):
+        return None
+    wanted = normalise(line.text, list_glyphs=profile.list_glyphs)[0]
+    for index in sorted({0, len(block.grid) - 1}):
+        row = block.grid[index]
+        if not row or row[0] in (SPAN_LEFT, SPAN_UP):
+            continue
+        if not all(cell in (SPAN_LEFT, "") for cell in row[1:]):
+            continue
+        if index == 0 and SPAN_UP in block.grid[1]:
+            continue
+        row_text = normalise(printed(row[0]), list_glyphs=profile.list_glyphs)[0]
+        if row_text == wanted or row_text.startswith(wanted):
+            return index
+    return None
+
+
+def _lift_caption_row(block: Block, index: int, line: TextLine, profile: SpecificationProfile) -> Block:
+    """``block`` with its embedded caption row moved into ``caption`` and out of the grid."""
+    caption = plain(printed(block.grid[index][0]))
+    wanted = normalise(caption, list_glyphs=profile.list_glyphs)[0]
+
+    def overlaps_line(cell) -> bool:
+        return any(
+            span.page == line.page and span.bbox[1] < line.bbox[3] and line.bbox[1] < span.bbox[3]
+            for span in cell.provenance
+        )
+
+    candidates = [
+        cell
+        for cell in block.cells
+        if normalise(printed(cell.text), list_glyphs=profile.list_glyphs)[0] == wanted
+    ]
+    caption_cell = next((cell for cell in candidates if overlaps_line(cell)), None)
+    if caption_cell is None and candidates:
+        caption_cell = candidates[0]
+    caption_spans = list(caption_cell.provenance) if caption_cell is not None else []
+    if not caption_spans or not inside(line, caption_spans):
+        caption_spans.append(Span(page=line.page, bbox=line.bbox))
+    edges = [span.bbox for span in caption_spans if span.page == line.page]
+    grid = [row for row_index, row in enumerate(block.grid) if row_index != index]
+    is_last = index == len(block.grid) - 1
+
+    def trimmed(span: Span) -> Span:
+        if not inside(line, [span]):
+            return span
+        x0, y0, x1, y1 = span.bbox
+        if is_last:
+            return span.model_copy(update={"bbox": (x0, y0, x1, min(y1, min(edge[1] for edge in edges)))})
+        return span.model_copy(update={"bbox": (x0, max(y0, max(edge[3] for edge in edges)), x1, y1)})
+
+    provenance = [trimmed(span) for span in block.provenance]
+    return block.model_copy(
+        update={
+            "grid": grid,
+            "cells": [cell for cell in block.cells if cell is not caption_cell],
+            "provenance": provenance,
+            "caption": caption,
+            "caption_provenance": caption_spans,
+            "markdown": f"{caption}\n\n{pipe_table(grid)}",
+        }
+    )
+
+
 def attach_table_captions(
     records: list[ClauseRecord], layer: TextLayer, profile: SpecificationProfile
 ) -> list[ClauseRecord]:
-    """The records with each caption the parser left as loose text attached to its grid.
+    """The records with each printed caption attached to its grid.
 
-    The grid is the one printed directly below the caption; the loose block is dropped.
+    A caption the parser left as loose text is moved into the block and its loose block is
+    dropped. A caption row embedded in the grid is lifted out of the grid.
     """
     tables, printed = _tables(records), _printed_captions(layer, profile)
     covering = block_spans(records) + _spans(printed)
     attached: dict[int, Block] = {}  # id of the table -> its caption's loose block
+    embedded: dict[int, tuple[int, TextLine]] = {}  # id -> (row index, printed line)
     for line in printed:
         table = _grid_for(line, tables, covering)
+        if table is None or table.caption:
+            continue
+        if (row := _caption_row(table, line, profile)) is not None:
+            embedded.setdefault(id(table), (row, line))
+            continue
         loose = next((b for r in records if (b := _loose_caption(r, line, profile))), None)
-        if table is not None and loose is not None and not table.caption:
+        if loose is not None:
             attached[id(table)] = loose
     dropped = {id(loose) for loose in attached.values()}
 
     def kept(block: Block) -> Block:
+        if id(block) in embedded:
+            row, line = embedded[id(block)]
+            return _lift_caption_row(block, row, line, profile)
         loose = attached.get(id(block))
         if loose is None:
             return block

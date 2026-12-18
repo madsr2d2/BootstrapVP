@@ -44,10 +44,13 @@ MARGIN = 0.08
 RUNNING_PAGES = 3
 """A margin line printed on at least this many pages (digits aside) is a running header or footer."""
 
-# Dot leader and page number closing a contents entry.
-LEADER = re.compile(r"\.{4,}\s*(?P<page>[ivxlcdm]+|\d+)\s*$")
+# Dot or underscore leader and page number closing a contents entry.
+LEADER = re.compile(r"(?:\.{4,}|_{4,})\s*(?P<page>[ivxlcdm]+|\d+)\s*$", re.I)
+# A leader line on a contents page; the page number is sometimes a separate text span.
+LEADER_LINE = re.compile(r"(?:\.{4,}|_{4,})\s*(?:[ivxlcdm]+|\d+)?\s*$", re.I)
 
 _DASHES = re.compile("[‐‑‒–—―]")
+_BULLET_VARIANTS = re.compile("[·∙⋅]")
 _SINGLE_QUOTES = re.compile("[‘’‚‛]")
 _DOUBLE_QUOTES = re.compile("[“”„‟]")
 _ZERO_WIDTH = re.compile("[​‌‍⁠﻿]")
@@ -68,19 +71,32 @@ def _opening_glyph(list_glyphs: str) -> re.Pattern[str]:
 
 
 def normalise(
-    text: str, *, markdown: bool = False, list_glyphs: str = _BULLETS
+    text: str,
+    *,
+    markdown: bool = False,
+    list_glyphs: str = _BULLETS,
+    keep_line_end_hyphen: bool = False,
 ) -> tuple[str, Counter[str]]:
     """``text`` under the fixed equivalences, and how often each substitution was used.
 
     The equivalences are those of ``normalise_spaced``, and finally all whitespace is
     dropped (not counted).
     """
-    spaced, used = normalise_spaced(text, markdown=markdown, list_glyphs=list_glyphs)
+    spaced, used = normalise_spaced(
+        text,
+        markdown=markdown,
+        list_glyphs=list_glyphs,
+        keep_line_end_hyphen=keep_line_end_hyphen,
+    )
     return re.sub(r"\s+", "", spaced), used
 
 
 def normalise_spaced(
-    text: str, *, markdown: bool = False, list_glyphs: str = _BULLETS
+    text: str,
+    *,
+    markdown: bool = False,
+    list_glyphs: str = _BULLETS,
+    keep_line_end_hyphen: bool = False,
 ) -> tuple[str, Counter[str]]:
     """``normalise`` before it drops the whitespace, so that words can still be told apart.
 
@@ -111,11 +127,12 @@ def normalise_spaced(
         text = compatible
     sub(_ZERO_WIDTH, "", "zero-width")
     sub(_SOFT_HYPHEN, "", "soft hyphen")
-    sub(_LINE_END_HYPHEN, "", "line-end hyphenation")
+    sub(_LINE_END_HYPHEN, "-" if keep_line_end_hyphen else "", "line-end hyphenation")
     sub(_DASHES, "-", "dash variant")
     sub(_SINGLE_QUOTES, "'", "quote variant")
     sub(_DOUBLE_QUOTES, '"', "quote variant")
     sub(_opening_glyph(list_glyphs), "-", "list marker")
+    sub(_BULLET_VARIANTS, "•", "bullet variant")
     return text, used
 
 
@@ -294,8 +311,8 @@ class TextLayer:
         return bool(inside) and all(self.in_margin(o) and masked(o.text) in running for o in inside)
 
     def is_contents_page(self, page: int) -> bool:
-        """A page of the printed contents list: at least three dot-leader lines."""
-        return sum(bool(LEADER.search(line.text)) for line in self.lines(page)) >= 3
+        """A page of the printed contents list: at least three leader lines."""
+        return sum(bool(LEADER_LINE.search(line.text)) for line in self.lines(page)) >= 3
 
 
 def _scripts(spans: list[dict]) -> list[Script]:
