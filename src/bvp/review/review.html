@@ -915,12 +915,19 @@ const QUESTIONS = {
 // ---------------------------------------------------------------------------
 // The page around the tabs.
 const tabs = [FIGURES, TABLES, FORMULAS, TEXTS, QUESTIONS, REQUIREMENTS].map((kind) => new Tab(kind));
-let tab = tabs.find((t) => `#${t.kind.id}` === location.hash) || tabs[0];
+const _hashParts = location.hash.replace(/^#/, "").split("/");
+let tab = tabs.find((t) => t.kind.id === _hashParts[0]) || tabs[0];
+const _initialCardKey = _hashParts.length > 1 ? decodeURIComponent(_hashParts.slice(1).join("/")) : null;
+
+function _syncHash() {
+  const c = tab.card();
+  const suffix = c ? `/${encodeURIComponent(String(tab.kind.key(c)))}` : "";
+  history.replaceState(null, "", `#${tab.kind.id}${suffix}`);
+}
 
 function show(next) {
   tab = next;
   tab.entered = null;
-  history.replaceState(null, "", `#${tab.kind.id}`);
   render();
   window.scrollTo(0, 0);
 }
@@ -962,6 +969,7 @@ function render() {
   tab.position = Math.max(0, Math.min(tab.position, list.length - 1));
   const card = list[tab.position];
   const cardKey = String(kind.key(card));
+  _syncHash();
   if (tab.entered !== cardKey) {
     kind.enter(card, tab.verdict(card), tab.status(card));
     tab.entered = cardKey;
@@ -1033,7 +1041,6 @@ async function refreshFromServer(silent = false) {
 
 function connectLiveEvents() {
   if (!tabs.some((t) => t.served) || typeof EventSource === "undefined") return;
-  refreshFromServer(true);
   let initial = true;
   const es = new EventSource("api/events");
   es.onmessage = () => {
@@ -1079,7 +1086,26 @@ $("finish").onclick = async () => {
 };
 window.addEventListener("beforeunload", (e) => { if (tabs.some((t) => t.unsaved)) e.preventDefault(); });
 
-Promise.all(tabs.map((t) => t.start())).then(() => {
+Promise.all(tabs.map((t) => t.start())).then(async () => {
+  if (tabs.some((t) => t.served)) {
+    const response = await fetch("api/cards").catch(() => null);
+    if (response && response.ok) {
+      const data = await response.json();
+      for (const t of tabs) {
+        if (data.cards && data.cards[t.kind.id]) t.cards = data.cards[t.kind.id];
+        if (data.verdicts && data.verdicts[t.kind.id]) {
+          t.verdicts = {};
+          for (const v of data.verdicts[t.kind.id]) t.verdicts[t.kind.verdictKey(v)] = v;
+        }
+        t.position = t.firstTodo();
+      }
+      discussing = data.discussing || null;
+    }
+  }
+  if (_initialCardKey !== null) {
+    const idx = tab.shown().findIndex((c) => String(tab.kind.key(c)) === _initialCardKey);
+    if (idx >= 0) tab.position = idx;
+  }
   show(tab);
   connectLiveEvents();
 });
