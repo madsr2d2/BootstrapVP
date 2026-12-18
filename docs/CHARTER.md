@@ -20,7 +20,7 @@ Verification teams today face three incomplete options:
 | **Git-native requirements tools** | StrictDoc, Doorstop, TRLC, Sphinx-Needs, OpenFastTrace | Clean text formats, Git diffs, CI traceability | Zero PDF extraction; zero semantic auditing of whether a tagged checker actually enforces the spec. |
 | **Generic PDF → LLM wrappers** | Chat-with-PDF / ad-hoc prompts | Fast initial demo | Silently drops table cells, mangles subscripts/formulas, hallucinates quotes, and produces 1,000+ unusable sentence fragments with no audit trail. |
 
-**Our wedge:** Combine **deterministic PDF fidelity** (rebuilt tables/formulas, character-level traceability, visual human gates) with **checker-sized LLM synthesis** (whole-chunk plan-before-write, fresh-context Comparison, `trigger`/`expected`/`coverage`/`white_box_signals` verification specs, and a human-to-model `review_note` revision loop) in a **Git-native, harness-agnostic** workflow.
+**Our wedge:** Combine **deterministic PDF fidelity** (rebuilt tables/formulas, character-level traceability, visual human gates) with **checker-sized LLM synthesis** (whole-chunk plan-before-write, fresh-context Comparison, `monitor`/`trigger`/`coverage`/`white_box_signals` verification specs, and a human-to-model review loop) in a **Git-native, harness-agnostic** workflow.
 
 The *"bootstrap"* framing is intentional and honest: senior DV engineers rightly distrust claims of fully autonomous AI verification. Bootstrapping 85–90% of a traceable, checker-sized verification plan in an hour — with visual PDF-linked review where the engineer stays in charge — is immediately credible and saves weeks of manual work.
 

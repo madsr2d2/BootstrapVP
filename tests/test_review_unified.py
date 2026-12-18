@@ -36,13 +36,13 @@ def _sample_requirements(path: Path) -> Path:
             Requirement(
                 id="R1", name="Closing", rule="The door closes in 5 s.", strength="SHALL",
                 monitor="door position", white_box_signals=[], trigger="A request arrives.",
-                expected="The door is closed within 5 s.", coverage=["floor (1, 2)"],
+                coverage=["floor (1, 2)"],
                 cites=["6.2-1"], pages=[1], status="needs_review",
             ),
             Requirement(
                 id="R2", name="Locking", rule="It locks.", strength="SHALL",
                 monitor="lock state", white_box_signals=["latch"], trigger="Door closed.",
-                expected="Door is locked.", coverage=[],
+                coverage=[],
                 cites=["6.2-2"], pages=[1], status="accepted",
             ),
         ],
@@ -302,13 +302,13 @@ def test_revise_cannot_delete_hidden_requirement_and_keeps_permission_and_questi
                 Requirement(
                     id="R1", name="Closing", rule="The door closes in 5 s.", strength="SHALL",
                     monitor="door position", white_box_signals=[], trigger="A request arrives.",
-                    expected="The door is closed within 5 s.", coverage=[],
+                    coverage=[],
                     cites=["6.2-1"], pages=[1], status="needs_revision", review_note="Add permission and question.",
                 ),
                 Requirement(
                     id="R2", name="Locking", rule="It locks.", strength="SHALL",
                     monitor="lock state", white_box_signals=[], trigger="Door closed.",
-                    expected="Door is locked.", coverage=[],
+                    coverage=[],
                     cites=["6.3-1"], pages=[2], status="accepted",
                 ),
             ],

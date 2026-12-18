@@ -456,7 +456,6 @@ def requirement_cards(
                 "white_box_signals": req.white_box_signals,
                 "black_box": req.black_box,
                 "trigger": req.trigger,
-                "expected": req.expected,
                 "coverage": req.coverage,
                 "pages": req.pages,
                 "citations": citations,

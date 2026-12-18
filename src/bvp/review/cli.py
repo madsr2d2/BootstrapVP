@@ -114,7 +114,6 @@ def _format_reject_event(event: dict) -> str:
         "rule",
         "monitor",
         "trigger",
-        "expected",
         "coverage",
         "white_box_signals",
         "latex",

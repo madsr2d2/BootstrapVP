@@ -113,8 +113,8 @@ class Join(RequirementSet):
 
     def _match(self, so_far: set[str]) -> None:
         requirements = self._by_id()
-        short = ("name", "strength", "monitor", "trigger", "expected")
-        legacy = {"trigger": "when", "expected": "passes"}
+        short = ("name", "strength", "monitor", "trigger")
+        legacy = {"trigger": "when"}
         listed = [
             {"id": i} | {k: requirements[i].get(k, requirements[i].get(legacy.get(k, ""), "")) for k in short}
             for i in requirements
@@ -214,7 +214,7 @@ class Join(RequirementSet):
         for i in parts:
             expected_list = [g.get("expected") or g.get("passes", "") for g in elsewhere if i in g["of"]]
             expected_list += [
-                requirements[k].get("expected") or requirements[k].get("passes", "")
+                requirements[k].get("rule", "")
                 for k, m in self.made.items()
                 if k not in names and i in m.of and k != i
             ]

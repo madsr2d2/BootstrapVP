@@ -58,12 +58,11 @@ from bvp.paths import resolve_workspace
 _LEGACY_FIELD_MAP: dict[str, str] = {
     "cites": "from",
     "when": "trigger",
-    "passes": "expected",
     "parameters": "coverage",
     "internal": "white_box_signals",
 }
 _ALLOWED_REQ_FIELDS = frozenset(
-    {"name", "rule", "strength", "monitor", "white_box_signals", "trigger", "expected", "coverage", "from"}
+    {"name", "rule", "strength", "monitor", "white_box_signals", "trigger", "coverage", "from"}
     | set(_LEGACY_FIELD_MAP)
 )
 _PROTECTED_REQ_FIELDS = frozenset(

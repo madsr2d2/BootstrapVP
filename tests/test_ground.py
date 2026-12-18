@@ -172,7 +172,7 @@ def test_a_requirement_needs_something_that_binds(deriving):
 def test_an_invalid_requirement_is_refused_and_the_others_are_kept(deriving):
     deriving.chunks(clause("6.2", "The door shall close. It shall lock."))
     deriving.ground(
-        requirement("6.2-1", passes=" "),
+        requirement("6.2-1", trigger=" "),
         requirement("6.2-1", strength="MUST"),
         {"name": "Half"},
         requirement("6.2-2", id="R9"),
@@ -181,7 +181,7 @@ def test_an_invalid_requirement_is_refused_and_the_others_are_kept(deriving):
     assert deriving.ids() == ["R1"]
     refused = deriving.findings("refused")
     assert [about for _, about, _ in refused] == ["R1", "R2", "R3", "R9"]
-    for (_, _, message), named in zip(refused, ["passes", "strength", "rule", "used twice"], strict=True):
+    for (_, _, message), named in zip(refused, ["trigger", "strength", "rule", "used twice"], strict=True):
         assert named in message
 
 
@@ -312,8 +312,8 @@ def test_open_questions_are_kept_and_may_cite_an_informative_passage(deriving):
 # -- Deriving again ---------------------------------------------------------------------
 
 TWO = (
-    requirement("6.2-1", name="Closing", passes="The door is closed within 5 s."),
-    requirement("6.2-1", "6.2-2", name="Lamp", passes="The lamp is lit while the door is open."),
+    requirement("6.2-1", name="Closing", rule="The door is closed within 5 s."),
+    requirement("6.2-1", "6.2-2", name="Lamp", rule="The lamp is lit while the door is open."),
 )
 
 
@@ -323,15 +323,15 @@ def test_derived_again_a_requirement_keeps_its_id_whatever_the_order(deriving, c
     assert [(r["id"], r["name"]) for r in deriving.kept()] == [("R1", "Closing"), ("R2", "Lamp")]
 
     # Cited the other way round, and both reworded: the wording tells them apart.
-    closing = requirement("6.2-1", "6.2-2", name="Closing in time", passes="The door is closed within 5 s.")
-    lamp = requirement("6.2-1", name="Lamp signal", passes="The lamp is lit while the door is open.")
+    closing = requirement("6.2-1", "6.2-2", name="Closing in time", rule="The door is closed within 5 s.")
+    lamp = requirement("6.2-1", name="Lamp signal", rule="The lamp is lit while the door is open.")
     deriving.ground(lamp, closing)
     assert [(r["id"], r["name"]) for r in deriving.kept()] == [
         ("R1", "Closing in time"), ("R2", "Lamp signal")
     ]  # fmt: skip
 
 
-LOCK = requirement("6.2-3", name="Lock", passes="The bolt is out.")
+LOCK = requirement("6.2-3", name="Lock", rule="The bolt is out.")
 
 
 def test_the_place_is_the_clause_most_sentences_stand_in_or_that_of_the_figure(deriving):

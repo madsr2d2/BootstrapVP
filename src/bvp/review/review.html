@@ -778,7 +778,6 @@ const REQUIREMENTS = {
     const rows = [
       row("Monitor", monitorHtml),
       row("Trigger", escapeHtml(card.trigger)),
-      row("Expected", escapeHtml(card.expected)),
     ];
     if (card.coverage.length) rows.push(row("Coverage", listHtml(card.coverage)));
     if (scopeReasonText) rows.push(row("Scope note", escapeHtml(scopeReasonText)));
