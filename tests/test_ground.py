@@ -35,7 +35,7 @@ def clause(clause_id: str, *blocks: BundleBlock | str, figures: tuple[str, ...] 
 def requirement(*cites: str, **fields) -> dict:
     return {
         "name": "Door closes", "rule": "The door closes in time.", "strength": "SHALL",
-        "monitor": "door position, elapsed time", "white_box_signals": [], "trigger": "A request arrives.",
+        "monitor": ["door position", "elapsed time"], "white_box_signals": [], "trigger": "A request arrives.",
         "passes": "The door is closed.", "parameters": ["floor (all)"], "from": list(cites), **fields,
     }  # fmt: skip
 

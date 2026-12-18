@@ -771,7 +771,8 @@ const REQUIREMENTS = {
       ? escapeHtml(items[0])
       : `<ul class="spec-list">${items.map((x) => `<li>${escapeHtml(x)}</li>`).join("")}</ul>`;
     const strengthLabel = { SHALL: "Mandatory", SHOULD: "Recommended", MAY: "Optional" }[card.strength] || card.strength;
-    const monitorHtml = escapeHtml(card.monitor)
+    const monitorItems = Array.isArray(card.monitor) ? card.monitor : [card.monitor];
+    const monitorHtml = listHtml(monitorItems)
       + (card.white_box_signals.length
         ? `<div class="wb-sub"><span class="wb-tag">White-box</span>${listHtml(card.white_box_signals)}</div>`
         : "");

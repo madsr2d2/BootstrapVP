@@ -27,6 +27,7 @@ from pydantic import (
     Field,
     StringConstraints,
     ValidationError,
+    field_validator,
     model_validator,
 )
 
@@ -66,16 +67,24 @@ class DerivedRequirement(_Cites):
     rule: NonBlank
     """The whole rule, with everything that is fixed."""
     strength: NormativeLevel
-    monitor: NonBlank
+    monitor: list[NonBlank] = Field(min_length=1)
     """External interfaces, signals, or transactions the testbench monitor observes."""
     white_box_signals: list[NonBlank] = Field(
         validation_alias=AliasChoices("white_box_signals", "internal")
     )
     """Those of the watched things that no interface of the design shows."""
     trigger: NonBlank = Field(validation_alias=AliasChoices("trigger", "when"))
+    """The condition on the monitored signals that causes the checker to fire and fail the DUT."""
     coverage: list[NonBlank] = Field(validation_alias=AliasChoices("coverage", "parameters"))
     """What a test varies, each with its values: the checker's coverage list. Full coverage is
     every combination the rule allows. Suggestions, not the Specification's words."""
+
+    @field_validator("monitor", mode="before")
+    @classmethod
+    def _coerce_monitor_list(cls, value: object) -> object:
+        if isinstance(value, str):
+            return [part.strip() for part in value.split(",") if part.strip()]
+        return value
 
     @property
     def black_box(self) -> bool:
