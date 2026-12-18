@@ -43,6 +43,8 @@ def test_a_recorded_profile_reads_back_the_same():
         {"table_caption": "^Table (?P<number>"},
         {"list_glyphs": ""},
         {"figure_captions": "misspelt"},
+        {"glossary_headings": ["Terms ("]},
+        {"glossary_headings": ["  "]},
     ],
 )
 def test_a_profile_that_cannot_work_is_refused(change):

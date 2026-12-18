@@ -70,6 +70,8 @@ class Chunk(BaseModel):
     """All of it, ``elsewhere`` included. Empty if nothing here can bind."""
     figures: list[BundleFigure]
     """Every Figure to show to the model, with its crop."""
+    glossary_fingerprint: str = ""
+    """Fingerprint of the glossary context attached to this Chunk, if any."""
 
     @property
     def name(self) -> str:

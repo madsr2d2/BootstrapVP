@@ -33,7 +33,7 @@ def figure(number: int) -> BundleFigure:
 
 def clause(clause_id: str, *blocks: BundleBlock | str, **fields) -> BundleClause:
     return BundleClause(
-        clause_id=clause_id, title="Doors", page_start=1, page_end=1,
+        clause_id=clause_id, title=fields.pop("title", "Doors"), page_start=1, page_end=1,
         figures=fields.pop("figures", []), subclauses=[],
         blocks=[text(b) if isinstance(b, str) else b for b in blocks], **fields,
     )  # fmt: skip
@@ -164,6 +164,78 @@ def test_a_source_map_links_each_citable_source_to_its_chunks(chunks):
     assert source_map["sources"]["Clause 6.1"]["fingerprint"]
     assert source_map["clauses"]["7.1"] == ["002"]
     assert source_map["chunks"]["001"]["sources"] == ["6.1-1", "Table 7", "Figure 3", "Clause 6.1"]
+
+
+def test_glossary_is_attached_only_as_context_and_not_as_evidence(chunks):
+    body = clause("6.1", "The door shall close.", title="Rules")
+    chunks.run(
+        clause("3", "Introduction.", title="Terms and definitions"),
+        clause("3.1", "A movable barrier.", title="door"),
+        clause("4", table("| ACK | acknowledgement |"), title="Symbols and abbreviated terms"),
+        body,
+    )
+
+    assert (chunks.out / "glossary.md").read_text().count("A movable barrier.") == 1
+    body_chunk = None
+    for path in sorted(chunks.out.glob("*.json")):
+        chunk = json.loads(path.read_text())
+        ids = [clause["clause_id"] for clause in chunk["clauses"]]
+        markdown = path.with_suffix(".md").read_text()
+        if "6.1" in ids:
+            body_chunk = chunk
+            assert "# Glossary (context only, never cite)" in markdown
+            assert "A movable barrier." in markdown
+        else:
+            assert chunk["glossary_fingerprint"] == ""
+            assert "# Glossary (context only, never cite)" not in markdown
+    assert body_chunk and body_chunk["glossary_fingerprint"]
+    assert [e["id"] for e in body_chunk["evidence"]] == ["6.1-1"]
+
+
+def test_a_glossary_change_changes_the_chunk_fingerprint_and_removing_it_removes_the_file(chunks):
+    body = clause("6.1", "The door shall close.", title="Rules")
+
+    def body_fingerprints() -> tuple[str, str]:
+        glossary_fp = next(
+            chunk["glossary_fingerprint"]
+            for chunk in chunks.read()
+            if any(c["clause_id"] == "6.1" for c in chunk["clauses"])
+        )
+        dependency_map = json.loads((chunks.root / "chunk-dependencies.json").read_text())
+        map_fp = next(
+            entry["fingerprint"]
+            for entry in dependency_map["chunks"].values()
+            if "6.1" in entry["clauses"]
+        )
+        return glossary_fp, map_fp
+
+    root = clause("3", "Introduction.", title="Terms and definitions")
+    chunks.run(root, clause("3.1", "A movable barrier.", title="door"), body)
+    first = body_fingerprints()
+    assert all(first) and (chunks.out / "glossary.md").exists()
+
+    chunks.run(root, clause("3.1", "A movable barrier with a handle.", title="door"), body)
+    assert all(fp for fp in body_fingerprints()) and body_fingerprints()[0] != first[0]
+    assert body_fingerprints()[1] != first[1]
+
+    for old in (chunks.root / "bundles").iterdir():
+        old.unlink()
+    chunks.run(body)
+    assert not (chunks.out / "glossary.md").exists()
+    assert "# Glossary (context only, never cite)" not in chunks.markdown()
+
+
+def test_a_held_back_glossary_clause_never_reaches_the_glossary_or_a_chunk(chunks):
+    chunks.held_back = ["3.2"]
+    chunks.run(
+        clause("3", "Introduction.", title="Terms and definitions"),
+        clause("3.1", "A movable barrier.", title="door"),
+        clause("3.2", "SECRET_DEFINITION.", title="secret"),
+        clause("6.1", "The door shall close.", title="Rules"),
+    )
+
+    assert "SECRET_DEFINITION" not in (chunks.out / "glossary.md").read_text()
+    assert "SECRET_DEFINITION" not in chunks.markdown()
 
 
 def test_a_figure_crop_fingerprint_is_carried_into_chunk_evidence(chunks):

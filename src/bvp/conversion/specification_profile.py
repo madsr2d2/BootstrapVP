@@ -15,7 +15,7 @@ from functools import cached_property
 from pathlib import Path
 from typing import Annotated, Literal
 
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, field_validator
 
 DEFAULT_SPECIFICATION_PROFILE = Path("specs/profiles/iso-11898-1.toml")
 SPECIFICATION_PROFILE_JSON = "specification-profile.json"
@@ -73,6 +73,21 @@ class SpecificationProfile(_Model):
     """Every character that opens a printed list item."""
     informative_blocks: InformativeBlocks
     normative_vocabulary: NormativeVocabulary
+    glossary_headings: list[str] = Field(default_factory=list)
+    """Regexes matching Clause headings that hold terms, definitions or abbreviations.
+    Empty uses the built-in common headings."""
+
+    @field_validator("glossary_headings")
+    @classmethod
+    def _valid_glossary_headings(cls, patterns: list[str]) -> list[str]:
+        for pattern in patterns:
+            if not pattern.strip():
+                raise ValueError("a glossary heading pattern must not be empty")
+            try:
+                re.compile(pattern)
+            except re.error as error:
+                raise ValueError(f"invalid glossary heading pattern {pattern!r}: {error}") from error
+        return patterns
 
     def figure_number(self, text: str) -> FigureNumber | None:
         """The number of the Figure whose caption ``text`` opens with; None for no caption."""

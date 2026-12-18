@@ -9,6 +9,7 @@ from bvp.conversion.export import record_stem
 from bvp.mining.bundles import BundleClause, BundleFigure, ClauseBundle
 from bvp.conversion.specification_profile import NormativeVocabulary
 from bvp.mining.chunks import Chunk
+from bvp.mining.glossary import Glossary
 from bvp.mining.references import clause_label
 
 _INFORMATIVE = "**[Informative: context, never mined]**"
@@ -60,9 +61,12 @@ def _link(figure: BundleFigure) -> str:
     return f"![{figure.caption}]({figure.crop_path})"
 
 
-def render_chunk(chunk: Chunk, vocabulary: NormativeVocabulary) -> str:
+def render_chunk(
+    chunk: Chunk, vocabulary: NormativeVocabulary, glossary: Glossary | None = None
+) -> str:
     """The Chunk as Markdown: its Clauses, the Tables and Figures printed elsewhere, then the
-    context and what is missing. Figures are named here, and shown to the model as images."""
+    context and what is missing. Figures are named here, and shown to the model as images.
+    A detected glossary is appended as context only, never as evidence."""
     parts = [_what_binds(vocabulary)]
     for clause in chunk.clauses:
         parts.append(f"# {clause.clause_id} {clause.title}".strip())
@@ -87,6 +91,8 @@ def render_chunk(chunk: Chunk, vocabulary: NormativeVocabulary) -> str:
     if chunk.omitted:
         parts.append("# Referred to, but not available here")
         parts.append("\n".join(f"- {o.reference}: {o.reason}" for o in chunk.omitted))
+    if glossary is not None and chunk.glossary_fingerprint:
+        parts.append(glossary.markdown.rstrip())
     return "\n\n".join(parts) + "\n"
 
 
@@ -103,7 +109,10 @@ def _what_binds(vocabulary: NormativeVocabulary) -> str:
 
 
 def write_chunks(
-    chunks: list[Chunk], vocabulary: NormativeVocabulary, directory: Path
+    chunks: list[Chunk],
+    vocabulary: NormativeVocabulary,
+    directory: Path,
+    glossary: Glossary | None = None,
 ) -> list[Path]:
     """One ``.json`` and one ``.md`` per Chunk, numbered in printed order; the ``.md`` paths."""
     directory.mkdir(parents=True, exist_ok=True)
@@ -111,7 +120,7 @@ def write_chunks(
     for number, chunk in enumerate(chunks, start=1):
         path = directory / f"{record_stem(number, chunk.name.replace(' ', '-'))}.md"
         path.with_suffix(".json").write_text(chunk.model_dump_json(indent=1) + "\n")
-        path.write_text(render_chunk(chunk, vocabulary))
+        path.write_text(render_chunk(chunk, vocabulary, glossary))
         written.append(path)
     return written
 
