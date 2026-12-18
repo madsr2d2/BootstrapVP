@@ -29,17 +29,18 @@ Use `bvp --help` (and `bvp <command> --help`) as the live reference rather than 
 2. **Stage 1 human gate (Conversion review)**:
    - Start `bvp review --serve` in the background (add `--host <private-ip>` only when prototyping from a phone) and give the user `http://127.0.0.1:8765/`.
    - Run `bvp review wait` to wait for the next event.
-   - If the user clicks **✗ Reject** on any Figure, Table, Formula, or Text miss, `bvp review wait` prints the rejected item and exits: ask the user what is wrong in chat, discuss until aligned, apply any Table/Formula proposal via `bvp review update table|formula ...` (never hand-edit verdict JSONs), and loop back to `bvp review wait`.
-   - When the user clicks **Finish review → Agent**, `bvp review wait` exits cleanly; re-run `bvp convert` to bake verified verdicts into `bvp/out/conversion/`.
+   - If the user clicks **💬 Discuss with agent** on any Figure, Table, Formula, or Text miss, `bvp review wait` prints the item and exits: ask the user what is wrong in chat, discuss until aligned, apply any Table/Formula proposal via `bvp review update table|formula ...` (never hand-edit verdict JSONs), and loop back to `bvp review wait`.
+   - When the user clicks **Finish review**, `bvp review wait` exits cleanly; re-run `bvp convert` to bake verified verdicts into `bvp/out/conversion/`. (On **Pause review**, stop and wait for the user to resume.)
 3. **Derive & join Requirements**:
    - Run `bvp bundle && bvp chunks`.
    - Use `bvp derive`, `bvp join`, and `bvp ground` (see `bvp-derive` skill). All derivation commands support `--harness <claude|agy|gemini|command>`, `--model`, and `--step-model`.
-4. **Stage 2 human gate (Requirements & Open Questions live review)**:
-   - Start `bvp review --serve` in the background and give the user `http://127.0.0.1:8765/#requirements`.
+4. **Stage 2 human gate (Questions & Requirements live review)**:
+   - Start `bvp review --serve` in the background and give the user `http://127.0.0.1:8765/#questions` (resolve **Questions** first, then **Requirements**).
    - Run `bvp review wait`. Clicking **✓ Accept** in the browser saves directly into `bvp/local/requirements.toml` and advances to the next item.
-   - When the user clicks **✗ Reject** on a Requirement or Open Question, `bvp review wait` prints the item and exits:
+   - When the user clicks **💬 Discuss with agent** on a Question or Requirement, `bvp review wait` prints the item and exits:
      - Prompt the user for what is wrong and discuss until aligned in chat.
-     - **Guardrail — NEVER hand-edit `requirements.toml` or verdict files.** Always apply agreed edits via the guarded CLI (all operations validate schemas, ground citations, respect `frozen` ID numbering, and live-refresh the browser):
+     - **When resolving a Question:** record the agreed answer via `bvp review update question`, **AND always search `requirements.toml` (by shared citations/clauses and topic keywords) for any affected Requirements** so you can propose and apply any needed updates/additions/scope changes via `bvp review update`.
+     - **Guardrail — NEVER hand-edit `requirements.toml` or verdict files.** Always apply agreed edits via the guarded CLI (all operations validate schemas, ground citations, respect `frozen` ID numbering, reset edited items to `needs_review`, and live-refresh the browser):
        - Update a Requirement (resets status to `needs_review`):
          `bvp review update requirement <ID> --json '{"rule": "...", ...}'`
        - Permanently reject a Requirement (only when the user agrees it is unfaithful to the spec):
@@ -54,4 +55,4 @@ Use `bvp --help` (and `bvp <command> --help`) as the live reference rather than 
          `bvp review update scope <ID...> --out-of-scope --reason "..."` (or `--in-scope`)
        - Record an agreed Open Question answer:
          `bvp review update question --index <N> --answer "..."`
-     - Once the card refreshes in the browser and the user is happy, they click **✓ Accept**; run `bvp review wait` for the next event until they click **Finish review → Agent**.
+     - Once the card refreshes in the browser and the user is happy, they click **✓ Accept**; run `bvp review wait` for the next event until they click **Finish review** (or **Pause review** to stop cleanly).

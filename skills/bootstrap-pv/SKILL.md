@@ -53,11 +53,11 @@ Skip if `bvp/out/conversion/specification-profile.json` already exists for this 
    bvp review --serve
    ```
    Give the user `http://127.0.0.1:8765/` and run `bvp review wait`.
-3. When `bvp review wait` prints a **✗ Reject** on a Figure, Table, Formula, or Text miss:
+3. When `bvp review wait` prints a `DISCUSS` event (**💬 Discuss with agent**) on a Figure, Table, Formula, or Text miss:
    - Ask the user what is wrong and discuss until aligned.
    - Apply agreed Table/Formula proposals via `bvp review update table|formula ...`.
    - Loop back to `bvp review wait`.
-4. When the user clicks **Finish review → Agent** (`bvp review wait` exits cleanly), re-run `bvp convert` (no flags needed — reads `bvp/local/state.toml`) so verified verdicts and proposals are applied to `bvp/out/conversion/`.
+4. When the user clicks **Finish review** (`bvp review wait` exits with `"Review session finished."`), re-run `bvp convert` (no flags needed — reads `bvp/local/state.toml`) so verified verdicts and proposals are applied to `bvp/out/conversion/`. (If `bvp review wait` reports `"Review paused"`, stop and wait for the user to resume.)
 
 ## Step 3 — Bundle, Chunk, Derive, Join & Ground
 
@@ -81,12 +81,13 @@ Skip if `bvp/out/conversion/specification-profile.json` already exists for this 
    ```
 6. Report the summary counts (Requirements, black-box, Permissions, open questions, tokens) and any `binding` findings.
 
-## Step 4 — Stage 2 Live Requirements Review Gate
+## Step 4 — Stage 2 Live Questions & Requirements Review Gate
 
-1. Ensure `bvp review --serve` is running in the background and give the user `http://127.0.0.1:8765/#requirements`.
+1. Ensure `bvp review --serve` is running in the background and give the user `http://127.0.0.1:8765/#questions` (resolve **Questions** first, then **Requirements**).
 2. Run `bvp review wait`:
    - Clicking **✓ Accept** saves directly into `bvp/local/requirements.toml`.
-   - On **✗ Reject**, discuss in chat and apply agreed edits only via the guarded CLI:
+   - On a `DISCUSS` event (**💬 Discuss with agent**), discuss in chat and apply agreed edits only via the guarded CLI:
+     - **When resolving a Question:** record the agreed answer with `bvp review update question --index <N> --answer "..."` (the user then explicitly clicks **✓ Accept** in the browser), **AND always search `bvp/local/requirements.toml` (by shared citations/clauses and topic keywords) for any Requirements affected by that decision.** Propose and apply any resulting edits (`requirement`, `add`, `scope`, `merge`, `delete`) via `bvp review update` — edited Requirements automatically reset to `needs_review` for human sign-off.
      - `bvp review update requirement <ID> --json '{"rule": "...", ...}'`
      - `bvp review update requirement <ID> --reject --reason "..."`
      - `bvp review update add --json '{"name": "...", "rule": "...", ...}'`
@@ -95,5 +96,5 @@ Skip if `bvp/out/conversion/specification-profile.json` already exists for this 
      - `bvp review update scope <ID...> --out-of-scope --reason "..."` (or `--in-scope`)
      - `bvp review update question --index <N> --answer "..."`
    - For items marked `needs_revision` with review notes, run `bvp revise --cap <tokens>`.
-   - Loop on `bvp review wait` until **Finish review → Agent**.
-3. Only freeze Requirement IDs (`bvp ground --freeze`) when the user confirms the full Specification is reviewed and ready for testbench tagging.
+   - Loop on `bvp review wait` until **Finish review** (if the user clicks **Pause review**, stop cleanly and let them resume later).
+3. Only freeze Requirement IDs (`bvp ground --freeze`) when the user confirms the full Specification (Questions and Requirements) is reviewed and ready for testbench tagging.
