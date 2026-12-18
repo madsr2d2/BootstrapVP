@@ -11,12 +11,15 @@
   body { margin: 0; font: 16px/1.4 system-ui, sans-serif; color: #1f2328; background: #f6f8fa; }
   header { position: sticky; top: 0; z-index: 3; background: #fff; border-bottom: 1px solid var(--line);
            padding: 8px 12px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-  nav { display: flex; flex-wrap: wrap; gap: 6px; flex: 1 1 auto; }
-  nav button { padding: 6px 12px; border-radius: 6px; border: 1px solid var(--line); background: #fff; cursor: pointer; }
-  nav button.on { background: #1f2328; color: #fff; border-color: #1f2328; }
-  #progress { font-size: 14px; color: var(--muted); width: 100%; }
-  #bar { height: 4px; background: var(--line); border-radius: 2px; width: 100%; overflow: hidden; }
-  #bar div { height: 100%; background: var(--ok); width: 0; }
+  nav { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: flex-end; flex: 1 1 auto; }
+  .nav-group { display: flex; flex-direction: column; gap: 4px; }
+  .nav-group + .nav-group { padding-left: 16px; border-left: 1px solid var(--line); }
+  .nav-lbl { font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); font-weight: 600; line-height: 1; }
+  .nav-row { display: flex; flex-wrap: wrap; gap: 6px; }
+  nav button { padding: 6px 12px; border-radius: 6px; border: 1px solid var(--line); background: #fff; cursor: pointer; font-weight: 500; }
+  nav button.todo { background: #fff8c5; color: #5c3d00; border-color: #d4a72c; }
+  nav button.complete { background: #dafbe1; color: #116329; border-color: var(--ok); }
+  nav button.on { border-color: currentColor; box-shadow: inset 0 0 0 1.5px currentColor; }
   select, button { font: inherit; }
   main { padding: 12px; padding-bottom: 96px; max-width: 900px; margin: 0 auto; }
   .head { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 6px; }
@@ -58,11 +61,17 @@
   footer { position: fixed; bottom: 0; left: 0; right: 0; z-index: 3; background: #fff; border-top: 1px solid var(--line);
            display: grid; grid-template-columns: 1fr 2fr 2fr 1fr; gap: 8px; padding: 10px 12px calc(10px + env(safe-area-inset-bottom)); }
   footer button { padding: 14px 0; border-radius: 8px; border: 1px solid var(--line); background: #fff; font-size: 17px; cursor: pointer; }
-  #wrong { background: var(--bad); color: #fff; border-color: var(--bad); }
+  footer.single { grid-template-columns: 1fr 4fr 1fr; }
+  footer.single #correct { display: none; }
+  #wrong { background: var(--edit); color: #fff; border-color: var(--edit); }
   #correct { background: var(--ok); color: #fff; border-color: var(--ok); }
+  #correct.accepted { background: #ffebe9; color: var(--bad); border-color: var(--bad); font-weight: 600; }
   #mode { font-size: 13px; color: var(--muted); }
   #save { display: none; }
-  #finish { display: none; padding: 6px 12px; border-radius: 6px; border: 1px solid var(--ok); background: var(--ok); color: #fff; cursor: pointer; font-weight: 600; }
+  #finish { display: none; padding: 6px 12px; border-radius: 6px; border: 1px solid var(--line); background: #fff; color: #1f2328; cursor: pointer; font-weight: 500; }
+  #finish:hover { border-color: #1f2328; background: #f6f8fa; }
+  #finish.ready { background: var(--ok); color: #fff; border-color: var(--ok); font-weight: 600; }
+  #finish.ready:hover { background: var(--ok); border-color: var(--ok); filter: brightness(0.95); }
   #msg { position: fixed; left: 12px; right: 12px; bottom: 84px; z-index: 4; padding: 10px; border-radius: 6px;
          background: #1f2328; color: #fff; display: none; }
   .converted { white-space: pre-wrap; overflow-wrap: anywhere; background: #fff; border: 1px solid var(--line); padding: 8px; margin: 0; font: inherit; }
@@ -75,10 +84,7 @@
   .formula .katex-display { margin: 0; }
   sub, sup { line-height: 0; font-size: 75%; }
   .done { text-align: center; padding: 48px 12px; }
-  .stage-sep { width: 1px; background: var(--line); align-self: stretch; margin: 0 4px; }
-  .stage-lbl { font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); align-self: center; font-weight: 600; }
   .gate-banner { padding: 8px 12px; border-radius: 6px; margin-bottom: 12px; font-size: 14px; border: 1px solid var(--warn); background: #fff8c5; color: #5c3d00; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-  .gate-banner.ok { border-color: var(--ok); background: #dafbe1; color: #116329; }
   .gate-banner button { font-size: 13px; padding: 3px 8px; border-radius: 4px; border: 1px solid currentColor; background: transparent; color: inherit; cursor: pointer; }
   .discuss-banner { padding: 10px 14px; border-radius: 6px; margin-bottom: 12px; font-size: 14px; border: 1px solid var(--edit); background: #ddf4ff; color: #0550ae; }
   .pill.revision { color: var(--edit); border-color: var(--edit); background: #ddf4ff; }
@@ -86,34 +92,45 @@
   .pill.oos { color: var(--muted); border-color: var(--muted); background: #eaeef2; }
   .req-box { background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; margin-bottom: 10px; }
   .req-rule { white-space: pre-wrap; margin: 0; font: 15px/1.5 system-ui, sans-serif; }
-  .req-grid { display: grid; gap: 8px; margin: 8px 0; }
-  .req-kv { background: #fff; border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; font-size: 14px; }
-  .req-kv b { display: block; font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin-bottom: 2px; }
-  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
-  .chip { font-size: 13px; padding: 3px 8px; border-radius: 6px; background: #f6f8fa; border: 1px solid var(--line); }
-  .cite-btn { font-size: 13px; padding: 4px 9px; border-radius: 6px; border: 1px solid var(--edit); background: #fff; color: var(--edit); cursor: pointer; }
-  .cite-btn.active { background: var(--edit); color: #fff; }
-  .cite-preview { margin-top: 8px; padding: 8px 10px; border-left: 3px solid var(--edit); background: #f6f8fa; font-size: 14px; white-space: pre-wrap; }
-  .perm-box { background: #fff8c5; border: 1px solid #d4a72c; border-radius: 6px; padding: 8px 10px; font-size: 14px; margin-top: 8px; }
-  .pdf-frame { width: 100%; height: 78vh; border: 1px solid var(--line); background: #fff; }
-  .box.cite { border: 2px solid var(--edit); background: rgba(9, 105, 218, .16); }
+  .spec-dl { background: #fff; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+  .spec-row { display: grid; grid-template-columns: 84px 1fr; gap: 10px; padding: 8px 12px; font-size: 14px; line-height: 1.45; }
+  .spec-row + .spec-row { border-top: 1px solid #eaeef2; }
+  .spec-row dt { color: var(--muted); font-weight: 600; font-size: 13px; }
+  .spec-row dd { margin: 0; min-width: 0; }
+  .spec-list { margin: 0; padding-left: 18px; }
+  .spec-list li + li { margin-top: 2px; }
+  .scope-toggle { margin-left: auto; display: inline-flex; align-items: center; gap: 7px; font-size: 13px; font-weight: 500; padding: 3px 10px 3px 6px; border-radius: 6px; border: 1px solid var(--line); background: #fff; color: #1f2328; cursor: pointer; }
+  .scope-toggle:hover { border-color: #1f2328; background: #f6f8fa; }
+  .scope-toggle .track { position: relative; width: 28px; height: 16px; border-radius: 999px; background: var(--ok); transition: background .15s; }
+  .scope-toggle .track::after { content: ""; position: absolute; top: 2px; left: 14px; width: 12px; height: 12px; border-radius: 50%; background: #fff; transition: left .15s; }
+  .scope-toggle.oos { color: var(--muted); background: #f6f8fa; }
+  .scope-toggle.oos .track { background: #8c959f; }
+  .scope-toggle.oos .track::after { left: 2px; }
+  .cite-list { display: grid; gap: 6px; margin-top: 6px; }
+  .cite-item { text-align: left; width: 100%; padding: 8px 10px; border: 1px solid var(--line); border-left: 3px solid var(--line); border-radius: 6px; background: #fff; cursor: pointer; font: 14px/1.45 system-ui, sans-serif; color: var(--ink); }
+  .cite-item:hover { border-color: var(--edit); background: #f6f8fa; }
+  .cite-item.active { border-color: var(--edit); border-left-color: var(--edit); background: #eef6ff; }
+  .cite-item .cite-head { font-weight: 600; font-size: 13px; color: var(--edit); margin-bottom: 2px; }
+  .cite-item .cite-text { white-space: pre-wrap; color: var(--ink); }
+  .perm-list { margin: 0; padding: 0; list-style: none; display: grid; gap: 10px; font-size: 14px; line-height: 1.45; }
+  .perm-cites { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+  .perm-cite { font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 5px; border: 1px solid var(--line); background: #f6f8fa; color: var(--edit); cursor: pointer; }
+  .perm-cite:hover, .perm-cite.active { border-color: var(--edit); background: #eef6ff; }
+  .box.cite { box-sizing: content-box; border: 2px solid var(--edit); border-radius: 3px; padding: 3px 4px 1px 4px; margin: -5px 0 0 -6px; background: rgba(9, 105, 218, .14); }
 </style>
 </head>
 <body>
 <header>
   <nav id="tabs" aria-label="What to review"></nav>
-  <select id="filter" aria-label="Which ones to show"></select>
   <button id="save" type="button">Save verdicts</button>
-  <button id="finish" type="button">Finish review → Agent</button>
-  <div id="progress"></div>
-  <div id="bar"><div></div></div>
+  <button id="finish" type="button" title="Stop the review server and return control to the terminal">Finish review</button>
   <div id="mode"></div>
 </header>
 <main id="card"></main>
 <div id="msg"></div>
 <footer>
   <button id="prev" type="button" aria-label="Previous">◀</button>
-  <button id="wrong" type="button">✗ Reject</button>
+  <button id="wrong" type="button">💬 Discuss with agent</button>
   <button id="correct" type="button">✓ Accept</button>
   <button id="next" type="button" aria-label="Next">▶</button>
 </footer>
@@ -161,7 +178,6 @@ class Tab {
     this.api = `api/verdicts/${kind.id}`;
     this.verdicts = {};
     this.position = 0;
-    this.filter = kind.filters[0][0];
     this.served = false;   // true when a review server saves verdicts for us
     this.unsaved = false;  // opened from disk: verdicts not yet downloaded
     this.entered = null;   // key of the card on screen
@@ -171,12 +187,10 @@ class Tab {
     const v = this.verdict(card);
     return v ? this.kind.status(card, v) : "unreviewed";
   }
-  shown() {
-    const keep = this.kind.filters.find(([value]) => value === this.filter)[2];
-    return this.cards.filter((card) =>
-      keep(card, this.status(card))
-      || (discussing && discussing.tab === this.kind.id && String(discussing.key) === String(this.kind.key(card)))
-    );
+  shown() { return this.cards; }
+  firstTodo() {
+    const idx = this.cards.findIndex((c) => !this.kind.settled.includes(this.status(c)));
+    return idx >= 0 ? idx : 0;
   }
   card() { return this.shown()[this.position]; }
   count(status) { return this.cards.filter((c) => this.status(c) === status).length; }
@@ -193,12 +207,13 @@ class Tab {
         for (const v of await response.json()) this.verdicts[this.kind.verdictKey(v)] = v;
       }
     } catch (_) { /* opened from disk */ }
-    if (this.served) return;
+    if (this.served) { this.position = this.firstTodo(); return; }
     // Verdicts kept in this browser win only where they are newer than the page's own.
     for (const v of Object.values(JSON.parse(localStorage.getItem(this.storeKey) || "{}"))) {
       const known = this.verdicts[this.kind.verdictKey(v)];
       if (!known || !known.reviewed_at || v.reviewed_at > known.reviewed_at) this.verdicts[this.kind.verdictKey(v)] = v;
     }
+    this.position = this.firstTodo();
   }
 
   // Store a verdict; false if the server refused it.
@@ -465,7 +480,7 @@ const TABLES = {
       return { key: card.key, fingerprint: card.fingerprint, correct: false, cells: proposal.cells, note: "" };
     }
     if (!card.grid.length) {
-      flash("No grid yet: click ✗ Reject to have the agent propose cells in your terminal.");
+      flash("No grid yet: click 💬 Discuss with agent to have the agent propose cells in your terminal.");
       return null;
     }
     return { key: card.key, fingerprint: card.fingerprint, correct: true, cells: null, note: "" };
@@ -549,7 +564,7 @@ const FORMULAS = {
       return { key: card.key, fingerprint: card.fingerprint, correct: false, latex: mine || proposal.latex, note: "" };
     }
     if (drawn(card.latex).problem) {
-      flash("Invalid LaTeX: click ✗ Reject to discuss a fix with the agent in your terminal.");
+      flash("Invalid LaTeX: click 💬 Discuss with agent to discuss a fix with the agent in your terminal.");
       return null;
     }
     return { key: card.key, fingerprint: card.fingerprint, correct: true, latex: null, note: "" };
@@ -615,7 +630,7 @@ const TEXTS = {
   accept(card) {
     const reason = pickedReason();
     if (!reason) {
-      flash("Pick a reason first, or click ✗ Reject to discuss in your terminal.");
+      flash("Pick a reason first, or click 💬 Discuss with agent to discuss in your terminal.");
       return null;
     }
     return { page: card.page, box: card.box, kind: card.kind, fingerprint: card.fingerprint,
@@ -635,10 +650,32 @@ function gateBannerHtml() {
   if (GATE.tables_left) parts.push(`<button type="button" data-jump="tables">${GATE.tables_left} tables</button>`);
   if (GATE.formulas_left) parts.push(`<button type="button" data-jump="formulas">${GATE.formulas_left} formulas</button>`);
   if (GATE.misses_left) parts.push(`<button type="button" data-jump="texts">${GATE.misses_left} text misses</button>`);
-  if (!parts.length) {
-    return `<div class="gate-banner ok">✓ Conversion review complete — all figures, tables, formulas, and text misses are verified.</div>`;
-  }
+  if (!parts.length) return "";
   return `<div class="gate-banner">⚠ Conversion gate: still unverified in Stage 1: ${parts.join(" ")}</div>`;
+}
+
+function citeLabel(id) {
+  const m = String(id).match(/^((?:[A-Z]\.)?\d+(?:\.\d+)*)-(N?\d+)$/);
+  if (!m) return String(id);
+  return m[2].startsWith("N") ? `Clause ${m[1]} (Note)` : `Clause ${m[1]}`;
+}
+
+function citeListHtml(citations) {
+  return citations.map((c, i) => {
+    const isSectionRef = String(c.id).startsWith("Clause ");
+    const head = isSectionRef
+      ? `See ${escapeHtml(c.id)} · p. ${c.page}`
+      : `${escapeHtml(citeLabel(c.id))} · p. ${c.page}`;
+    const body = isSectionRef
+      ? `<div class="cite-text">${escapeHtml(c.text || c.id)} <span class="hint">(referenced section)</span></div>`
+      : c.text
+        ? `<div class="cite-text">${escapeHtml(c.text)}</div>`
+        : `<div class="cite-text hint">(Figure or Table — click to view on p. ${c.page})</div>`;
+    return `<button type="button" class="cite-item ${i === pdfState.activeCite ? "active" : ""}" data-cite="${i}" title="${escapeHtml(c.id)}">
+      <div class="cite-head">${head}</div>
+      ${body}
+    </button>`;
+  }).join("");
 }
 
 function pdfPaneHtml() {
@@ -648,18 +685,13 @@ function pdfPaneHtml() {
   const boxesHtml = (pdfState.boxes || []).map(([x0, y0, x1, y1]) =>
     `<div class="box cite" style="left:${x0*100}%;top:${y0*100}%;width:${(x1-x0)*100}%;height:${(y1-y0)*100}%"></div>`
   ).join("");
-  const view = pdfState.mode === "raw"
-    ? `<iframe class="pdf-frame" src="spec.pdf#page=${p}" title="Specification PDF page ${p}"></iframe>`
-    : `<div class="pagewrap"><img id="pdf-img" src="api/page/${p}.png" alt="Page ${p}" onerror="this.onerror=null;this.src='pages/page-${p}.png'">${boxesHtml}</div>`;
   return `<div>
     <div class="tools">
       <button type="button" id="pdf-prev" ${p <= 1 ? "disabled" : ""}>◀ Page</button>
       <span><b>Page ${p}</b>${totalLbl}</span>
       <button type="button" id="pdf-next" ${total && p >= total ? "disabled" : ""}>Page ▶</button>
-      <button type="button" id="pdf-mode" class="${pdfState.mode === "raw" ? "on" : ""}">${pdfState.mode === "raw" ? "Highlighted page" : "Raw PDF"}</button>
-      <a href="spec.pdf#page=${p}" target="_blank" rel="noopener">Open PDF ↗</a>
     </div>
-    ${view}
+    <div class="pagewrap"><img id="pdf-img" src="api/page/${p}.png" alt="Page ${p}" onerror="this.onerror=null;this.src='pages/page-${p}.png'">${boxesHtml}</div>
   </div>`;
 }
 
@@ -670,21 +702,33 @@ function bindPdfPane(card, rerender) {
       if (target) show(target);
     };
   });
-  document.querySelectorAll(".cite-btn").forEach((btn) => {
+  document.querySelectorAll("[data-cite]").forEach((btn) => {
     btn.onclick = () => {
       const idx = Number(btn.dataset.cite);
       const c = card.citations[idx];
       if (!c) return;
       pdfState.activeCite = idx;
+      pdfState.activePermCite = null;
       pdfState.page = c.page || 1;
       pdfState.boxes = c.boxes || [];
       rerender();
     };
   });
-  const prev = $("pdf-prev"), next = $("pdf-next"), mode = $("pdf-mode");
+  document.querySelectorAll("[data-perm-cite]").forEach((btn) => {
+    btn.onclick = () => {
+      const [pi, ci] = btn.dataset.permCite.split(":").map(Number);
+      const c = card.permissions && card.permissions[pi] && card.permissions[pi].citations && card.permissions[pi].citations[ci];
+      if (!c) return;
+      pdfState.activeCite = -1;
+      pdfState.activePermCite = btn.dataset.permCite;
+      pdfState.page = c.page || 1;
+      pdfState.boxes = c.boxes || [];
+      rerender();
+    };
+  });
+  const prev = $("pdf-prev"), next = $("pdf-next");
   if (prev) prev.onclick = () => { pdfState.page = Math.max(1, pdfState.page - 1); pdfState.boxes = []; rerender(); };
   if (next) next.onclick = () => { pdfState.page = pdfState.page + 1; pdfState.boxes = []; rerender(); };
-  if (mode) mode.onclick = () => { pdfState.mode = pdfState.mode === "raw" ? "page" : "raw"; rerender(); };
 }
 
 function reqScope(card) {
@@ -712,52 +756,54 @@ const REQUIREMENTS = {
   enter(card) {
     const first = card.citations[0];
     pdfState.activeCite = 0;
+    pdfState.activePermCite = null;
     pdfState.page = (first && first.page) || (card.pages && card.pages[0]) || 1;
     pdfState.boxes = (first && first.boxes) || [];
   },
-  html(card, verdict, status, place) {
-    const active = card.citations[pdfState.activeCite] || card.citations[0];
-    const citesHtml = card.citations.map((c, i) =>
-      `<button type="button" class="cite-btn ${i === pdfState.activeCite ? "active" : ""}" data-cite="${i}">${escapeHtml(c.id)} · p.${c.page}</button>`
-    ).join("");
-    const preview = active && active.text
-      ? `<div class="cite-preview"><b>${escapeHtml(active.id)} (p. ${active.page}):</b> ${escapeHtml(active.text)}</div>` : "";
-    const perms = card.permissions.length
-      ? `<div class="perm-box"><b>Attached permissions (must not be flagged):</b><ul>${card.permissions.map((p) => `<li>${escapeHtml(p.permission)} <i>(${escapeHtml(p.applies_to)})</i></li>`).join("")}</ul></div>` : "";
-    const rejReason = verdict && verdict.rejection_reason
-      ? `<div class="req-kv"><b>Rejection reason</b>${escapeHtml(verdict.rejection_reason)}</div>` : "";
+  html(card, verdict, status) {
     const scope = (verdict && verdict.scope) || card.scope || "in_scope";
     const isOut = scope === "out_of_scope";
     const scopeReasonText = (verdict && verdict.scope_reason !== undefined ? verdict.scope_reason : card.scope_reason) || "";
-    const scopeReason = scopeReasonText
-      ? `<div class="req-kv"><b>Scope note</b>${escapeHtml(scopeReasonText)}</div>` : "";
+    const row = (label, html) => `<div class="spec-row"><dt>${label}</dt><dd>${html}</dd></div>`;
+    const listHtml = (items) => items.length === 1
+      ? escapeHtml(items[0])
+      : `<ul class="spec-list">${items.map((x) => `<li>${escapeHtml(x)}</li>`).join("")}</ul>`;
+    const strengthLabel = { SHALL: "Mandatory", SHOULD: "Recommended", MAY: "Optional" }[card.strength] || card.strength;
+    const rows = [
+      row("Trigger", escapeHtml(card.trigger)),
+      row("Expected", escapeHtml(card.expected)),
+    ];
+    if (card.coverage.length) rows.push(row("Coverage", listHtml(card.coverage)));
+    if (scopeReasonText) rows.push(row("Scope note", escapeHtml(scopeReasonText)));
+    if (verdict && verdict.rejection_reason) rows.push(row("Rejected", escapeHtml(verdict.rejection_reason)));
+    const whiteBox = card.white_box_signals.length
+      ? `<h3>White-box signals</h3><div class="req-box" style="font-size:14px">${listHtml(card.white_box_signals)}</div>`
+      : "";
+    const perms = card.permissions.length
+      ? `<h3>Allowed behaviours</h3><div class="req-box"><ul class="perm-list">${card.permissions.map((p, pi) => {
+          const pCites = (p.citations || []).map((c, ci) => {
+            const key = `${pi}:${ci}`;
+            const label = String(c.id).startsWith("Clause ") ? `See ${c.id}` : citeLabel(c.id);
+            return `<button type="button" class="perm-cite ${pdfState.activePermCite === key ? "active" : ""}" data-perm-cite="${key}" title="${escapeHtml(c.id)}">${escapeHtml(label)} · p. ${c.page}</button>`;
+          }).join("");
+          return `<li><div>${escapeHtml(p.permission)} <span class="hint">(${escapeHtml(p.applies_to)})</span></div>${pCites ? `<div class="perm-cites">${pCites}</div>` : ""}</li>`;
+        }).join("")}</ul></div>`
+      : "";
     const left = `<div>
       <div class="head">
-        <h2>${escapeHtml(card.id)} — ${escapeHtml(card.name)}</h2>
-        <span class="pill">${escapeHtml(card.strength)}</span>
-        <span class="pill ${card.black_box ? "bb" : ""}">${card.black_box ? "Black box" : "Internal"}</span>
-        <span class="pill ${isOut ? "oos" : ""}">${isOut ? "Out of scope" : "In scope"}</span>
-        <span class="pill ${status}">${escapeHtml(REQUIREMENTS.words[status] || status)}</span>
-        <span class="hint">${place}</span>
+        <h2>${escapeHtml(card.id)}: ${escapeHtml(card.name)}</h2>
+        <span class="pill">${escapeHtml(strengthLabel)}</span>
+        <span class="pill ${card.black_box ? "bb" : ""}">${card.black_box ? "Black box" : "White box"}</span>
+        ${status !== "unreviewed" ? `<span class="pill ${status}">${escapeHtml(REQUIREMENTS.words[status] || status)}</span>` : ""}
+        <button type="button" id="toggle-scope" class="scope-toggle ${isOut ? "oos" : ""}" role="switch" aria-checked="${!isOut}" title="Toggle verification scope"><span class="track"></span>${isOut ? "Out of scope" : "In scope"}</button>
       </div>
-      <div class="tools">
-        <button type="button" id="toggle-scope" class="${isOut ? "on" : ""}">${isOut ? "Move to In scope" : "Mark Out of scope"}</button>
-      </div>
-      <div class="req-box"><pre class="req-rule">${escapeHtml(card.rule)}</pre></div>
-      <div class="req-grid">
-        <div class="req-kv"><b>When</b>${escapeHtml(card.when)}</div>
-        <div class="req-kv"><b>Passes</b>${escapeHtml(card.passes)}</div>
-        <div class="req-kv"><b>Watches</b>${escapeHtml(card.watches)}</div>
-        ${card.internal.length ? `<div class="req-kv"><b>Internal state</b><div class="chips">${card.internal.map((x) => `<span class="chip">${escapeHtml(x)}</span>`).join("")}</div></div>` : ""}
-        ${card.parameters.length ? `<div class="req-kv"><b>Parameters (coverage)</b><div class="chips">${card.parameters.map((x) => `<span class="chip">${escapeHtml(x)}</span>`).join("")}</div></div>` : ""}
-        ${scopeReason}
-        ${rejReason}
-      </div>
-      <h3>Citations (click to jump in PDF)</h3>
-      <div class="chips">${citesHtml}</div>
-      ${preview}
+      <div class="req-box"><pre class="req-rule" style="font-weight:600">${escapeHtml(card.rule)}</pre></div>
+      <h3>Verification</h3>
+      <dl class="spec-dl">${rows.join("")}</dl>
+      ${whiteBox}
       ${perms}
-      <p class="hint">✓ Accept / ✗ Reject judge faithfulness to the Specification. Use the scope button above to mark whether this Requirement is in your current verification scope.</p>
+      <h3>Cited passages</h3>
+      <div class="cite-list">${citeListHtml(card.citations)}</div>
     </div>`;
     return `${gateBannerHtml()}<div class="sides">${left}${pdfPaneHtml()}</div>`;
   },
@@ -779,10 +825,7 @@ const REQUIREMENTS = {
         payload.rejection_reason = existing.rejection_reason || "";
         payload.review_note = existing.review_note || "";
       }
-      if (await tab.store(payload)) {
-        flash(`${card.id} marked ${nextScope === "out_of_scope" ? "out of scope" : "in scope"}`);
-        render();
-      }
+      if (await tab.store(payload)) render();
     };
   },
   accept(card) {
@@ -796,11 +839,22 @@ const REQUIREMENTS = {
       scope_reason: (v && v.scope_reason !== undefined ? v.scope_reason : card.scope_reason) || "",
     };
   },
+  unaccept(card) {
+    const v = tab.verdict(card);
+    return {
+      id: card.id,
+      status: "needs_review",
+      rejection_reason: "",
+      review_note: "",
+      scope: (v && v.scope) || card.scope || "in_scope",
+      scope_reason: (v && v.scope_reason !== undefined ? v.scope_reason : card.scope_reason) || "",
+    };
+  },
   said: (v) => `${v.id} accepted`,
 };
 
 const QUESTIONS = {
-  id: "questions", title: "Open Questions", nouns: "open questions", file: "questions-review.json",
+  id: "questions", title: "Questions", nouns: "questions", file: "questions-review.json",
   wide: true, stage: 2,
   filters: [
     ["todo", "Unanswered", (c, s) => s === "unreviewed"],
@@ -809,8 +863,9 @@ const QUESTIONS = {
   ],
   key: (c) => c.question,
   verdictKey: (v) => v.question,
-  status: (c, v) => (v.answer && v.answer.trim()) ? "verified" : "unreviewed",
-  words: { verified: "answered", wrong: "unanswered", unreviewed: "open" },
+  status: (c, v) => (v.accepted && ((v.answer || c.answer || "").trim())) ? "verified" : "unreviewed",
+  canAccept: (c, v) => Boolean(((v && v.answer) || c.answer || "").trim()),
+  words: { verified: "accepted", wrong: "unanswered", unreviewed: "open" },
   settled: ["verified"],
   enter(card) {
     const first = card.citations[0];
@@ -818,27 +873,23 @@ const QUESTIONS = {
     pdfState.page = (first && first.page) || 1;
     pdfState.boxes = (first && first.boxes) || [];
   },
-  html(card, verdict, status, place) {
-    const active = card.citations[pdfState.activeCite] || card.citations[0];
-    const citesHtml = card.citations.map((c, i) =>
-      `<button type="button" class="cite-btn ${i === pdfState.activeCite ? "active" : ""}" data-cite="${i}">${escapeHtml(c.id)} · p.${c.page}</button>`
-    ).join("");
-    const preview = active && active.text
-      ? `<div class="cite-preview"><b>${escapeHtml(active.id)} (p. ${active.page}):</b> ${escapeHtml(active.text)}</div>` : "";
+  html(card, verdict, status) {
+    const contextBox = card.context
+      ? `<h3>Context</h3><div class="req-box"><pre class="req-rule">${escapeHtml(card.context)}</pre></div>`
+      : "";
     const answer = (verdict && verdict.answer) || card.answer || "";
     const answerBox = answer
-      ? `<h3>Agreed answer</h3><div class="req-box"><pre class="req-rule">${escapeHtml(answer)}</pre></div>`
-      : `<p class="hint">Click ✗ Reject to discuss this question with the agent in your terminal; the agreed answer will appear here live.</p>`;
+      ? `<h3>Answer</h3><div class="req-box"><pre class="req-rule">${escapeHtml(answer)}</pre></div>`
+      : "";
     const left = `<div>
       <div class="head">
-        <h2>Question #${card.index}</h2>
-        <span class="pill ${status}">${escapeHtml(QUESTIONS.words[status] || status)}</span>
-        <span class="hint">${place}</span>
+        <h2>Question ${card.index}</h2>
+        ${status !== "unreviewed" ? `<span class="pill ${status}">${escapeHtml(QUESTIONS.words[status] || status)}</span>` : ""}
       </div>
-      <div class="req-box"><pre class="req-rule">${escapeHtml(card.question)}</pre></div>
-      <h3>Citations (click to jump in PDF)</h3>
-      <div class="chips">${citesHtml}</div>
-      ${preview}
+      <div class="req-box"><pre class="req-rule" style="font-weight:600">${escapeHtml(card.question)}</pre></div>
+      ${contextBox}
+      <h3>Cited passages</h3>
+      <div class="cite-list">${citeListHtml(card.citations)}</div>
       ${answerBox}
     </div>`;
     return `${gateBannerHtml()}<div class="sides">${left}${pdfPaneHtml()}</div>`;
@@ -847,55 +898,62 @@ const QUESTIONS = {
   accept(card) {
     const v = tab.verdict(card);
     const answer = ((v && v.answer) || card.answer || "").trim();
-    if (!answer) {
-      flash("No answer recorded yet: click ✗ Reject to discuss and record one in your terminal.");
-      return null;
-    }
-    return { question: card.question, answer };
+    if (!answer) return null;
+    return { question: card.question, answer, accepted: true };
+  },
+  unaccept(card) {
+    const v = tab.verdict(card);
+    const answer = ((v && v.answer) || card.answer || "").trim();
+    return { question: card.question, answer, accepted: false };
   },
   said: () => "Answer accepted",
 };
 
 // ---------------------------------------------------------------------------
 // The page around the tabs.
-const tabs = [FIGURES, TABLES, FORMULAS, TEXTS, REQUIREMENTS, QUESTIONS].map((kind) => new Tab(kind));
+const tabs = [FIGURES, TABLES, FORMULAS, TEXTS, QUESTIONS, REQUIREMENTS].map((kind) => new Tab(kind));
 let tab = tabs.find((t) => `#${t.kind.id}` === location.hash) || tabs[0];
 
 function show(next) {
   tab = next;
   tab.entered = null;
   history.replaceState(null, "", `#${tab.kind.id}`);
-  $("filter").innerHTML = tab.kind.filters.map(([value, label]) => `<option value="${value}">${label}</option>`).join("");
-  $("filter").value = tab.filter;
   render();
   window.scrollTo(0, 0);
 }
 
 function render() {
   const { kind, cards, served } = tab;
-  const s1 = tabs.filter((t) => t.kind.stage !== 2);
-  const s2 = tabs.filter((t) => t.kind.stage === 2);
-  const btn = (t) => `<button type="button" data-tab="${t.kind.id}" class="${t === tab ? "on" : ""}">${t.kind.title} ${t.settled()}/${t.cards.length}</button>`;
-  $("tabs").innerHTML = `<span class="stage-lbl">1. Conversion</span>${s1.map(btn).join("")}<span class="stage-sep"></span><span class="stage-lbl">2. Requirements</span>${s2.map(btn).join("")}`;
+  const btn = (t) => {
+    const state = !t.cards.length ? "" : t.settled() === t.cards.length ? "complete" : "todo";
+    const cls = [state, t === tab ? "on" : ""].filter(Boolean).join(" ");
+    return `<button type="button" data-tab="${t.kind.id}" class="${cls}">${t.kind.title} ${t.settled()}/${t.cards.length}</button>`;
+  };
+  const needsReview = tabs.filter((t) => t.cards.length > 0 && t.settled() < t.cards.length);
+  const reviewed = tabs.filter((t) => t.cards.length > 0 && t.settled() === t.cards.length);
+  const empty = tabs.filter((t) => !t.cards.length);
+  const group = (label, list) => list.length
+    ? `<div class="nav-group"><span class="nav-lbl">${label}</span><div class="nav-row">${list.map(btn).join("")}</div></div>`
+    : "";
+  $("tabs").innerHTML = group("Needs review", needsReview) + group("Reviewed", reviewed) + group("Not generated", empty);
   $("tabs").querySelectorAll("button[data-tab]").forEach((button) => {
     button.onclick = () => show(tabs.find((t) => t.kind.id === button.dataset.tab));
   });
-  const stale = tab.count("stale");
-  $("progress").textContent = `${tab.count("verified")} of ${cards.length} ${tab.word("verified")} · ${tab.count("wrong")} ${tab.word("wrong")}${stale ? ` · ${stale} to recheck` : ""}`;
-  $("bar").firstElementChild.style.width = `${cards.length ? (100 * tab.settled()) / cards.length : 0}%`;
   $("mode").textContent = served
-    ? "Live review server connected — ✓ Accept saves immediately, ✗ Reject opens discussion in your terminal."
+    ? ""
     : `Opened from disk: verdicts stay in this browser until you save them.${tab.unsaved ? " Unsaved changes." : ""}`;
+  $("mode").style.display = served ? "none" : "block";
   $("save").style.display = served ? "none" : "inline-block";
   $("finish").style.display = served ? "inline-block" : "none";
+  const allDone = needsReview.length === 0 && reviewed.length > 0;
+  $("finish").textContent = allDone ? "Finish review" : "Pause review";
+  $("finish").className = allDone ? "ready" : "";
 
   const list = tab.shown();
   const main = $("card");
   main.className = kind.wide ? "wide" : "";
   if (!list.length) {
-    main.innerHTML = !cards.length ? `<div class="done"><h2>No ${kind.nouns} to review yet</h2><p>Run bvp-convert, then bvp-review.</p></div>`
-      : tab.filter === "todo" ? `<div class="done"><h2>Nothing left to review</h2><p>All ${cards.length} ${kind.nouns} are ${kind.settled.map((s) => tab.word(s)).join(" or ")}.</p></div>`
-      : `<div class="done"><h2>No ${kind.nouns} match this filter</h2></div>`;
+    main.innerHTML = `<div class="done"><h2>No ${kind.nouns} to review yet</h2><p>Run bvp-convert, then bvp-review.</p></div>`;
     return;
   }
   tab.position = Math.max(0, Math.min(tab.position, list.length - 1));
@@ -909,6 +967,12 @@ function render() {
     ? `<div class="discuss-banner">💬 <b>Discussing in your terminal</b> — tell the agent what looks wrong. This card updates live as edits are applied; click <b>✓ Accept</b> once you're happy.</div>`
     : "";
   main.innerHTML = activeDiscuss + kind.html(card, tab.verdict(card), tab.status(card), `${tab.position + 1} of ${list.length} shown`);
+  const isAccepted = Boolean(kind.unaccept && tab.status(card) === "verified");
+  const hideAccept = Boolean(kind.canAccept && !kind.canAccept(card, tab.verdict(card)) && !isAccepted);
+  document.querySelector("footer").classList.toggle("single", hideAccept);
+  $("correct").textContent = isAccepted ? "✗ Un-accept" : "✓ Accept";
+  $("correct").className = isAccepted ? "accepted" : "";
+  $("correct").title = isAccepted ? "Move back to needs review" : "";
   kind.bind(card);
 }
 
@@ -917,7 +981,6 @@ async function commit(verdict) {
   const from = tab;
   if (!(await from.store({ ...verdict, reviewed_at: new Date().toISOString() }))) return;
   if (discussing && discussing.tab === from.kind.id && String(discussing.key) === String(from.kind.verdictKey(verdict))) discussing = null;
-  flash(from.kind.said(verdict));
   const card = from.card();
   from.go(from.position + (card && from.kind.key(card) === from.kind.verdictKey(verdict) ? 1 : 0));
   render();
@@ -940,11 +1003,10 @@ async function requestReject(card) {
     return;
   }
   discussing = { tab: tab.kind.id, key };
-  flash("Sent to agent — discuss in your terminal.");
   render();
 }
 
-async function refreshFromServer() {
+async function refreshFromServer(silent = false) {
   const response = await fetch("api/cards").catch(() => null);
   if (!response || !response.ok) return;
   const data = await response.json();
@@ -964,11 +1026,11 @@ async function refreshFromServer() {
   }
   tab.entered = null;
   render();
-  flash("Updated from agent.");
 }
 
 function connectLiveEvents() {
   if (!tabs.some((t) => t.served) || typeof EventSource === "undefined") return;
+  refreshFromServer(true);
   let initial = true;
   const es = new EventSource("api/events");
   es.onmessage = () => {
@@ -977,10 +1039,14 @@ function connectLiveEvents() {
   };
 }
 
-function decide(accept) {
+async function decide(accept) {
   const card = tab.card();
   if (!card) return;
   if (!accept) { requestReject(card); return; }
+  if (tab.kind.unaccept && tab.status(card) === "verified") {
+    if (await tab.store({ ...tab.kind.unaccept(card), reviewed_at: new Date().toISOString() })) render();
+    return;
+  }
   const verdict = tab.kind.accept(card);
   if (verdict) commit(verdict);
 }
@@ -991,14 +1057,19 @@ $("correct").onclick = () => decide(true);
 $("wrong").onclick = () => decide(false);
 $("prev").onclick = () => step(-1);
 $("next").onclick = () => step(1);
-$("filter").onchange = () => { tab.filter = $("filter").value; tab.go(0); render(); };
 $("save").onclick = () => { tab.save(); render(); };
 $("finish").onclick = async () => {
+  const paused = tabs.some((t) => t.cards.length > 0 && t.settled() < t.cards.length);
   try {
-    await fetch("api/done", { method: "POST" });
-    $("card").innerHTML = `<div class="done"><h2>Review session finished</h2><p>All verdicts were saved. You can close this tab and return to your agent.</p></div>`;
+    await fetch("api/done", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ paused }),
+    });
+    $("card").innerHTML = paused
+      ? `<div class="done"><h2>Review paused</h2><p>Your progress is saved. You can close this tab and resume anytime.</p></div>`
+      : `<div class="done"><h2>Review finished</h2><p>All verdicts were saved. You can close this tab and return to your terminal.</p></div>`;
     $("finish").disabled = true;
-    flash("Handed back to agent.");
   } catch (_) {
     flash("Could not reach the review server.");
   }

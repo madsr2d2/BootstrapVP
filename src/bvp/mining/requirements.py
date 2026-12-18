@@ -68,17 +68,19 @@ class DerivedRequirement(_Cites):
     strength: NormativeLevel
     watches: NonBlank
     """What the checker compares with what."""
-    internal: list[NonBlank]
+    white_box_signals: list[NonBlank] = Field(
+        validation_alias=AliasChoices("white_box_signals", "internal")
+    )
     """Those of the watched things that no interface of the design shows."""
-    when: NonBlank
-    passes: NonBlank
-    parameters: list[NonBlank]
+    trigger: NonBlank = Field(validation_alias=AliasChoices("trigger", "when"))
+    expected: NonBlank = Field(validation_alias=AliasChoices("expected", "passes"))
+    coverage: list[NonBlank] = Field(validation_alias=AliasChoices("coverage", "parameters"))
     """What a test varies, each with its values: the checker's coverage list. Full coverage is
     every combination the rule allows. Suggestions, not the Specification's words."""
 
     @property
     def black_box(self) -> bool:
-        return not self.internal
+        return not self.white_box_signals
 
 
 class DerivedPermission(_Cites):
@@ -94,6 +96,7 @@ class OpenQuestion(_Cites):
     """A point the Specification leaves unclear."""
 
     question: NonBlank
+    context: str = ""
 
 
 class Uncited(BaseModel):
@@ -156,6 +159,7 @@ class KeptQuestion(OpenQuestion):
     model_config = ConfigDict(extra="forbid")
 
     answer: str = ""
+    accepted: bool = False
 
 
 class KeptUncited(Uncited):
@@ -313,7 +317,7 @@ def _alike(one: DerivedRequirement, other: DerivedRequirement) -> float:
 
 
 def _wording(requirement: DerivedRequirement) -> list[str]:
-    return re.findall(r"\w+", f"{requirement.name} {requirement.passes}".lower())
+    return re.findall(r"\w+", f"{requirement.name} {requirement.expected}".lower())
 
 
 def _update(old: Requirement, new: GroundedRequirement, notes: list[tuple[str, str]]) -> Requirement:

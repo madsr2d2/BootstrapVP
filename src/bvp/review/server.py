@@ -82,12 +82,17 @@ class _LiveState:
             self.version += 1
             self.cond.notify_all()
 
-    def push_done(self) -> None:
+    def push_done(self, *, paused: bool = False) -> None:
         with self.cond:
             self.discussing = None
-            self.agent_events.append({"event": "done"})
+            self.agent_events.append({"event": "done", "paused": paused})
             self.version += 1
             self.cond.notify_all()
+
+    def acknowledge_own_write(self) -> None:
+        """Update watched mtimes after the server's own browser-initiated write."""
+        with self.cond:
+            self._mtimes = self._snapshot_mtimes()
 
     def clear_discussing_if(self, tab_id: str, key: str) -> None:
         with self.cond:
@@ -258,7 +263,13 @@ class _ReviewHandler(SimpleHTTPRequestHandler):
     def do_POST(self) -> None:
         path = self.path.split("?", 1)[0]
         if path == "/api/done":
-            self.state.push_done()
+            paused = False
+            if int(self.headers.get("Content-Length", "0") or 0) > 0:
+                payload = self._read_json_body()
+                if payload is None:
+                    return
+                paused = bool(payload.get("paused", False))
+            self.state.push_done(paused=paused)
             self._reply(200, "done")
             def _stop() -> None:
                 time.sleep(0.05)
@@ -301,6 +312,7 @@ class _ReviewHandler(SimpleHTTPRequestHandler):
                 self._reply(409, "it changed since this page was made; reload")
                 return
             tab.record(verdict)
+            self.state.acknowledge_own_write()
         if getattr(verdict, "status", "settled") is not None:
             verdict_key = next(
                 (str(getattr(verdict, attr)) for attr in ("id", "key", "number", "fingerprint", "question") if hasattr(verdict, attr)),

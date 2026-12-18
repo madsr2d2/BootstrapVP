@@ -104,8 +104,23 @@ def _format_reject_event(event: dict) -> str:
     tab = event.get("tab", "")
     key = event.get("key", "")
     card = event.get("card") or {}
-    lines = [f"REJECTED [{tab}] {key}"]
-    for field in ("name", "caption", "page", "clause_id", "strength", "rule", "when", "passes", "watches", "latex", "question", "text"):
+    lines = [f"DISCUSS [{tab}] {key}"]
+    for field in (
+        "name",
+        "caption",
+        "page",
+        "clause_id",
+        "strength",
+        "rule",
+        "trigger",
+        "expected",
+        "coverage",
+        "white_box_signals",
+        "latex",
+        "question",
+        "context",
+        "text",
+    ):
         value = card.get(field)
         if value not in (None, "", []):
             lines.append(f"  {field}: {value}")
@@ -142,7 +157,10 @@ def wait_main(argv: list[str] | None = None) -> int:
         return 2
 
     if event.get("event") == "done":
-        print("Review session finished.")
+        if event.get("paused"):
+            print("Review paused (unreviewed items remain).")
+        else:
+            print("Review session finished.")
         return 0
     if event.get("event") == "reject":
         print(_format_reject_event(event))

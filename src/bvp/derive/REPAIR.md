@@ -12,12 +12,12 @@ The rules of the other Requirements are given so that you do not repeat them or 
 
 Keep the size: what one pass sentence judges by one comparison, with cases that differ only in a parameter, is one Requirement. Add a missing case to the Requirement whose pass sentence judges it.
 
-`rule` holds the whole rule and its fixed tables; `watches` what is compared with what; `internal` the watched things not visible at an interface; `when` only the situation; `passes` only the outcome; `parameters` only what a test varies, each with a short, closed list of values, since full coverage is every combination of them.
+`rule` holds the whole rule and its fixed tables; `watches` what is compared with what; `white_box_signals` the watched things not visible at an interface; `trigger` only the situation; `expected` only the outcome; `coverage` only what a test varies, each with a short, closed list of values, since full coverage is every combination of them.
 
 Answer only this JSON. Give changed and new Requirements whole, in the form you received, a new one with the next free ID; leave the unchanged ones out. Give `permissions` only if one of them changes, and then all of them.
 
 {"decisions": [{"finding": 1, "accept": true, "reason": "..."}],
- "changed": [{"id": "R1", "name": "...", "rule": "...", "strength": "...", "watches": "...", "internal": ["..."], "when": "...", "passes": "...", "parameters": ["..."], "from": ["4.2-1"]}],
+ "changed": [{"id": "R1", "name": "...", "rule": "...", "strength": "...", "watches": "...", "white_box_signals": ["..."], "trigger": "...", "expected": "...", "coverage": ["..."], "from": ["4.2-1"]}],
  "removed": ["R4"],
  "permissions": [{"permission": "...", "applies_to": "...", "requirements": ["R2"], "from": ["4.2-3"]}],
- "new_questions": [{"question": "...", "from": ["4.2-2"]}]}
+ "new_questions": [{"question": "...", "context": "...", "from": ["4.2-2"]}]}

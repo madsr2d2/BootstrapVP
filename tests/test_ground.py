@@ -306,7 +306,7 @@ def test_a_permission_names_the_requirements_whose_checkers_must_allow_it(derivi
 def test_open_questions_are_kept_and_may_cite_an_informative_passage(deriving):
     deriving.chunks(clause("6.2", "It shall close.", block("NOTE Slowly.", informative=True)))
     deriving.ground(requirement("6.2-1"), questions=[{"question": "How slowly?", "from": ["6.2-N1"]}])
-    assert deriving.file()["question"] == [{"question": "How slowly?", "from": ["6.2-N1"], "answer": ""}]
+    assert deriving.file()["question"] == [{"question": "How slowly?", "context": "", "from": ["6.2-N1"], "answer": "", "accepted": False}]
 
 
 # -- Deriving again ---------------------------------------------------------------------
@@ -435,7 +435,7 @@ def test_any_text_survives_the_file(deriving):
     deriving.chunks(clause("6.2", "It shall stop."))
     deriving.ground(requirement("6.2-1", rule=text, internal=[text]))
     [kept] = deriving.kept()
-    assert kept["rule"] == text and kept["internal"] == [text]
+    assert kept["rule"] == text and kept["white_box_signals"] == [text]
     assert '\n"""' not in deriving.requirements.read_text()  # no line is added at the end
 
 

@@ -39,12 +39,12 @@ For a lift:
 
 - **rule**: the whole rule, in the fewest words that keep every condition, exception, limit and direction. A fixed table, such as a coding or a mapping, belongs here, one row per line.
 - **watches**: what the checker looks at, and what it compares that with. Nouns only.
-- **internal**: those of the watched things that cannot be seen at an interface of the design, such as a counter, a state, or the fact that the design has detected something. Empty only if a test bench that sees nothing but the interfaces can judge the rule. Prefer what can be seen: where the chunk or its context gives the internal thing an effect at an interface, watch that effect.
-- **when**: the situation that triggers the check, in one sentence. Leave out what is expected.
-- **passes**: the expected outcome, in one sentence. Leave out the situation and the reasons; `rule` and `when` have them.
-- **parameters**: what a test varies, each with its values. This is the coverage list of the checker: full coverage is every combination of values that the rule allows. So give each parameter a short, closed list of values that could fail differently, such as each case of the rule, the limits of a range and one value between them. Say where a value goes only with some values of another parameter. Leave out what cannot change the outcome. What is fixed belongs in the rule.
+- **white_box_signals**: those of the watched things that cannot be seen at an interface of the design, such as a counter, a state, or the fact that the design has detected something. Empty only if a test bench that sees nothing but the interfaces can judge the rule. Prefer what can be seen: where the chunk or its context gives the internal thing an effect at an interface, watch that effect.
+- **trigger**: the situation that triggers the check, in one sentence. Leave out what is expected.
+- **expected**: the expected outcome, in one sentence. Leave out the situation and the reasons; `rule` and `trigger` have them.
+- **coverage**: what a test varies, each with its values. This is the coverage list of the checker: full coverage is every combination of values that the rule allows. So give each parameter a short, closed list of values that could fail differently, such as each case of the rule, the limits of a range and one value between them. Say where a value goes only with some values of another parameter. Leave out what cannot change the outcome. What is fixed belongs in the rule.
 
-For the door: watches "door position, against the time since the request"; internal none; when "a request arrives while the lift stands still"; passes "the door is closed within 5 s"; parameters "floor (lowest, one between, highest); supply (steady, dipping)".
+For the door: watches "door position, against the time since the request"; white_box_signals none; trigger "a request arrives while the lift stands still"; expected "the door is closed within 5 s"; coverage "floor (lowest, one between, highest); supply (steady, dipping)".
 
 ## Plan before you write
 
@@ -55,6 +55,16 @@ A Requirement once written is hard to extend, so settle the set first:
 3. `requirements`: write one Requirement for each checker of the plan, in its order.
 4. `uncited`: list every numbered sentence that no Requirement or permission cites, each with the reason in a few words. A sentence that limits what a design does needs a Requirement, also when it has none of the binding words.
 
+## Open questions
+
+Write an entry in `questions` only when an ambiguity, contradiction, or missing detail prevents writing a sharp checker without guessing:
+
+- **One decision per question** — never bundle two unrelated questions together, and never write a bare observation ("X is not specified") without asking what decision is needed.
+- **Write for a human engineer:** do **not** put raw sentence IDs (like `6.4.1-3..6.4.1-6`) inside `question` or `context` — put those in `from`. Refer to Clauses, Tables, and Figures by readable name (e.g. "Clause 6.4.1 vs Figure 3").
+- **Split `question` and `context`:**
+  - `question`: one short, scannable question naming the concrete decision and options (e.g. *"Should verification treat time-stamping as mandatory, optional, or out of scope?"*).
+  - `context`: 1–2 plain sentences stating what conflicts or is missing in the spec (e.g. *"Clause 6.4.1 states the LLC sub-layer shall provide time-stamping, whereas Clause 6.2 treats it as optional (constant 0 when unsupported)."*).
+
 ## Answer
 
 Only this JSON, in this order:
@@ -62,8 +72,8 @@ Only this JSON, in this order:
 Requirements count from R1, in the order of the list.
 
 {"draft": [{"n": 1, "behaviour": "...", "strength": "...", "from": ["4.2-1"]}],
- "plan": [{"passes": "the one pass sentence", "draft": [1, 4]}],
- "requirements": [{"name": "...", "rule": "...", "strength": "...", "watches": "...", "internal": ["..."], "when": "...", "passes": "...", "parameters": ["..."], "from": ["4.2-1", "Table 2", "Figure 3"]}],
+ "plan": [{"expected": "the one expected outcome", "draft": [1, 4]}],
+ "requirements": [{"name": "...", "rule": "...", "strength": "...", "watches": "...", "white_box_signals": ["..."], "trigger": "...", "expected": "...", "coverage": ["..."], "from": ["4.2-1", "Table 2", "Figure 3"]}],
  "permissions": [{"draft": [3], "permission": "...", "applies_to": "...", "requirements": ["R2"], "from": ["4.2-3"]}],
  "uncited": [{"sentence": "4.2-9", "why": "..."}],
- "questions": [{"question": "...", "from": ["4.2-2"]}]}
+ "questions": [{"question": "...", "context": "...", "from": ["4.2-2"]}]}

@@ -126,6 +126,7 @@ class QuestionVerdict(BaseModel):
 
     question: str
     answer: str = ""
+    accepted: bool = False
 
 
 def requirement_tab(path: Path) -> ReviewTab[RequirementVerdict]:
@@ -196,9 +197,9 @@ def question_tab(path: Path) -> ReviewTab[QuestionVerdict]:
 
     def load() -> list[QuestionVerdict]:
         return [
-            QuestionVerdict(question=q.question, answer=q.answer)
+            QuestionVerdict(question=q.question, answer=q.answer, accepted=q.accepted)
             for q in read_requirements(path).question
-            if q.answer.strip()
+            if q.answer.strip() or q.accepted
         ]
 
     def is_current(verdict: QuestionVerdict) -> bool:
@@ -208,7 +209,10 @@ def question_tab(path: Path) -> ReviewTab[QuestionVerdict]:
         file = read_requirements(path)
         for index, question in enumerate(file.question):
             if question.question == verdict.question:
-                file.question[index] = question.model_copy(update={"answer": verdict.answer.strip()})
+                ans = verdict.answer.strip()
+                file.question[index] = question.model_copy(
+                    update={"answer": ans, "accepted": bool(verdict.accepted and ans)}
+                )
                 break
         write_requirements(path, file)
 

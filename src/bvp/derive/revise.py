@@ -105,7 +105,7 @@ def main(argv: list[str] | None = None) -> int:
             for r in req_file.requirement
         ],
         "permissions": [p.model_dump(by_alias=True) for p in req_file.permission],
-        "questions": [q.model_dump(by_alias=True, exclude={"answer"}) for q in req_file.question],
+        "questions": [q.model_dump(by_alias=True, exclude={"answer", "accepted"}) for q in req_file.question],
         "uncited": [u.model_dump() for u in req_file.uncited],
     }
 

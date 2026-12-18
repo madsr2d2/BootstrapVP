@@ -55,8 +55,16 @@ from bvp.mining.requirements import (
 )
 from bvp.paths import resolve_workspace
 
+_LEGACY_FIELD_MAP: dict[str, str] = {
+    "cites": "from",
+    "when": "trigger",
+    "passes": "expected",
+    "parameters": "coverage",
+    "internal": "white_box_signals",
+}
 _ALLOWED_REQ_FIELDS = frozenset(
-    {"name", "rule", "strength", "watches", "internal", "when", "passes", "parameters", "from", "cites"}
+    {"name", "rule", "strength", "watches", "white_box_signals", "trigger", "expected", "coverage", "from"}
+    | set(_LEGACY_FIELD_MAP)
 )
 _PROTECTED_REQ_FIELDS = frozenset(
     {"id", "pages", "status", "rejection_reason", "review_note", "scope", "scope_reason"}
@@ -95,11 +103,13 @@ def _normalize_patch(patch: dict[str, object]) -> dict[str, object]:
     unknown = set(patch) - _ALLOWED_REQ_FIELDS
     if unknown:
         raise ValueError(f"Unknown Requirement field(s): {', '.join(sorted(unknown))}")
-    if "cites" in patch and "from" in patch:
-        raise ValueError("Pass either 'from' or 'cites', not both.")
-    if "cites" in patch:
-        return {("from" if k == "cites" else k): v for k, v in patch.items()}
-    return dict(patch)
+    out: dict[str, object] = {}
+    for k, v in patch.items():
+        canonical = _LEGACY_FIELD_MAP.get(k, k)
+        if canonical in out:
+            raise ValueError(f"Pass either '{canonical}' or its alias '{k}', not both.")
+        out[canonical] = v
+    return out
 
 
 def _ground_one(
@@ -369,7 +379,9 @@ def update_question(
         if idx is None:
             raise ValueError(f"Open Question not found: {question!r}")
 
-    req_file.question[idx] = req_file.question[idx].model_copy(update={"answer": answer.strip()})
+    req_file.question[idx] = req_file.question[idx].model_copy(
+        update={"answer": answer.strip(), "accepted": False}
+    )
     _commit_requirements(req_path, req_file)
     return req_file.question[idx].question
 

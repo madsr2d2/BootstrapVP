@@ -36,7 +36,7 @@ uv run pytest
 | :--- | :--- | :--- |
 | **Hand-written test plans** | Slow, drifts from the spec, easy to miss exceptions buried in footnotes or tables. | Reads whole neighbouring clauses with tables, figures, and cross-references, citing exact sentence/table/figure IDs. |
 | **Raw PDF → LLM** | Parsers silently drop table cells, mangle subscripts/polynomials, and hallucinate quotes. | Deterministic PDF-level table/formula rebuilds + character-level text traceability + visual human review gate before any LLM sees the spec. |
-| **Sentence-by-sentence mining** | Produces 1,000+ unusable fragments instead of checker-sized obligations. | Derives checker-sized Requirements (`rule`, `watches`, `internal`, `when`, `passes`, `parameters`), checked by a fresh-context Comparison pass. |
+| **Sentence-by-sentence mining** | Produces 1,000+ unusable fragments instead of checker-sized obligations. | Derives checker-sized Requirements (`rule`, `trigger`, `expected`, `coverage`, `white_box_signals`), checked by a fresh-context Comparison pass. |
 | **Traditional requirements tools** | Track tags (StrictDoc, Doorstop, ReqIF), but can't judge whether a checker actually enforces the spec. | Git-native `requirements.toml` designed for agent-driven testbench auditing ([ADR 0013](docs/adr/0013-testbench-auditing-is-skill-driven-and-tag-based.md)). |
 
 ---

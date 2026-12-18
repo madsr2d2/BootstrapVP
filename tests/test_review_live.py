@@ -78,14 +78,14 @@ def _setup_workspace(tmp_path: Path) -> tuple[Path, Path, Path]:
             requirement=[
                 Requirement(
                     id="R1", name="Closing", rule="The door closes in 5 s.", strength="SHALL",
-                    watches="door position", internal=[], when="A request arrives.",
-                    passes="Closed within 5 s.", parameters=[], cites=["6.2-1"], pages=[1],
+                    watches="door position", white_box_signals=[], trigger="A request arrives.",
+                    expected="Closed within 5 s.", coverage=[], cites=["6.2-1"], pages=[1],
                     status="needs_review",
                 ),
                 Requirement(
                     id="R2", name="Locking", rule="It locks within 2 s.", strength="SHALL",
-                    watches="lock state", internal=[], when="Door closed.",
-                    passes="Locked within 2 s.", parameters=[], cites=["6.2-2"], pages=[2],
+                    watches="lock state", white_box_signals=[], trigger="Door closed.",
+                    expected="Locked within 2 s.", coverage=[], cites=["6.2-2"], pages=[2],
                     status="accepted",
                 ),
             ],
@@ -191,7 +191,7 @@ def test_live_reject_wakes_waiter_and_refresh_updates_cards(tmp_path, capsys):
         waiter.join(timeout=5)
         assert wait_rc == [0]
         printed = capsys.readouterr().out
-        assert "REJECTED [requirements] R1" in printed
+        assert "DISCUSS [requirements] R1" in printed
 
         # GET /api/cards reflects the active discussion state.
         with urllib.request.urlopen(f"{base}/api/cards") as resp:

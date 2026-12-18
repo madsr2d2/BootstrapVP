@@ -22,7 +22,7 @@ Answer an open question only where a Requirement given here settles it, and name
 
 Only this JSON:
 
-{"groups": [{"of": ["a/R1", "b/R3"], "watches": "the one thing", "against": "the one thing", "passes": "the one pass sentence"}],
+{"groups": [{"of": ["a/R1", "b/R3"], "watches": "the one thing", "against": "the one thing", "expected": "the one expected outcome"}],
  "covered": [{"id": "b/R2", "by": ["a/R4", "b/R5"]}],
  "answered": [{"question": "a/Q2", "by": ["b/R1"], "answer": "..."}],
  "contradictions": [{"between": ["a/R1", "b/R2"], "what": "..."}]}

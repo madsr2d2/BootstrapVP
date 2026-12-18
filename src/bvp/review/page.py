@@ -415,7 +415,16 @@ def requirement_cards(
         cites_index = _citation_index(pdf, chunks_dir, conversion_dir)
     perms_by_req: dict[str, list[dict]] = {}
     for perm in file.permission:
-        entry = {"permission": perm.permission, "applies_to": perm.applies_to, "from": perm.cites}
+        perm_cites = [
+            cites_index.get(cid, {"id": cid, "page": 1, "text": "", "boxes": []})
+            for cid in perm.cites
+        ]
+        entry = {
+            "permission": perm.permission,
+            "applies_to": perm.applies_to,
+            "from": perm.cites,
+            "citations": perm_cites,
+        }
         for rid in perm.requirements:
             perms_by_req.setdefault(rid, []).append(entry)
 
@@ -444,11 +453,11 @@ def requirement_cards(
                 "strength": req.strength,
                 "rule": req.rule,
                 "watches": req.watches,
-                "internal": req.internal,
+                "white_box_signals": req.white_box_signals,
                 "black_box": req.black_box,
-                "when": req.when,
-                "passes": req.passes,
-                "parameters": req.parameters,
+                "trigger": req.trigger,
+                "expected": req.expected,
+                "coverage": req.coverage,
                 "pages": req.pages,
                 "citations": citations,
                 "permissions": perms_by_req.get(req.id, []),
@@ -481,12 +490,18 @@ def question_cards(
             cites_index.get(cid, {"id": cid, "page": 1, "text": "", "boxes": []})
             for cid in q.cites
         ]
-        verdict = {"question": q.question, "answer": q.answer} if q.answer.strip() else None
+        verdict = (
+            {"question": q.question, "answer": q.answer, "accepted": q.accepted}
+            if q.answer.strip() or q.accepted
+            else None
+        )
         cards.append(
             {
                 "index": idx,
                 "question": q.question,
+                "context": q.context,
                 "answer": q.answer,
+                "accepted": q.accepted,
                 "citations": citations,
                 "verdict": verdict,
             }
