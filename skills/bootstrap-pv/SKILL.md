@@ -67,9 +67,9 @@ Skip if `bvp/out/conversion/specification-profile.json` already exists for this 
    bvp chunks
    ```
 2. **Agree token caps with the user** before running any LLM calls: show the Chunk list, character/figure counts, and suggested caps (rule of thumb: 55,000–90,000 tokens per 15,000-character Chunk with figures, plus a join cap). Confirm `--harness` (`claude`, `agy`, `gemini`, or custom command) and `--model` if not already configured via `BVP_HARNESS` / `BVP_MODEL`.
-3. Derive each Chunk (resumable if a run stops at `--cap` with exit code 3):
+3. Derive Chunks (resumable if a run stops at `--cap` with exit code 3; `--jobs N` derives several at once):
    ```sh
-   bvp derive <number> --cap <tokens> [--harness <harness>] [--model <model>]
+   bvp derive <number> [<number> ... | all] [--jobs <n>] --cap <tokens> [--harness <harness>] [--model <model>]
    ```
 4. Join all derived Chunks into one deduplicated set:
    ```sh

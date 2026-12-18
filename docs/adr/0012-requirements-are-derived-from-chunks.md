@@ -74,6 +74,7 @@ The `bvp-derive` skill holds the three prompts and `derive.py`, which runs the l
 - **What code finds and a repair rejects is not repaired again.** It stays in the report, with the reason.
 - **A number no Requirement holds is not repaired, only reported.** On four Chunks of clause 6 every such finding the repair judged was an ordinal or the count of a list, and they made the repair dear. The same holds for numbers a merge loses from its parts: the one such finding was false and cost 26,000 tokens.
 - **A reply is kept under a fingerprint of what was asked**, so a stopped run goes on where it stopped. A call that could pass the token cap is not made. The estimate is generous, so a run may stop early, but not late.
+- **Several Chunks can be derived together** with `bvp derive <numbers|all> --jobs <n>`: each keeps its own output directory and cap, output lines are prefixed by Chunk number, and any failed Chunk is reported in the exit code.
 - **Tried on a Chunk the prompts had never seen** (6.6.12 of ISO 11898-1, 62 binding sentences): 18 Requirements, 14 of them black box, every binding sentence cited, one finding, accepted and repaired, 68,000 tokens.
 
 ## As built: the join (#24)

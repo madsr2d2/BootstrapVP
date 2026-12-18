@@ -11,6 +11,7 @@ import re
 import shlex
 import struct
 import subprocess
+import sys
 import tempfile
 import threading
 from collections.abc import Iterable, Sequence
@@ -24,6 +25,15 @@ from bvp.mining.references import clause_label
 from bvp.mining.requirements import GroundedSet
 
 HERE = Path(__file__).parent
+_PRINT_LOCK = threading.Lock()
+
+
+def say(message: str = "", *, error: bool = False) -> None:
+    """Print one line atomically, so parallel Chunks do not interleave mid-line."""
+    with _PRINT_LOCK:
+        print(message, file=sys.stderr if error else sys.stdout, flush=True)
+
+
 HARNESS = os.environ.get("BVP_HARNESS", "claude")
 DEFAULT_MODELS: dict[str, str] = {
     "claude": "claude-opus-5-5",
@@ -78,6 +88,8 @@ class Model:
     model: str
     harness: str = HARNESS
     step_models: dict[str, str] = field(default_factory=dict)
+    label: str = ""
+    """Prefix for lines printed during a parallel run, such as ``[010] ``."""
     _lock: threading.Lock = field(default_factory=threading.Lock, init=False, repr=False)
     _reserved: int = field(default=0, init=False, repr=False)
 
@@ -100,7 +112,7 @@ class Model:
             steps[path.name.split("-")[1]] = [a + b for a, b in zip(total, found, strict=True)]
         ordered = sorted(steps.items(), key=lambda item: -(item[1][1] + item[1][2]))
         return "\n".join(
-            f"  {step}: {n:.0f} calls, {into:.0f} tokens in, {out:.0f} out, ${price:.2f}"
+            f"{self.label}  {step}: {n:.0f} calls, {into:.0f} tokens in, {out:.0f} out, ${price:.2f}"
             for step, (n, into, out, price) in ordered
         )
 
@@ -138,7 +150,7 @@ class Model:
                 with self._lock:
                     self._reserved -= need
         reply = json.loads(kept.read_text())
-        print(f"{step}: {_tokens(reply)} tokens; {self.used()} of {self.cap} used")
+        say(f"{self.label}{step}: {_tokens(reply)} tokens; {self.used()} of {self.cap} used")
         try:
             return _extract_json(reply["result"])
         except ValueError as error:
@@ -605,14 +617,14 @@ class RequirementSet:
             lines += [f"# {heading}", "\n".join(f"- {item}" for item in items) or "None."]
         (out / "report.md").write_text("\n\n".join(lines) + "\n")
         black_box = sum(r.requirement.black_box for r in grounded.requirements)
-        print(
-            f"{title}: {len(grounded.requirements)} Requirements, {black_box} black box; "
+        say(
+            f"{self.model.label}{title}: {len(grounded.requirements)} Requirements, {black_box} black box; "
             f"{len(grounded.permissions)} Permissions; {len(grounded.questions)} open questions; "
             f"{len(findings)} findings left by code; {len(self.rejected)} rejected by the repair; "
             f"{len(self.unchecked)} changed after the last Comparison; {self.model.used()} tokens."
         )
-        print(self.model.by_step())
-        print(f"Wrote {out / 'report.md'} and {out / answer}")
+        say(self.model.by_step())
+        say(f"{self.model.label}Wrote {out / 'report.md'} and {out / answer}")
 
 
 def as_written(grounded: GroundedSet) -> dict[str, dict]:

@@ -1,6 +1,8 @@
-"""Derive the Requirements of one Chunk, check them and repair them, for the bvp-derive skill.
+"""Derive the Requirements of one or more Chunks, check them and repair them, for the
+bvp-derive skill.
 
     uv run python skills/bvp-derive/derive.py 010 --cap 90000
+    uv run bvp derive 001 002 003 --jobs 3 --cap 160000
 
 Each model call is a fresh ``claude -p`` without tools, settings or memory, so it sees the prompt and
 what it is given and nothing else. A reply is kept under a fingerprint of what was asked: running
@@ -13,6 +15,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -25,6 +28,7 @@ from bvp.derive.steps import (
     default_model,
     line,
     parse_step_models,
+    say,
 )
 
 from bvp.conversion.specification_profile import recorded_specification_profile
@@ -70,6 +74,69 @@ class Derivation(RequirementSet):
         return self.found_in(self.model.ask("compare", "\n\n".join(asked), figures, self.crops))
 
 
+def _resolve_chunks(directory: Path, requested: list[str]) -> list[tuple[str, Path]]:
+    """The Chunk entries in requested order, deduplicated; 'all' means every Chunk file."""
+    if "all" in requested:
+        if len(requested) > 1:
+            raise ValueError("Use either 'all' or Chunk numbers, not both.")
+        entries = [
+            (path.name.partition("-")[0], path)
+            for path in sorted(directory.glob("*.json"))
+        ]
+        if not entries:
+            raise ValueError(f"No Chunks in {directory}: run bvp-chunks first")
+        return entries
+    entries: list[tuple[str, Path]] = []
+    seen: set[Path] = set()
+    for value in requested:
+        matches = sorted(directory.glob(f"{value.zfill(3)}-*.json"))
+        if len(matches) != 1:
+            raise ValueError(f"No Chunk {value} in {directory}: run bvp-chunks first")
+        path = matches[0]
+        if path not in seen:
+            seen.add(path)
+            entries.append((path.name.partition("-")[0], path))
+    return entries
+
+
+def _derive_one(
+    path: Path,
+    args: argparse.Namespace,
+    profile,
+    label: str = "",
+) -> int:
+    chunk = Chunk.model_validate_json(path.read_text())
+    if not chunk.evidence:
+        say(f"{label}{chunk.name}: nothing in it binds, so there is nothing to derive.")
+        return 0
+    out = args.out / path.stem
+    out.mkdir(parents=True, exist_ok=True)
+    derivation = Derivation(
+        chunks=[chunk],
+        markdown=path.with_suffix(".md").read_text(),
+        crops=args.chunks,
+        citable=Citable([chunk], profile.normative_vocabulary),
+        model=Model(
+            out,
+            args.cap,
+            args.model or default_model(args.harness),
+            harness=args.harness,
+            step_models=parse_step_models(args.step_model),
+            label=label,
+        ),
+    )
+    try:
+        derivation.run()
+    except Stopped as stopped:
+        say(f"{label}Stopped: {stopped}", error=True)
+        if derivation.answer:
+            derivation.unfinished = True
+            derivation.report(chunk.name, out)
+        return 3
+    derivation.report(chunk.name, out)
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     ws = resolve_workspace()
     parser = argparse.ArgumentParser(
@@ -77,11 +144,23 @@ def main(argv: list[str] | None = None) -> int:
         description=__doc__,
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
-    parser.add_argument("chunk", help="the number of the Chunk, as its file in chunks/ is named")
-    parser.add_argument("--cap", type=int, required=True, help="tokens this Chunk may take in all")
+    parser.add_argument(
+        "requested_chunks",
+        nargs="+",
+        metavar="CHUNK",
+        help="Chunk number(s), as files in chunks/ are named, or 'all'",
+    )
+    parser.add_argument("--cap", type=int, required=True, help="tokens each Chunk may take in all")
+    parser.add_argument(
+        "--jobs",
+        type=int,
+        default=1,
+        metavar="N",
+        help="Chunks to derive at once (default: %(default)s)",
+    )
     parser.add_argument(
         "--harness", default=HARNESS,
-        help="agent harness: claude, agy, gemini, or a custom shell command (default: %(default)s)",
+        help="agent harness: claude, agy, gemini, opencode, or a custom shell command (default: %(default)s)",
     )
     parser.add_argument("--model", default=None, help="model ID (defaults to the harness's default)")
     parser.add_argument(
@@ -92,39 +171,35 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--conversion", type=Path, default=ws.conversion)
     parser.add_argument("--out", type=Path, default=ws.derive)
     args = parser.parse_args(argv)
+    if args.jobs < 1:
+        parser.error("--jobs must be at least 1")
+    if args.cap < 1:
+        parser.error("--cap must be at least 1")
 
-    paths = list(args.chunks.glob(f"{args.chunk.zfill(3)}-*.json"))
     profile = recorded_specification_profile(args.conversion)
-    if len(paths) != 1 or profile is None:
-        print(f"No Chunk {args.chunk} in {args.chunks}: run bvp-chunks first", file=sys.stderr)
+    if profile is None:
+        say(f"No Specification profile in {args.conversion}: run bvp-convert first", error=True)
         return 2
-    chunk = Chunk.model_validate_json(paths[0].read_text())
-    if not chunk.evidence:
-        print(f"{chunk.name}: nothing in it binds, so there is nothing to derive.")
-        return 0
-    out = args.out / paths[0].stem
-    ws.ensure_gitignore_for(out)
-    out.mkdir(parents=True, exist_ok=True)
-    derivation = Derivation(
-        chunks=[chunk],
-        markdown=paths[0].with_suffix(".md").read_text(),
-        crops=args.chunks,
-        citable=Citable([chunk], profile.normative_vocabulary),
-        model=Model(
-            out, args.cap, args.model or default_model(args.harness),
-            harness=args.harness, step_models=parse_step_models(args.step_model),
-        ),
-    )
     try:
-        derivation.run()
-    except Stopped as stopped:
-        print(f"Stopped: {stopped}", file=sys.stderr)
-        if derivation.answer:
-            derivation.unfinished = True
-            derivation.report(chunk.name, out)
-        return 3
-    derivation.report(chunk.name, out)
-    return 0
+        entries = _resolve_chunks(args.chunks, args.requested_chunks)
+    except ValueError as error:
+        say(str(error), error=True)
+        return 2
+    for _, path in entries:
+        ws.ensure_gitignore_for(args.out / path.stem)
+
+    if len(entries) == 1:
+        return _derive_one(entries[0][1], args, profile)
+
+    codes: list[int] = []
+    with ThreadPoolExecutor(max_workers=min(args.jobs, len(entries))) as pool:
+        futures = [
+            pool.submit(_derive_one, path, args, profile, f"[{chunk_id}] ")
+            for chunk_id, path in entries
+        ]
+        for future in as_completed(futures):
+            codes.append(future.result())
+    return 3 if any(code != 0 for code in codes) else 0
 
 
 if __name__ == "__main__":

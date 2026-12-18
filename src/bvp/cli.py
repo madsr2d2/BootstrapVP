@@ -39,7 +39,7 @@ Pipeline order (agent-free or agent-driven):
   3. bvp convert --pdf <pdf> --specification-profile bvp/profiles/<name>.toml
   4. bvp review --serve              # Stage 1 visual review (figures, tables, formulas, misses)
   5. bvp bundle && bvp chunks        # Prepare verified Clauses for extraction
-  6. bvp derive <chunk> --cap <tokens> --harness <claude|agy|gemini>
+  6. bvp derive <chunk> [chunk ... | all] [--jobs N] --cap <tokens> --harness <claude|agy|gemini|opencode>
      bvp join all --cap <tokens> --harness <claude|agy|gemini>
   7. bvp ground bvp/out/join/answer.json --of <chunks>
   8. bvp review --serve              # Stage 2 visual review (Requirements + PDF + model notes)

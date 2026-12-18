@@ -29,13 +29,15 @@ Done when the user has approved the Chunks and the caps.
 
 ## 3. Derive
 
-One Chunk at a time:
+One Chunk at a time, or several in parallel:
 
 ```sh
 bvp derive <number> --cap <tokens>
+bvp derive <number> <number> ... --jobs <n> --cap <tokens>
+bvp derive all --jobs <n> --cap <tokens>
 ```
 
-A run may take ten minutes. Exit code 3 means it stopped, at the cap or at a failed call, and says which. Every reply is kept, so the same command goes on from there. Raise the cap only with the user's consent. To derive a Chunk anew, give another `--out`: the kept replies are paid for, so leave them.
+Each Chunk keeps its own output directory, cap, and report. `--jobs` defaults to 1; parallel runs prefix each output line with the Chunk number. A run may take ten minutes. Exit code 3 means at least one Chunk stopped, at the cap or at a failed call, and says which. Every reply is kept, so the same command goes on from there. Raise the cap only with the user's consent. To derive a Chunk anew, give another `--out`: the kept replies are paid for, so leave them.
 
 Done when every Chunk has an `answer.json` and a `report.md` in `bvp/out/derive/` (or `out/derive/` in the BootstrapVP repo).
 

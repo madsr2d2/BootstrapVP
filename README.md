@@ -84,8 +84,9 @@ bvp bundle
 bvp chunks
 
 # 5. Derive & join Requirements using your preferred harness & model
-#    Supported harnesses: claude | agy | gemini | "<custom command>"
+#    Supported harnesses: claude | agy | gemini | opencode | "<custom command>"
 bvp derive 001 --cap 150000 --harness agy --model gemini-4-neon-medium
+bvp derive 002 003 --jobs 2 --cap 150000 --harness agy --model gemini-4-neon-medium
 bvp join all --cap 900000 --harness agy --step-model write=gemini-4-neon-low
 
 # 6. Ground into bvp/local/requirements.toml (single source of truth)

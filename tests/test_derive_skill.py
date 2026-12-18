@@ -2,6 +2,7 @@
 
 import json
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -175,6 +176,102 @@ def test_a_repair_can_delete_all_permissions(skill):
     done = skill.run(GOOD | {"permissions": [permission]}, finding("R1", "6.2-1"), reply, faithful("R1"))
     assert done.returncode == 0, done.stderr
     assert skill.answer()["permissions"] == []
+
+
+HARNESS = """#!{python}
+import fcntl, json, pathlib, re, sys, time
+root = pathlib.Path({root!r})
+request = json.loads(sys.stdin.read())
+state_path = root / "harness-state.json"
+lock_path = root / "harness.lock"
+
+def update(delta):
+    with open(lock_path, "a+") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        state = json.loads(state_path.read_text()) if state_path.exists() else {{"active": 0, "max": 0}}
+        state["active"] += delta
+        if delta > 0:
+            state["max"] = max(state["max"], state["active"])
+        state_path.write_text(json.dumps(state))
+        fcntl.flock(lock, fcntl.LOCK_UN)
+
+update(1)
+time.sleep(0.25)
+update(-1)
+prompt, text = request["system"], request["text"]
+if prompt.lstrip().startswith("# Derive"):
+    cite = re.search(r"\\[([A-Z]?\\d+(?:\\.\\d+)*-\\d+)\\]", text).group(1)
+    reply = {{"draft": [], "plan": [], "requirements": [{{
+        "name": "Rule", "rule": "The rule holds.", "strength": "SHALL",
+        "monitor": ["signal"], "white_box_signals": [], "trigger": "Always.",
+        "coverage": [], "from": [cite],
+    }}]}}
+elif prompt.lstrip().startswith("# Compare"):
+    ids = list(dict.fromkeys(re.findall(r'"id": "([^"]+)"', text)))
+    reply = {{"requirements": [{{"id": i, "faithful": True, "findings": []}} for i in ids]}}
+else:
+    reply = {{"decisions": [], "changed": [], "removed": [], "new_questions": []}}
+print(json.dumps(reply))
+"""
+
+
+def test_several_chunks_run_in_parallel_with_prefixed_output(tmp_path):
+    root = tmp_path
+    clauses = [
+        BundleClause(
+            clause_id="6.2", title="Doors", page_start=1, page_end=1, subclauses=[],
+            blocks=[BundleBlock(kind="text", markdown="The door shall close.", page=1, informative=False)],
+            figures=[],
+        ),
+        BundleClause(
+            clause_id="6.3", title="Lamps", page_start=1, page_end=1, subclauses=[],
+            blocks=[BundleBlock(kind="text", markdown="The lamp shall light.", page=1, informative=False)],
+            figures=[],
+        ),
+    ]  # fmt: skip
+    write_bundles({i: ClauseBundle(clause=c) for i, c in enumerate(clauses)}, root / "bundles")
+    record_specification_profile(ISO, root)
+    (root / "held-back.toml").write_text("clauses = []\n")
+    write_chunks([
+        "--bundles", str(root / "bundles"), "--conversion", str(root),
+        "--held-back", str(root / "held-back.toml"), "--out", str(root / "chunks"),
+        "--characters", "1",
+    ])  # fmt: skip
+    harness = root / "bin" / "parallel-harness"
+    harness.parent.mkdir()
+    harness.write_text(HARNESS.format(python=sys.executable, root=str(root)))
+    harness.chmod(0o755)
+
+    done = subprocess.run(
+        [
+            sys.executable, str(Path(__file__).resolve().parents[1] / "skills/bvp-derive/derive.py"),
+            "all", "--cap", "100000", "--jobs", "2",
+            "--harness", str(harness), "--model", "custom",
+            "--chunks", str(root / "chunks"), "--conversion", str(root),
+            "--out", str(root / "derive"),
+        ],
+        capture_output=True, text=True,
+    )  # fmt: skip
+
+    assert done.returncode == 0, done.stderr
+    state = json.loads((root / "harness-state.json").read_text())
+    assert state["max"] >= 2
+    assert "[001] derive:" in done.stdout and "[002] derive:" in done.stdout
+    assert sorted(p.parent.name for p in (root / "derive").glob("*/answer.json")) == [
+        "001-6.2", "002-6.3",
+    ]  # fmt: skip
+
+
+def test_derive_checks_all_requested_chunks_before_running_any(skill):
+    done = skill.run(GOOD, faithful("R1", "R2"), more=("--jobs", "2"))
+    assert done.returncode == 0, done.stderr
+    missing = skill.run_script(
+        "derive.py", "1", "999", "--cap", "100000", "--chunks", str(skill.root / "chunks"),
+        "--conversion", str(skill.root), "--out", str(skill.root / "derive-bad"),
+        replies=(GOOD, faithful("R1", "R2")),
+    )  # fmt: skip
+    assert missing.returncode == 2 and "No Chunk 999" in missing.stderr
+    assert not (skill.root / "derive-bad").exists()
 
 
 def test_extract_json_handles_trailing_braces_and_fences():
