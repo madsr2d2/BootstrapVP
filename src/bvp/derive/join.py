@@ -51,6 +51,50 @@ class Made:
     """Merged Requirements that are part of it now."""
 
 
+_QUESTION_STOP = frozenset(
+    "a an the of to for in on and or is are be must should may can what which how does do with "
+    "from as at by that this it its than then when where if not no only but any all each one two".split()
+)
+
+
+def _question_words(question: dict) -> set[str]:
+    text = f"{question.get('question', '')} {question.get('context', '')}".lower()
+    return {word for word in re.findall(r"[a-z0-9_.-]+", text) if len(word) > 1 and word not in _QUESTION_STOP}
+
+
+def consolidate_questions(questions: list[dict]) -> list[dict]:
+    """Merge open questions that ask the same decision from overlapping evidence.
+
+    A question reached from derive twice, or reported as a contradiction after the same
+    ambiguity was already asked, must not appear twice in review. Merge only when the
+    questions share citations and much of their wording; keep the first wording and union
+    the citations, so a reviewer sees one question per decision.
+    """
+    kept: list[dict] = []
+    for question in questions:
+        words = _question_words(question)
+        cites = set(question.get("from", []))
+        for index, old in enumerate(kept):
+            old_cites = set(old.get("from", []))
+            shared = cites & old_cites
+            smaller = min(len(cites), len(old_cites))
+            if not shared or not smaller or len(shared) / smaller < 0.5:
+                continue
+            old_words = _question_words(old)
+            union = words | old_words
+            if not union or len(words & old_words) / len(union) < 0.18:
+                continue
+            merged = dict(old)
+            merged["from"] = list(dict.fromkeys([*old.get("from", []), *question.get("from", [])]))
+            if not merged.get("context") and question.get("context"):
+                merged["context"] = question["context"]
+            kept[index] = merged
+            break
+        else:
+            kept.append(dict(question))
+    return kept
+
+
 @dataclass(kw_only=True)
 class Join(RequirementSet):
     """The joined set so far."""
@@ -408,6 +452,10 @@ class Join(RequirementSet):
         names = {i: r["name"] for i, r in (self.parts | self.names | self._by_id()).items()}
         return re.sub(r"\b(?:\d{3}/R|M)\d+\b", lambda m: f"\"{names[m[0]]}\"" if m[0] in names else m[0], text)
 
+    def consolidate_questions(self) -> None:
+        """Fold duplicate open questions into one per decision before writing."""
+        self.answer["questions"] = consolidate_questions(self.answer.get("questions", []))
+
     def write(self, title: str, out: Path) -> None:
         in_work = self.answer["questions"]
         self.answer["questions"] = [q | {"question": self._by_name(q["question"])} for q in in_work]
@@ -556,7 +604,8 @@ def main(argv: list[str] | None = None) -> int:
             join.write(", ".join(done), out)  # kept should a later step stop
         if len(folds) > 2:
             join.look_through()
-            join.write(", ".join(done), out)
+        join.consolidate_questions()
+        join.write(", ".join(done), out)
     except Stopped as why:
         stopped = why
     if stopped:

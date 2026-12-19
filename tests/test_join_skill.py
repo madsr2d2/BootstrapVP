@@ -350,3 +350,23 @@ def test_batched_write_handles_refusal_of_one_group(skill):
     assert done.returncode == 0, done.stderr
     assert skill.steps() == ["Match", "Write", "Compare"]
     assert set(skill.joined()) == {"M1", "001/R1", "001/R2", "002/R2"}
+
+
+def test_duplicate_open_questions_are_merged_before_review():
+    from bvp.derive.join import consolidate_questions
+
+    questions = [
+        {"id": "Q1", "question": "Must the door use one latch or may it use separate latches?",
+         "context": "Clause 1 requires one latch while Clause 2 permits separate latches.",
+         "from": ["1-1", "2-1"]},
+        {"id": "Q2", "question": "Are separate door latches permitted alongside one latch?",
+         "context": "Clause 1 requires one latch while Clause 2 permits separate latches.",
+         "from": ["1-1"]},
+        {"id": "Q3", "question": "What colour is the lamp?", "context": "The lamp colour is not stated.",
+         "from": ["1-1"]},
+        {"id": "Q4", "question": "How long does the door take to close?", "context": "No time is stated.",
+         "from": ["3-1"]},
+    ]  # fmt: skip
+    merged = consolidate_questions(questions)
+    assert [q["id"] for q in merged] == ["Q1", "Q3", "Q4"]
+    assert merged[0]["from"] == ["1-1", "2-1"]

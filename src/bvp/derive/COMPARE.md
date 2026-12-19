@@ -9,7 +9,7 @@ Report four kinds:
 - **lost**: a part of the cited text that a design could get wrong, and that the Requirement does not say. A part another Requirement says is not lost, also one of those listed as context.
 - **changed**: a value, bound, condition, direction or strength that differs from the text.
 - **added**: a claim that no cited sentence, Table or Figure says or implies.
-- **overlap**: two Requirements in this set make the same comparison and one can be written as cases, values or coverage of the other without losing a condition or exception. Report it on the narrower Requirement, naming the other in `requirement` and saying what to fold in `fix`. Do not report Requirements that need different comparisons or have exceptions of their own, and never merge away a binding condition or exception.
+- **overlap**: two Requirements in this set judge the same observable with the same pass/fail predicate and one can be written as cases, values, conditions or coverage of the other without losing a condition or exception. Report it on the narrower Requirement, naming the other in `requirement` and saying what to fold in `fix`. Do not report Requirements that watch a different observable or decide a different predicate just because they are related or share a topic, and never merge away a binding condition or exception.
 
 A citation `Clause 4.7` names a context Clause that defines something the rule relies on. The rule need not retell it, but must not contradict it. What a Requirement tells of a context Clause it does not cite is **added**.
 
