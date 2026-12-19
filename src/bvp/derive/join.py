@@ -113,18 +113,15 @@ class Join(RequirementSet):
 
     def _match(self, so_far: set[str]) -> None:
         requirements = self._by_id()
-        short = ("name", "strength", "monitor", "trigger")
-        legacy = {"trigger": "when"}
-        listed = [
-            {"id": i} | {k: requirements[i].get(k, requirements[i].get(legacy.get(k, ""), "")) for k in short}
-            for i in requirements
-            if i in so_far
-        ]
-        new = [
-            {"id": i, "clauses": sorted(self._clauses(r))} | {k: v for k, v in r.items() if k not in ("id", "from")}
-            for i, r in requirements.items()
-            if i not in so_far
-        ]
+
+        def full(item_id: str, requirement: dict) -> dict:
+            return {
+                "id": item_id,
+                "clauses": sorted(self._clauses(requirement)),
+            } | {k: v for k, v in requirement.items() if k not in ("id", "from")}
+
+        listed = [full(i, r) for i, r in requirements.items() if i in so_far]
+        new = [full(i, r) for i, r in requirements.items() if i not in so_far]
         asked = [
             "# Clause titles", *(f"{c.clause_id} {c.title}" for chunk in self.chunks for c in chunk.clauses),
             "\n# The list so far", *(json.dumps(r, ensure_ascii=False) for r in listed),
@@ -228,7 +225,16 @@ class Join(RequirementSet):
                     f"Earlier repair on the merged Requirement of {', '.join(self.made[i].of)} "
                     f"(preserve this fix): {requirements[i]['rule']}"
                 )
-        asked = [*said, *shared, "", *(json.dumps(r, ensure_ascii=False) for r in shown)]
+        cites = list(
+            dict.fromkeys(
+                cited for item in parts for cited in self.parts.get(item, {}).get("from", [])
+            )
+        )
+        source = self.text(cites)
+        asked = [*said, *shared]
+        if source:
+            asked += ["", "# Text behind the parts", source]
+        asked += ["", *(json.dumps(r, ensure_ascii=False) for r in shown)]
         return names, strengths.pop(), parts, "\n".join(asked)
 
     def _ask_write_batch(self, batch: list[tuple[list[str], str, list[str], str]]) -> list[dict]:

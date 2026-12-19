@@ -105,8 +105,10 @@ def test_what_belongs_together_is_written_from_its_parts_and_compared(skill):
     assert done.returncode == 0, done.stderr
     assert skill.steps() == ["Match", "Write", "Compare"]
     so_far, new = skill.text(1).split("# Requirements of the next chunk")
-    assert '"001/R1"' in so_far and "closes in 5 s." not in so_far  # short: no rule
+    assert '"001/R1"' in so_far and "closes in 5 s." in so_far
+    assert '"clauses": ["1"]' in so_far and '"coverage"' in so_far
     assert "The rear door closes in 7 s." in new and "1 Doors 1" in so_far
+    assert "[1-1] The front door shall" in skill.text(2)  # writer sees cited text
     assert list(skill.joined()) == ["M1", "001/R2", "002/R2"]
     assert skill.joined()["M1"]["from"] == ["1-1", "2-1"]
     assert "[1-1] The front door shall" in skill.text(3) and "It should shine" not in skill.text(3)

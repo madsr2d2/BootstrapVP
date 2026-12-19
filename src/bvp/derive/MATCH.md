@@ -1,6 +1,8 @@
 # Match the Requirements of the next chunk with the list so far
 
-The Requirements of a technical standard are collected chunk by chunk. You get the list so far in short form, the Requirements of the next chunk in full (none when only the list is left to look through), the questions still open, and the Clause titles of both. Say what belongs together. Someone else writes the merged Requirements, from the originals: an ID that starts with M is one merged earlier, and a group that holds it is written anew from all its parts.
+The Requirements of a technical standard are collected chunk by chunk. You get the list so far and the Requirements of the next chunk in full, the questions still open, and the Clause titles. Say what belongs together. Someone else writes the merged Requirements, from the originals: an ID that starts with M is one merged earlier, and a group that holds it is written anew from all its parts.
+
+Judge the rules themselves, not just names or wording. Chunk boundaries often split one mechanism across Requirements: look for Requirements a single checker can judge together and whose differences are only parameters, values, frame types or cases that belong in `coverage`. Conversely, keep separate anything that needs its own comparison, calculation or exception. Before reporting, look again for Requirements left over-split by an earlier chunk boundary, especially among the list so far when only the list is looked through.
 
 ## Groups
 
