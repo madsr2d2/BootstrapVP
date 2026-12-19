@@ -538,6 +538,14 @@ class RequirementSet:
                 renamed[key] = fresh
                 item = item | {"id": fresh}
                 key = fresh
+            if key in requirements:
+                item = item | {
+                    "from": list(
+                        dict.fromkeys(
+                            [*requirements[key].get("from", []), *item.get("from", [])]
+                        )
+                    )
+                }
             used_ids.add(key)
             changed[key] = item
         removed = (set(reply.get("removed", [])) & visible) - set(changed)

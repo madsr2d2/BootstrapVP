@@ -170,6 +170,16 @@ def test_a_number_nothing_holds_is_reported_but_not_repaired(skill):
     assert "value: R1 Closing: 6.2-1 has 5" in skill.report()
 
 
+def test_a_repair_cannot_drop_an_existing_citation(skill):
+    two_cites = requirement("6.2-1", "6.2-2", id="R1")
+    answer = derived(two_cites, uncited=[{"sentence": "6.2-3", "why": "a colour"}])
+    changed = requirement("6.2-1", id="R1", rule="The door closes in 5 s.")
+    reply = {"decisions": [{"finding": 1, "accept": True, "reason": "Fix."}], "changed": [changed]}
+    done = skill.run(answer, finding("R1", "6.2-1"), reply, faithful("R1"))
+    assert done.returncode == 0, done.stderr
+    assert skill.answer()["requirements"][0]["from"] == ["6.2-1", "6.2-2"]
+
+
 def test_an_overlap_finding_can_merge_two_requirements_into_one(skill):
     found = {
         "kind": "overlap", "sentence": "6.2-2", "text": "",
