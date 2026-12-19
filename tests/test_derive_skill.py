@@ -170,12 +170,12 @@ def test_a_number_nothing_holds_is_reported_but_not_repaired(skill):
     assert "value: R1 Closing: 6.2-1 has 5" in skill.report()
 
 
-def test_a_repair_can_delete_all_permissions(skill):
+def test_an_empty_permissions_reply_keeps_existing_permissions(skill):
     permission = {"permission": "It may creak.", "applies_to": "a door", "requirements": ["R1"], "from": ["6.2-3"]}
     reply = repair(requirement("6.2-1", id="R1", rule="The door closes in 5 s."), permissions=[])
     done = skill.run(GOOD | {"permissions": [permission]}, finding("R1", "6.2-1"), reply, faithful("R1"))
     assert done.returncode == 0, done.stderr
-    assert skill.answer()["permissions"] == []
+    assert skill.answer()["permissions"] == [permission]
 
 
 HARNESS = """#!{python}

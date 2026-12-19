@@ -545,7 +545,7 @@ class RequirementSet:
         self.answer["requirements"] = [
             r for i, r in (requirements | changed).items() if i not in removed
         ]
-        if "permissions" in reply and reply["permissions"] is not None:
+        if reply.get("permissions"):
             untouched = [p for p in self.answer.get("permissions", []) if p not in permissions]
             updated = [
                 p | {"requirements": [renamed.get(i, i) for i in p.get("requirements", [])]}
