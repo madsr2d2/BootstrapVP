@@ -503,6 +503,22 @@ def test_a_deleted_cited_source_stays_marked_and_names_the_old_clause_chunk(deri
     assert "Affected Chunks: 001" in printed
 
 
+def test_a_legacy_rejected_requirement_is_not_marked_stale():
+    from bvp.mining.requirements import Requirement, RequirementsFile
+    from bvp.mining.sources import sync_sources
+
+    req = Requirement(
+        id="R1", name="Closing", rule="The door closes in 5 s.", strength="SHALL",
+        monitor=["door position"], white_box_signals=[], trigger="A request arrives.",
+        coverage=[], cites=["6.2-1"], pages=[1], status="rejected", rejection_reason="Duplicate",
+    )  # fmt: skip
+    file = RequirementsFile(last_number=1, requirement=[req])
+
+    assert sync_sources(file, {}) == {}
+    assert file.requirement[0].stale_sources == []
+    assert file.requirement[0].source_fingerprints == {"6.2-1": ""}
+
+
 @pytest.mark.parametrize(
     ("old", "new", "named"),
     [

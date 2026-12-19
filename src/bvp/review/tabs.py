@@ -170,18 +170,23 @@ def requirement_tab(
                         "rejection_reason": verdict.rejection_reason.strip(),
                         "review_note": verdict.review_note.strip(),
                     }
-                    current_map = current()
-                    if current_map is not None:
-                        updates["source_fingerprints"] = {
-                            cited: current_map.get(cited, "") for cited in requirement.cites
-                        }
-                        if verdict.status == "rejected":
+                    # A scope toggle resends the current status; only a new final decision
+                    # (accept or reject) clears the stale-source warning.
+                    if verdict.status in ("accepted", "rejected") and verdict.status != requirement.status:
+                        current_map = current()
+                        if current_map is not None:
+                            updates["source_fingerprints"] = {
+                                cited: current_map.get(cited, "") for cited in requirement.cites
+                            }
+                            if verdict.status == "rejected":
+                                updates["stale_sources"] = []
+                            else:
+                                missing = [
+                                    cited for cited in requirement.cites if cited not in current_map
+                                ]
+                                updates["stale_sources"] = missing
+                        elif verdict.status == "rejected":
                             updates["stale_sources"] = []
-                        else:
-                            missing = [
-                                cited for cited in requirement.cites if cited not in current_map
-                            ]
-                            updates["stale_sources"] = missing
                 if verdict.scope is not None:
                     updates["scope"] = verdict.scope
                     if verdict.scope_reason is not None:

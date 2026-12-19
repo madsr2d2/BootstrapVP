@@ -234,6 +234,37 @@ def test_accepting_without_current_fingerprints_or_with_a_missing_source_keeps_s
     )
 
 
+def test_toggling_scope_keeps_a_stale_mark_and_rejecting_without_fingerprints_clears_it(tmp_path):
+    req_path = _sample_requirements(tmp_path / "requirements.toml")
+    file = read_requirements(req_path)
+    file.requirement[0] = file.requirement[0].model_copy(
+        update={
+            "status": "accepted",
+            "source_fingerprints": {"6.2-1": "old"},
+            "stale_sources": ["6.2-1"],
+        }
+    )
+    write_requirements(req_path, file)
+
+    tab = requirement_tab(req_path, {"6.2-1": "new"})
+    # The review UI resends the existing status when only scope is toggled.
+    tab.record(
+        RequirementVerdict(
+            id="R1", status="accepted", scope="out_of_scope", scope_reason="Phase 2"
+        )
+    )
+    after = read_requirements(req_path).requirement[0]
+    assert (after.status, after.scope, after.stale_sources, after.source_fingerprints) == (
+        "accepted", "out_of_scope", ["6.2-1"], {"6.2-1": "old"}
+    )
+
+    requirement_tab(req_path).record(
+        RequirementVerdict(id="R1", status="rejected", rejection_reason="Gone")
+    )
+    after = read_requirements(req_path).requirement[0]
+    assert (after.status, after.stale_sources) == ("rejected", [])
+
+
 def test_requirement_tab_reloads_current_fingerprints_for_each_decision(tmp_path):
     req_path = _sample_requirements(tmp_path / "requirements.toml")
     file = read_requirements(req_path)

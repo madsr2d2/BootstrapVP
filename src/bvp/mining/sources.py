@@ -76,6 +76,12 @@ def sync_sources(
     """
     stale: dict[str, list[str]] = {}
     for requirement in requirements.requirement:
+        if requirement.status == "rejected":
+            requirement.source_fingerprints = {
+                cited: current.get(cited, "") for cited in requirement.cites
+            }
+            requirement.stale_sources = []
+            continue
         if requirement.source_fingerprints is None:
             missing = [cited for cited in requirement.cites if cited not in current]
             requirement.source_fingerprints = {
@@ -88,12 +94,6 @@ def sync_sources(
                     requirement.rejection_reason = ""
                     requirement.review_note = ""
                 stale[requirement.id] = missing
-            continue
-        if requirement.status == "rejected":
-            requirement.source_fingerprints = {
-                cited: current.get(cited, "") for cited in requirement.cites
-            }
-            requirement.stale_sources = []
             continue
         changed = stale_citations(
             requirement.cites, requirement.source_fingerprints, current

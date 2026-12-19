@@ -610,6 +610,7 @@ class RequirementSet:
         grounded, findings = ground(self.answer, self.citable)
         # Under another name, so that no join takes it for a finished one.
         answer = "unfinished.json" if self.unfinished else "answer.json"
+        (out / ("answer.json" if self.unfinished else "unfinished.json")).unlink(missing_ok=True)
         (out / answer).write_text(json.dumps(self.answer, ensure_ascii=False, indent=1) + "\n")
         lines = [f"# How the Requirements of {title} were made"]
         names = {r.key: f"{r.key} {r.requirement.name}" for r in grounded.requirements}

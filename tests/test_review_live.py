@@ -165,7 +165,7 @@ def test_a_guarded_edit_reopens_another_accepted_requirement_whose_source_change
     req_path, chunks, conv = _setup_workspace(tmp_path)
     _rebuild_chunks_with_changed_text(tmp_path, "It shall lock within 3 s.")
 
-    updated, _ = update_requirement(
+    updated, warnings = update_requirement(
         req_path, "R1", patch={"rule": "The door closes in 5 s."},
         chunks_dir=chunks, conversion_dir=conv,
     )
@@ -176,6 +176,7 @@ def test_a_guarded_edit_reopens_another_accepted_requirement_whose_source_change
     assert set(r1.source_fingerprints or {}) == {"6.2-1"}
     assert (r2.status, r2.stale_sources) == ("needs_review", ["6.2-2"])
     assert r2.source_fingerprints and r2.source_fingerprints["6.2-2"] != ""
+    assert any("R2: source changed (6.2-2)" in warning for warning in warnings)
 
 
 def test_rejecting_a_stale_requirement_clears_its_stale_mark_and_refreshes_fingerprints(tmp_path):

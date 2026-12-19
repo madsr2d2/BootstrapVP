@@ -97,12 +97,15 @@ def main(argv: list[str] | None = None) -> int:
 
     chunks = [Chunk.model_validate_json(p.read_text()) for p in sorted(args.chunks.glob("*.json"))]
     citable = Citable(chunks, profile.normative_vocabulary)
-    sync_sources(req_file, citable.fingerprints)
+    stale = sync_sources(req_file, citable.fingerprints)
     answer = {
         "requirements": [
             {"id": r.id} | r.model_dump(
                 by_alias=True,
-                exclude={"id", "pages", "status", "rejection_reason", "review_note", "scope", "scope_reason"},
+                exclude={
+                    "id", "pages", "status", "rejection_reason", "review_note", "scope",
+                    "scope_reason", "source_fingerprints", "stale_sources",
+                },
             )
             for r in req_file.requirement
         ],
@@ -203,8 +206,16 @@ def main(argv: list[str] | None = None) -> int:
     revision.report(
         "Human revision",
         args.out,
-        [("Human review notes processed", [f"{rid}: {note}" for rid, note in to_revise])],
+        [
+            ("Human review notes processed", [f"{rid}: {note}" for rid, note in to_revise]),
+            (
+                "Reopened by source change",
+                [f"{rid}: source changed ({', '.join(cites)}), to review again" for rid, cites in stale.items()],
+            ),
+        ],
     )
+    for req_id, cites in stale.items():
+        print(f"  {req_id}: source changed ({', '.join(cites)}), to review again")
     print(f"Updated {args.requirements} ({len(to_revise)} revision note(s) processed).")
     return 0
 

@@ -135,6 +135,8 @@ def test_the_cap_stops_before_the_call_and_a_later_run_pays_only_for_the_rest(sk
     for _ in range(2):
         assert skill.run(*replies).returncode == 0
         assert len(skill.asked()) == 2
+    assert list(skill.root.glob("derive/*/answer.json"))
+    assert not list(skill.root.glob("derive/*/unfinished.json"))
 
 
 def test_what_code_still_finds_after_it_was_rejected_is_not_repaired_again(skill):

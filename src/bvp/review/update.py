@@ -92,6 +92,15 @@ def _load_citable(chunks_dir: Path, conversion_dir: Path) -> Citable:
     return Citable(chunks, profile.normative_vocabulary)
 
 
+def _stale_warnings(stale: dict[str, list[str]], renamed: dict[str, str] | None = None) -> list[str]:
+    """Warnings for other Requirements reopened because their cited source changed."""
+    return [
+        f"{renamed.get(rid, rid) if renamed else rid}: source changed "
+        f"({', '.join(cites)}), to review again"
+        for rid, cites in stale.items()
+    ]
+
+
 def _normalize_patch(patch: dict[str, object]) -> dict[str, object]:
     protected = _PROTECTED_REQ_FIELDS & set(patch)
     if protected:
@@ -191,11 +200,14 @@ def update_requirement(
                 "stale_sources": [],
             }
         )
+        stale: dict[str, list[str]] = {}
         try:
             citable = _load_citable(chunks_dir, conversion_dir)
         except ValueError:
             citable = None
         if citable is not None:
+            stale = sync_sources(req_file, citable.fingerprints)
+            stale.pop(existing.id, None)
             updated = updated.model_copy(
                 update={
                     "source_fingerprints": {
@@ -206,7 +218,7 @@ def update_requirement(
             )
         req_file.requirement[idx] = updated
         _commit_requirements(req_path, req_file)
-        return updated, []
+        return updated, _stale_warnings(stale)
 
     assert patch is not None
     clean_patch = _normalize_patch(patch)
@@ -218,7 +230,9 @@ def update_requirement(
     citable = _load_citable(chunks_dir, conversion_dir)
     gr, warnings = _ground_one(req_id, base | clean_patch, citable)
 
-    sync_sources(req_file, citable.fingerprints)
+    stale = sync_sources(req_file, citable.fingerprints)
+    stale.pop(existing.id, None)
+    warnings += _stale_warnings(stale)
     updated = Requirement(
         id=existing.id,
         pages=gr.pages,
@@ -249,7 +263,7 @@ def add_requirement(
     temp_id = f"R{req_file.last_number + 1}"
     gr, warnings = _ground_one(temp_id, clean, citable)
 
-    sync_sources(req_file, citable.fingerprints)
+    stale = sync_sources(req_file, citable.fingerprints)
     req_file.last_number += 1
     added = Requirement(
         id=temp_id,
@@ -264,6 +278,7 @@ def add_requirement(
     renamed = _commit_requirements(req_path, req_file, clause_of=citable.clause_of, renumber=True)
     final_id = renamed.get(temp_id, temp_id)
     final = next(r for r in req_file.requirement if r.id == final_id)
+    warnings += _stale_warnings(stale, renamed)
     return final, warnings
 
 
@@ -299,7 +314,8 @@ def merge_requirements(
     citable = _load_citable(chunks_dir, conversion_dir)
     gr, warnings = _ground_one(keep_id, base | clean_patch, citable)
 
-    sync_sources(req_file, citable.fingerprints)
+    stale = sync_sources(req_file, citable.fingerprints)
+    stale.pop(keep_id, None)
     merged = Requirement(
         id=keep_id,
         pages=gr.pages,
@@ -326,6 +342,7 @@ def merge_requirements(
     renamed = _commit_requirements(req_path, req_file, clause_of=citable.clause_of, renumber=True)
     final_id = renamed.get(keep_id, keep_id)
     final = next(r for r in req_file.requirement if r.id == final_id)
+    warnings += _stale_warnings(stale, renamed)
     return final, warnings
 
 
@@ -584,6 +601,8 @@ def main(argv: list[str] | None = None) -> int:
                     chunks_dir=args.chunks, conversion_dir=args.conversion,
                 )
                 print(f"Rejected {updated.id}: {updated.rejection_reason}")
+                for warning in warnings:
+                    print(f"Warning: {warning}", file=sys.stderr)
             else:
                 if not args.patch_json:
                     raise ValueError("Provide --json '{...}' or --reject --reason '...'.")
