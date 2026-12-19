@@ -21,7 +21,11 @@ Where the rule relies on a behaviour that a context Clause defines, name it as t
 
 As few Requirements as can be, each judged by one checker. The test is the pass sentence: **two are one if a single pass sentence judges both by the same comparison and they differ only in a parameter**, such as a size, a setting or a cause. The same comparison means that the checker watches the same thing and compares it with the same thing. What differs between the cases goes in the rule, one row per case, and the cases are values of the parameter.
 
-A case is a parameter while it differs in a value or a position. A case that needs a comparison or a calculation of its own, or has exceptions of its own, needs its own checker and is a Requirement of its own, also when its outcome is the same as another's.
+Do not make a Requirement for every sentence, Table row, list item, parameter, value, range boundary, frame format, mode, state, direction or error type when they differ only as cases of the same comparison. One checker can carry a table of values or a closed list of cases in its rule and coverage. A limit range for several parameters is one checker over those parameters, not one per parameter. Only a case that needs a different comparison or calculation of its own, or has an exception of its own, is a separate checker — and then only when it cannot be folded into the rule and coverage of the same checker.
+
+Consolidation never drops a rule. Every binding sentence, condition, limit, exception or case must still be cited by some Requirement's `from`, even when it is folded into another Requirement. Folding means moving the case into that Requirement's rule and coverage and adding its citation; if no existing checker covers a binding sentence, keep a Requirement for it. Do not omit a binding sentence to make the set smaller, and do not use a general `uncited` reason to excuse one.
+
+A statement that a design must satisfy one mechanism contributes to the Requirement for that mechanism: add its citation, condition or case to that Requirement. Do not add another Requirement merely because it is another binding sentence. A high-level overview or summary is covered by the detailed Requirements and is not a checker of its own. A fixed Table or mapping is one Requirement whose rule holds the rows, not one Requirement per row.
 
 For a lift:
 
@@ -51,8 +55,9 @@ A Requirement once written is hard to extend, so settle the set first:
 
 1. `draft`: go through the chunk and note each behaviour in one line, with its strength and what it rests on.
 2. `plan`: go through the draft line by line. Could the pass sentence of a checker already in the plan, perhaps said a little more generally, judge this line too, by the same comparison, at the same strength and without a calculation or exceptions of its own for this line? Then add the line to it, however far apart the two stand in the chunk. Otherwise start a new checker. When all lines are placed, hold the checkers against each other once more and join those that one pass sentence judges, on the same conditions. Every draft line ends in exactly one checker or is a permission.
-3. `requirements`: write one Requirement for each checker of the plan, in its order.
-4. `uncited`: list every numbered sentence that no Requirement or permission cites, each with the reason in a few words. A sentence that limits what a design does needs a Requirement, also when it has none of the binding words.
+3. Before writing, check the plan for over-splitting: two checkers that differ only in a value, mode, frame format, state, table row or parameter belong in one checker with those cases in `coverage`. If an existing checker already judges a mechanism, extend its `rule`, `coverage` and citations instead of adding another. Check the other way too: every binding draft line must land in a checker or a permission; a binding line with no checker needs a new Requirement rather than being dropped.
+4. `requirements`: write one Requirement for each checker of the plan, in its order.
+5. `uncited`: list every numbered sentence that no Requirement or permission cites, each with the reason in a few words. A sentence that limits what a design does needs a Requirement, also when it has none of the binding words; cite it under the Requirement whose checker judges it rather than creating a new checker when it is a case of that checker's rule. Never leave it uncited without a Requirement.
 
 ## Open questions
 

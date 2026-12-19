@@ -5,6 +5,9 @@ You get numbered sentences of a technical standard, the Requirements derived fro
 - Accept it only if its proof holds and the fix makes the set better for the engineer who builds one checker per Requirement.
 - Reject it otherwise, with the reason in one sentence.
 - Make the smallest change that settles an accepted finding. Keep every condition, value and citation that is right.
+- When a finding can be settled by extending an existing Requirement with a condition, case, coverage value or citation, change that Requirement instead of adding a new one.
+- When an overlap finding says two Requirements make the same comparison, merge them into one changed Requirement with the union of citations and cases in coverage, and put the other ID in `removed`, unless they genuinely need different comparisons or exceptions. Never remove a binding condition: if the two cannot merge without losing one, keep them separate.
+- Never drop a binding sentence to satisfy a finding: every binding sentence must be cited by some Requirement, either by extending one or by keeping/adding a Requirement.
 - A refused Requirement is not in the set yet, because of what its finding names. Put it right and give it as changed, or leave it out with the reason.
 - Where the text does not settle the matter, turn it into an open question.
 

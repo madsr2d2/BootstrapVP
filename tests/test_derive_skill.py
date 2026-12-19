@@ -170,6 +170,23 @@ def test_a_number_nothing_holds_is_reported_but_not_repaired(skill):
     assert "value: R1 Closing: 6.2-1 has 5" in skill.report()
 
 
+def test_an_overlap_finding_can_merge_two_requirements_into_one(skill):
+    found = {
+        "kind": "overlap", "sentence": "6.2-2", "text": "",
+        "requirement": "R1 Closing", "fix": "Fold Locking into Closing.",
+    }
+    overlap = {"requirements": [
+        {"id": "R1", "faithful": False, "findings": [found]},
+        {"id": "R2", "faithful": True, "findings": []},
+    ]}  # fmt: skip
+    merged = requirement("6.2-1", "6.2-2", id="R1", name="Closing and locking", rule="The door closes and locks.")
+    reply = {"decisions": [{"finding": 1, "accept": True, "reason": "Same checker."}], "changed": [merged], "removed": ["R2"]}
+    done = skill.run(GOOD, overlap, reply, faithful("R1"))
+    assert done.returncode == 0, done.stderr
+    [kept] = skill.answer()["requirements"]
+    assert kept["id"] == "R1" and kept["from"] == ["6.2-1", "6.2-2"]
+
+
 def test_an_empty_permissions_reply_keeps_existing_permissions(skill):
     permission = {"permission": "It may creak.", "applies_to": "a door", "requirements": ["R1"], "from": ["6.2-3"]}
     reply = repair(requirement("6.2-1", id="R1", rule="The door closes in 5 s."), permissions=[])

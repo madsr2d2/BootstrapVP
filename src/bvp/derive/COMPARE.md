@@ -4,11 +4,12 @@ You get numbered sentences, Tables and Figures of a technical standard, then the
 
 Take the Requirements one by one, in order. For each, go through every sentence and every Table row it cites, and split it into its parts: subject, condition, exception, each case in a list, each direction, each value and its bound. Look for each part in the Requirement's rule, which must hold all of them. `when`, `passes` and `parameters` are short on purpose: they need not repeat the rule, but must not contradict it, and `when` and `passes` together must not let through a design that breaks the rule. Then look the other way: for each claim of the Requirement, find the text that says it.
 
-Report three kinds:
+Report four kinds:
 
 - **lost**: a part of the cited text that a design could get wrong, and that the Requirement does not say. A part another Requirement says is not lost, also one of those listed as context.
 - **changed**: a value, bound, condition, direction or strength that differs from the text.
 - **added**: a claim that no cited sentence, Table or Figure says or implies.
+- **overlap**: two Requirements in this set make the same comparison and one can be written as cases, values or coverage of the other without losing a condition or exception. Report it on the narrower Requirement, naming the other in `requirement` and saying what to fold in `fix`. Do not report Requirements that need different comparisons or have exceptions of their own, and never merge away a binding condition or exception.
 
 A citation `Clause 4.7` names a context Clause that defines something the rule relies on. The rule need not retell it, but must not contradict it. What a Requirement tells of a context Clause it does not cite is **added**.
 
