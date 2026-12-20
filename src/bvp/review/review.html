@@ -452,8 +452,6 @@ const FIGURES = {
   said: (v) => `Figure ${v.number}: ${v.region ? "accepted with your box" : "accepted"}`,
 };
 
-// Who a converted grid or formula comes from (bvp.conversion.records.Source).
-const sourcePill = (card) => (card.source === "pdf" ? '<span class="pill">rebuilt from the PDF</span>' : '<span class="pill">read by docling</span>');
 
 // ---------------------------------------------------------------------------
 // Tables: compare as-printed crop against converted or agent-proposed grid.
@@ -477,7 +475,7 @@ function gridHtml(grid) {
 }
 
 const TABLES = {
-  id: "tables", title: "Tables", nouns: "Tables", file: "table-review.json", wide: true,
+  id: "tables", title: "Tables", nouns: "Tables", file: "table-review.json",
   words: { agreed: "auto-checked" }, settled: ["verified", "agreed"],
   filters: [
     ["todo", "Needs review", (card, status) => status !== "verified"],
@@ -500,22 +498,19 @@ const TABLES = {
     const grid = mine ? v.cells : proposal ? proposal.cells : card.grid;
     const note = v && v.note ? `<h3>Note</h3><p>${escapeHtml(v.note)}</p>` : "";
     const converted = grid.length ? gridHtml(grid)
-      : '<div class="none">No grid was converted for this Table. Click ✗ Reject to discuss with the agent in your terminal.</div>';
+      : '<div class="none">No grid was converted for this Table: click 💬 Discuss with agent to have one proposed.</div>';
     return `
       <div class="head"><h2>${escapeHtml(name)}</h2><span class="pill">p. ${card.page}</span>
-        <span class="pill">Clause ${escapeHtml(card.clause_id)}</span>${sourcePill(card)}<span class="pill ${s}">${s === "agreed" ? "auto-checked" : s}</span>
-        ${mine ? '<span class="pill human">accepted proposal</span>' : ""}</div>
-      <div class="hint">${place}</div>
-      <div class="caption">${escapeHtml(card.caption)}</div>
-      <div class="sides">
-        <div><h3>As printed</h3>
-          <a class="crop" href="${card.crop_image}" target="_blank"><img src="${card.crop_image}" alt="${escapeHtml(name)} as printed"></a>
-          <div class="tools"><a href="${card.page_image}" target="_blank">Open page full size</a></div></div>
-        <div><h3>${mine ? "Accepted cells" : proposal ? "Proposed cells" : "Converted grid"}</h3>
-          ${proposal && !mine ? `<div class="proposal">${escapeHtml(proposal.note)}</div>` : ""}${converted}${note}
-          ${proposal && !mine ? `<details><summary>The converted grid they replace</summary>${card.grid.length ? gridHtml(card.grid) : "none"}</details>` : ""}
-          <p class="hint">Accept if rows, columns, and cell text match the print. Click ✗ Reject to discuss fixes with the agent in your terminal.</p></div>
-      </div>`;
+        <span class="pill ${s}">${s === "agreed" ? "auto-checked" : s}</span>
+        ${mine ? '<span class="pill human">cells corrected</span>' : ""}</div>
+      ${place ? `<div class="hint">${place}</div>` : ""}
+      ${card.caption ? `<h3>Caption</h3><div class="caption">${escapeHtml(card.caption)}</div>` : ""}
+      <h3>As printed</h3>
+      <a class="crop" href="${card.crop_image}" target="_blank"><img src="${card.crop_image}" alt="${escapeHtml(name)} as printed"></a>
+      <h3>${mine ? "Corrected cells" : proposal ? "Proposed cells" : "Converted grid"}</h3>
+      ${proposal && !mine ? `<div class="proposal">${escapeHtml(proposal.note)}</div>` : ""}${converted}${note}
+      ${proposal && !mine ? `<details><summary>The converted grid they replace</summary>${card.grid.length ? gridHtml(card.grid) : "none"}</details>` : ""}
+      <p class="hint">✓ Accept means: rows, columns and cell text match the print${card.caption ? ", and the caption is this Table's" : ""}.</p>`;
   },
   bind() {},
   accept(card) {
@@ -578,23 +573,21 @@ const FORMULAS = {
     const latex = mine ? v.latex : proposal ? proposal.latex : card.latex;
     const source = (text) => `<details><summary>Its LaTeX</summary><pre class="converted">${escapeHtml(text)}</pre></details>`;
     const note = v && v.note ? `<h3>Note</h3><p>${escapeHtml(v.note)}</p>` : "";
-    const former = proposal ? card.latex : card.replaced;
-    const replaced = !former ? "" : `
-      <details><summary>What ${proposal ? "this replaces" : "docling's model read"}</summary>${formulaHtml(former)}
-        <pre class="converted">${escapeHtml(former)}</pre></details>`;
+    const replaced = !proposal ? "" : `
+      <details><summary>What this replaces</summary>${formulaHtml(card.latex)}
+        <pre class="converted">${escapeHtml(card.latex)}</pre></details>`;
     return `
       <div class="head"><h2>${escapeHtml(card.key)}</h2><span class="pill">p. ${card.page}</span>
-        <span class="pill">Clause ${escapeHtml(card.clause_id)}</span>${sourcePill(card)}<span class="pill ${s}">${s === "agreed" ? "auto-checked" : s}</span>
+        <span class="pill ${s}">${s === "agreed" ? "auto-checked" : s}</span>
         ${mine ? '<span class="pill human">LaTeX corrected</span>' : ""}</div>
-      <div class="hint">${place}</div>
+      ${place ? `<div class="hint">${place}</div>` : ""}
       <h3>As printed</h3>
       <a class="crop" href="${card.crop_image}" target="_blank"><img src="${card.crop_image}" alt="${escapeHtml(card.key)} as printed"></a>
-      <div class="tools"><a href="${card.page_image}" target="_blank">Open page full size</a></div>
-      <h3>${mine ? "Accepted LaTeX, drawn" : proposal ? "Proposed LaTeX, drawn" : "Converted LaTeX, drawn"}</h3>
+      <h3>${mine ? "Corrected formula" : proposal ? "Proposed formula" : "Converted formula"}</h3>
       ${formulaHtml(latex)}
       ${proposal ? `<div class="proposal">${escapeHtml(proposal.note)}</div>` : ""}${note}
       ${source(latex)}${replaced}
-      <p class="hint">Accept if symbols, subscripts, brackets, and fractions match the print. Click ✗ Reject to discuss fixes with the agent in your terminal.</p>`;
+      <p class="hint">✓ Accept means: symbols, subscripts, brackets and fractions match the print.</p>`;
   },
   bind() {
     fitFormulas();
@@ -689,7 +682,23 @@ const TEXTS = {
 // Hybrid PDF viewer (on-demand highlighted page image + raw /spec.pdf#page=N toggle)
 const GATE = JSON.parse($("gate").textContent || "{}");
 // source: index of the citation whose Figure, Table or formula is open for review, or null.
-let pdfState = { page: 1, boxes: [], mode: "page", activeCite: 0, source: null, sourceKey: 0 };
+let pdfState = { page: 1, boxes: [], mode: "page", activeCite: 0, source: null, sourceKey: 0, home: null };
+
+// Remember what the open citation shows (its page, boxes and source review), so that paging
+// away and back to that page brings it back as it was left, box edits included.
+function markHome() {
+  pdfState.home = { page: pdfState.page, boxes: pdfState.boxes, source: pdfState.source, sourceKey: pdfState.sourceKey };
+}
+
+function stepPage(to) {
+  const home = pdfState.home;
+  editing = false;
+  pdfState.page = Math.max(1, to);
+  const back = home && pdfState.page === home.page;
+  pdfState.boxes = back ? home.boxes : [];
+  pdfState.source = back ? home.source : null;
+  pdfState.sourceKey = back ? home.sourceKey : 0;
+}
 
 function citeLabel(id) {
   const m = String(id).match(/^((?:[A-Z]\.)?\d+(?:\.\d+)*)-(N?\d+)$/);
@@ -740,9 +749,9 @@ function pdfPaneHtml() {
   ).join("");
   return `<div>
     <div class="tools">
-      <button type="button" id="pdf-prev" ${p <= 1 ? "disabled" : ""}>◀ Page</button>
+      <button type="button" id="pdf-prev" title="Previous page" ${p <= 1 ? "disabled" : ""}>◀</button>
       <span><b>Page ${p}</b>${totalLbl}</span>
-      <button type="button" id="pdf-next" ${total && p >= total ? "disabled" : ""}>Page ▶</button>
+      <button type="button" id="pdf-next" title="Next page" ${total && p >= total ? "disabled" : ""}>▶</button>
     </div>
     <div class="pagewrap"><img id="pdf-img" src="api/page/${p}.png" alt="Page ${p}" onerror="this.onerror=null;this.src='pages/page-${p}.png'">${boxesHtml}</div>
   </div>`;
@@ -764,9 +773,9 @@ function rightPaneHtml(card) {
   const hint = TRUSTED.includes(s) ? "" : "Check it against the print, fix it if needed, then ✓ Verify source.";
   return `<div class="source-panel">
     <div class="tools source-tools">
-      <button type="button" id="src-prev" ${source.page <= 1 ? "disabled" : ""}>◀ Page</button>
+      <button type="button" id="src-prev" title="Previous page" ${source.page <= 1 ? "disabled" : ""}>◀</button>
       <span><b>Page ${source.page}</b>${total ? ` of ${total}` : ""}</span>
-      <button type="button" id="src-next" ${total && source.page >= total ? "disabled" : ""}>Page ▶</button>
+      <button type="button" id="src-next" title="Next page" ${total && source.page >= total ? "disabled" : ""}>▶</button>
       ${parts}
       <button type="button" id="src-verify" class="verify">✓ Verify source</button>
     </div>
@@ -793,16 +802,11 @@ function bindSourcePanel(card, rerender) {
       pdfState.sourceKey = Number(btn.dataset.sourceKey);
       const next = found[pdfState.sourceKey];
       next.t.kind.enter(next.card, next.t.verdict(next.card), next.t.status(next.card));
+      markHome();
       rerender();
     };
   });
-  const leave = (by) => () => {
-    pdfState.source = null;
-    pdfState.page = source.page + by;
-    pdfState.boxes = [];
-    editing = false;
-    rerender();
-  };
+  const leave = (by) => () => { stepPage(source.page + by); rerender(); };
   $("src-prev").onclick = leave(-1);
   $("src-next").onclick = leave(1);
   $("src-verify").onclick = async () => {
@@ -828,6 +832,7 @@ function bindPdfPane(card, rerender) {
       pdfState.boxes = c.boxes || [];
       if (sourceCardsOf(c).length) openSource(card, idx);
       else pdfState.source = null;
+      markHome();
       rerender();
     };
   });
@@ -841,12 +846,13 @@ function bindPdfPane(card, rerender) {
       pdfState.activePermCite = btn.dataset.permCite;
       pdfState.page = c.page || 1;
       pdfState.boxes = c.boxes || [];
+      markHome();
       rerender();
     };
   });
   const prev = $("pdf-prev"), next = $("pdf-next");
-  if (prev) prev.onclick = () => { pdfState.page = Math.max(1, pdfState.page - 1); pdfState.boxes = []; rerender(); };
-  if (next) next.onclick = () => { pdfState.page = pdfState.page + 1; pdfState.boxes = []; rerender(); };
+  if (prev) prev.onclick = () => { stepPage(pdfState.page - 1); rerender(); };
+  if (next) next.onclick = () => { stepPage(pdfState.page + 1); rerender(); };
   bindSourcePanel(card, rerender);
 }
 
@@ -880,6 +886,7 @@ const REQUIREMENTS = {
     pdfState.activePermCite = null;
     pdfState.page = (first && first.page) || (card.pages && card.pages[0]) || 1;
     pdfState.boxes = (first && first.boxes) || [];
+    markHome();
   },
   html(card, verdict, status) {
     const scope = (verdict && verdict.scope) || card.scope || "in_scope";
@@ -1003,6 +1010,7 @@ const QUESTIONS = {
     pdfState.source = null;
     pdfState.page = (first && first.page) || 1;
     pdfState.boxes = (first && first.boxes) || [];
+    markHome();
   },
   html(card, verdict, status) {
     const contextBox = card.context
