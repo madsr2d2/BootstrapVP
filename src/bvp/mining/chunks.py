@@ -239,8 +239,8 @@ class _Assembler:
     def _clause(self, clause: BundleClause) -> ChunkClause:
         passages: list[Passage] = []
         numbered = {True: 0, False: 0}
-        for block in clause.blocks:
-            for text in sentences(block.markdown) if block.kind == "text" else [block.markdown]:
+        for block, whole in _with_listings(clause.blocks):
+            for text in sentences(block.markdown) if block.kind == "text" and not whole else [whole or block.markdown]:
                 bare_enum = block.kind == "text" and bool(_BARE_ENUMERATOR.match(text.strip()))
                 is_informative = block.informative or bare_enum
                 name = None if is_informative else self._table_name(block)
@@ -334,6 +334,46 @@ _END = re.compile(r"(?<=[.;:])\s+(?=[A-Z\-])")
 _ABBREVIATION = re.compile(r"\b(?:e\.g|i\.e|cf|vs|approx|No|Fig)\.$")
 _IDENTIFIER = re.compile(r"\w_\s?\w+\.$")
 """A parser may break ``PCS_Mode.Request (XL_Mode)`` after the point."""
+_LISTING_KEYWORD = re.compile(
+    r"^(?:REPEAT|UNTIL|IF|THEN|ELSE|ELSIF|ENDIF|END\s?IF|WHILE|ENDWHILE|FOR|ENDFOR|DO|LOOP|BEGIN|END)\b"
+)
+_LISTING_STATEMENT = re.compile(
+    r"^[A-Za-z_][\w.]*(?:\([^)]*\))?\s*=[^=][^.]*?;"  # opens with an assignment: RG(3:1) = RG(2:0);
+    r"|=.*;\s*(?://.*)?$"  # ends with one
+    r"|(?<![:/])//"  # or holds a comment
+)
+
+
+def _is_listing(block: BundleBlock) -> bool:
+    """Whether a text block is a line of a code listing, such as an algorithm in pseudocode."""
+    text = block.markdown.strip()
+    if block.kind != "text" or not text or text[0] in "-•▪◦●‣—–":
+        return False
+    return bool(_LISTING_KEYWORD.match(text) or _LISTING_STATEMENT.search(text))
+
+
+def _with_listings(blocks: list[BundleBlock]) -> Iterator[tuple[BundleBlock, str]]:
+    """Each block, with the text of a whole code listing beside its first line.
+
+    A listing is cited as one thing: its lines say nothing alone, and ``REPEAT`` or ``ENDIF``
+    are not sentences. Its lines are not split as sentences and run on into one passage. Every
+    other block comes with "".
+    """
+    run: list[BundleBlock] = []
+    for block in [*blocks, None]:
+        if block is not None and _is_listing(block) and (not run or block.informative == run[0].informative):
+            run.append(block)
+            continue
+        if run:
+            yield run[0], "\n".join(b.markdown.strip() for b in run)
+            run = []
+        if block is not None:
+            if _is_listing(block):
+                run.append(block)
+            else:
+                yield block, ""
+
+
 _BARE_ENUMERATOR = re.compile(r"^(?:\d+[.)]|[a-zA-Z][.)]|[-•▪◦●‣—–])$")
 """A standalone list marker with no words (e.g. ``1.``) is never a citable sentence."""
 

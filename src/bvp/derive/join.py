@@ -309,7 +309,9 @@ class Join(RequirementSet):
         """Put a written merged Requirement into the set, beside ``names``. Returns its ID, if any."""
         requirements = self._by_id()
         made = [self.made[i] for i in names]
-        cites = list(dict.fromkeys(c for i in names for c in requirements[i]["from"]))
+        cites = self.citable.without_needless_clauses(
+            list(dict.fromkeys(c for i in names for c in requirements[i]["from"]))
+        )
         # What the model gives as strength and citations is not asked for and not used.
         written = written | {"id": (name := self._next_id()), "strength": strength, "from": cites}
         if not (why := written.get("refused")):

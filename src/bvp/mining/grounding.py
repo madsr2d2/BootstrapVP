@@ -125,6 +125,12 @@ class Citable:
         own = (e for e in self.evidence.values() if e.clause_id in self.clause_ids)
         return [e for e in own if e.kind == "sentence"]
 
+    def without_needless_clauses(self, cites: list[str]) -> list[str]:
+        """``cites`` without each ``Clause <ID>`` whose own sentences, Tables or Figures are
+        cited beside it: those say what in it the Requirement rests on."""
+        printed_in = {clause_label(c) for i in cites if (c := self.clause_of(i))}
+        return [i for i in cites if i not in printed_in]
+
     def clause_of(self, cited: str) -> str | None:
         """The Clause a sentence, Table or Figure is printed in."""
         return self.evidence[cited].clause_id if cited in self.evidence else None
@@ -164,6 +170,9 @@ def ground(answer: dict[str, object], citable: Citable) -> tuple[GroundedSet, li
             if key in seen:
                 raise ValueError(f"the ID {key} is used twice")
             requirement = DerivedRequirement.model_validate(item)
+            # A model may write the ID it numbers by into the name, which renumbering then
+            # makes wrong: "R3 Transmitted CRC sequence".
+            requirement.name = requirement.name.removeprefix(f"{key} ").strip() or requirement.name
             _take_off(requirement.cites, key, citable, findings)
             grounded.requirements.append(_ground(key, requirement, citable))
             seen.add(key)
@@ -223,7 +232,7 @@ def _take_off(cites: list[str], key: str, citable: Citable, findings: list[Findi
             findings.append(Finding(kind="citation", about=key, message=f"{cited} taken off: {reason}"))
         else:
             good.append(cited)
-    cites[:] = good
+    cites[:] = citable.without_needless_clauses(good)
 
 
 def _ground(key: str, requirement: DerivedRequirement, citable: Citable) -> GroundedRequirement:

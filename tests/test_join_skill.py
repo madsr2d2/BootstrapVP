@@ -197,14 +197,42 @@ def test_a_number_lost_in_a_merge_is_reported_but_not_repaired(skill):
     assert "- M1 Doors close: 002/R1 Rear has 7" in skill.report()
 
 
-def test_a_clause_whose_sentences_are_judged_in_the_set_is_only_named(skill):
-    [path] = (skill.root / "derive").glob("002-*/answer.json")
+def given_as_context(skill: Skill, clause_id: str, to: str) -> None:
+    """Chunk ``to`` gets the Clause printed in Chunk ``clause_id`` as context, as a Chunk
+    whose text refers to it does."""
+    [own] = (skill.root / "chunks").glob(f"*-{clause_id}.json")
+    [path] = (skill.root / "chunks").glob(f"*-{to}.json")
+    chunk = json.loads(path.read_text())
+    printed = json.loads(own.read_text())["clauses"][0]
+    chunk["context"].append({
+        "clause_id": clause_id, "title": printed["title"], "page_start": 1, "page_end": 1, "subclauses": [],
+        "blocks": [{"kind": "text", "markdown": DOORS[clause_id], "page": 1, "informative": False}], "figures": [],
+    })  # fmt: skip
+    path.write_text(json.dumps(chunk))
+
+
+def cites_also(skill: Skill, chunk: str, *cites: str) -> None:
+    [path] = (skill.root / "derive").glob(f"00{chunk}-*/answer.json")
     answer = json.loads(path.read_text())
-    answer["requirements"][0]["from"].append("Clause 2")
+    answer["requirements"][0]["from"] += cites
     path.write_text(json.dumps(answer))
-    assert skill.run(match(["001/R1", "002/R1"]), BOTH, verdicts("M1")).returncode == 0
+
+
+def test_a_clause_whose_sentences_are_judged_in_the_set_is_only_named(skill):
+    given_as_context(skill, "2", to="1")
+    cites_also(skill, "1", "Clause 2")
+    done = skill.run(match(["001/R1", "003/R1"]), BOTH, verdicts("M1"), chunks="all", more=("--at-once", "9"))
+    assert done.returncode == 0, done.stderr
+    assert skill.joined()["M1"]["from"] == ["1-1", "Clause 2", "3-1"]
     assert "[Clause 2] Doors 2 (its sentences are judged" in skill.text(3)
     assert "It should shine." not in skill.text(3)
+
+
+def test_a_merge_does_not_cite_a_clause_beside_its_own_sentences(skill):
+    given_as_context(skill, "2", to="1")
+    cites_also(skill, "1", "Clause 2")
+    assert skill.run(match(["001/R1", "002/R1"]), BOTH, verdicts("M1")).returncode == 0
+    assert skill.joined()["M1"]["from"] == ["1-1", "2-1"]
 
 
 @pytest.mark.parametrize(("verdict", "closed"), [("right", True), ("unsettled", False)])

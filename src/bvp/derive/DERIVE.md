@@ -15,7 +15,7 @@ Cite what each Requirement rests on: sentences, Tables and Figures. Tables and F
 
 A bare permission, which no design can fail, is no Requirement: list it under `permissions`, with what it applies to and the Requirements whose checkers must not flag what it allows. Its limit is a Requirement: "the door may open once the lift stands" permits opening then, and forbids opening earlier (SHALL). An optional feature is a permission too, and how it behaves where it is provided is a Requirement with that as its condition.
 
-Where the rule relies on a behaviour that a context Clause defines, name it as the text does ("is treated as a fault, see 4.7"), do not retell it, and cite the Clause as `Clause 4.7`. A sentence that only says which section applies when is no Requirement: it is the `when` of the Requirements of that section, so cite it there. A sentence that only delegates to another Clause ("provides X as specified in Clause 4.7") without adding a condition, limit or exception of its own is a forward pointer, not a Requirement; list it under `uncited`. Much of the text explains, defines or introduces; pass over it.
+Where the rule relies on a behaviour that a context Clause defines, name it as the text does ("is treated as a fault, see 4.7"), do not retell it, and cite the Clause as `Clause 4.7`. A sentence that only says which section applies when is no Requirement: it is the `when` of the Requirements of that section, so cite it there. A sentence that only delegates to another Clause ("provides X as specified in Clause 4.7") without adding a condition, limit or exception of its own is a forward pointer, not a Requirement; list it under `uncited`. So is an item in a list of what a layer, node or service provides that only names a function another Clause specifies ("- CRC calculation, see 4.7"). Much of the text explains, defines or introduces; pass over it.
 
 ## The right size
 
@@ -41,7 +41,7 @@ For a lift:
 
 ## The fields
 
-- **rule**: the whole rule, in the fewest words that keep every condition, exception, limit and direction. A fixed table, such as a coding or a mapping, belongs here, one row per line.
+- **rule**: the whole rule, in the fewest words that keep every condition, exception, limit and direction. A fixed table, such as a coding or a mapping, belongs here, one row per line. Only what the trigger judges: where a cited sentence also states something another checker judges, such as the fixed value of a neighbouring bit, leave that part to that checker's rule.
 - **monitor**: JSON list of the external interfaces, signals, or transactions the testbench monitor taps (one short noun phrase per item — no comparisons or prose).
 - **white_box_signals**: only internal state that has **no** observable effect at any external interface when the rule triggers (such as an internal counter or hidden state that has not changed an output yet). Leave empty (black box) whenever a testbench watching only the design's external interfaces can directly see pass/fail — even if the text phrases the rule as "detects X", as long as that detection produces an observable interface reaction (an error signal, status output, transmitted message, or timing change).
 - **trigger**: one concise positive check statement on the monitored signals (when the firing event occurs, what must hold for the testbench to pass — no double negatives).

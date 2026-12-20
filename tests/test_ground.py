@@ -126,6 +126,27 @@ def test_a_requirement_is_kept_with_the_clause_and_pages_of_what_it_cites(derivi
     assert (kept["status"], kept["rejection_reason"]) == ("needs_review", "")
 
 
+def test_a_clause_is_not_cited_beside_its_own_sentences(deriving):
+    deriving.chunks(
+        clause("6.1", "The door shall close."), clause("4.7", "Faults shall be flagged."),
+        context=(clause("4.7", "Faults shall be flagged."),), characters=30,
+    )  # fmt: skip
+    deriving.ground(requirement("6.1-1", "4.7-1", "Clause 4.7"), requirement("6.1-1", "Clause 4.7"))
+
+    assert [r["from"] for r in deriving.kept()] == [["6.1-1", "4.7-1"], ["6.1-1", "Clause 4.7"]]
+
+
+@pytest.mark.parametrize(
+    ("written", "kept"),
+    [("R1 Door closes", "Door closes"), ("R2 Door closes", "R2 Door closes"), ("R1", "R1")],
+)
+def test_the_id_a_model_writes_into_a_name_is_taken_out(deriving, written, kept):
+    deriving.chunks(clause("6.1", "The door shall close."))
+    deriving.ground(requirement("6.1-1", name=written))
+
+    assert deriving.kept()[0]["name"] == kept
+
+
 @pytest.mark.parametrize(
     ("cited", "reason"),
     [

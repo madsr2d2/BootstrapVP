@@ -87,6 +87,24 @@ def test_bare_list_enumerators_are_not_citable_evidence(chunks):
     assert [p["informative"] for p in chunk["clauses"][0]["passages"]] == [True, False, True, False]
 
 
+def test_a_code_listing_is_one_citable_passage(chunks):
+    chunks.run(
+        clause(
+            "6.4", "The door is driven as follows:", "RG = INIT; //start", "REPEAT",
+            "NXT = BIT EXOR RG(3); RG(3:1) = RG(2:0); IF NXT THEN RG = RG EXOR P; ENDIF",
+            "UNTIL (end of stream).", "Then the lamp shall light.", "- the bit is set;",
+        ),
+    )  # fmt: skip
+    [chunk] = chunks.read()
+    assert [e["text"] for e in chunk["evidence"]] == [
+        "The door is driven as follows:",
+        "RG = INIT; //start\nREPEAT\nNXT = BIT EXOR RG(3); RG(3:1) = RG(2:0); IF NXT THEN RG = RG EXOR P;"
+        " ENDIF\nUNTIL (end of stream).",
+        "Then the lamp shall light.",
+        "- the bit is set;",
+    ]
+
+
 def test_a_section_that_fits_is_one_chunk_and_main_sections_stay_apart(chunks):
     chunks.run(clause("6", "x" * 10), clause("6.1", "x" * 80), clause("7", "x" * 5))
     assert chunks.cut() == [["6", "6.1"], ["7"]]
