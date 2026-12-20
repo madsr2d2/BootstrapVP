@@ -54,7 +54,7 @@ Measuring Conversion against what the Specification PDF says about itself (conte
 _Avoid_: Bake-off, benchmark
 
 **Figure crop**:
-An image of a Verified Figure cut from its region on its page of the Specification, recorded with its provenance (page, region, source, verdict). Only Verified Figures have one.
+An image of a Verified Figure cut from its region on its page of the Specification, recorded with its provenance (page, region, source, verdict or agreement). Only Verified Figures have one; a Figure not verified yet may have a **provisional crop** of the region found for it, which Chunks carry marked unverified (ADR 0017).
 _Avoid_: Picture, image, screenshot
 
 **Figure registry**:
@@ -64,7 +64,7 @@ Every Figure of a Specification with its number, caption, page and region, locat
 The human check of each Figure in the registry: either confirming its region and caption pairing, or drawing the right box.
 
 **Verified Figure**:
-A Figure whose current region and caption pairing a human has confirmed in Figure review. Only Verified Figures go downstream.
+A Figure trusted downstream: a human confirmed its current region and caption pairing on the card of a Requirement or question citing it, or docling's crop and the region found from its caption agree (*auto-checked*). A card citing a Figure cannot be accepted until it is a Verified Figure (ADR 0017).
 _Avoid_: Checked figure, approved figure
 
 **Table registry**:
@@ -74,7 +74,7 @@ Every Table part of a Specification with its number (if captioned), caption, Cla
 The human check of each Table part's converted grid against the page: either confirming the grid, or marking it wrong and writing the right cells.
 
 **Verified Table**:
-A Table part whose current converted grid a human has confirmed in Table review, or whose cells the reviewer wrote instead. Only Verified Tables go downstream, and a Verified Table's grid is table gold.
+A Table part whose current converted grid a human has confirmed, or whose cells the reviewer wrote instead, or whose grid docling and the PDF's own rules read the same (*auto-checked*). A card citing a Table cannot be accepted until it is verified (ADR 0017). Only a human-confirmed grid is table gold.
 _Avoid_: Checked table, approved table
 
 **Rebuilt**:

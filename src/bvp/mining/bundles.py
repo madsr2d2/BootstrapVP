@@ -2,9 +2,10 @@
 
 A bundle holds a Clause's converted text and, as context, the Clauses, Tables and Figures
 it refers to. References are followed one level deep: what a referenced Clause refers to
-in turn is not. Only what passed the Clause gate, Table review or Figure review is
-included; anything else referred to is named with the reason it is missing, so the miner
-knows what it has not seen.
+in turn is not. Tables, formulas and Figures not verified yet are included all the same,
+marked unverified: they are reviewed on the cards of the Requirements that cite them
+(ADR 0017). What the Clause gate refuses, or what cannot be found, is named with the reason
+it is missing, so the miner knows what it has not seen.
 """
 
 from __future__ import annotations
@@ -26,8 +27,7 @@ from bvp.mining.references import Reference, find_references
 from bvp.mining.sources import clause_fingerprint, crop_fingerprint
 
 NOT_FOUND = "not found in the converted Specification"
-TABLE_UNVERIFIED = "not verified in Table review"
-FIGURE_UNVERIFIED = "not verified in Figure review"
+FIGURE_UNCROPPED = "no region found for it: draw its box in Figure review"
 
 _INFORMATIVE_ANNEX = re.compile(r"^\(informative\)", re.I)
 
@@ -40,7 +40,7 @@ class BundleBlock(BaseModel):
     informative: bool
     """Context, never mined: an Informative block, or any block of an informative Annex."""
     grid: Grid | None = None
-    """For tables: the Verified Table's rows, with merged cells marked."""
+    """For tables: the Table's rows, with merged cells marked."""
 
 
 class BundleFigure(BaseModel):
@@ -48,13 +48,15 @@ class BundleFigure(BaseModel):
     caption: str
     page: int
     crop_path: str
-    """The Verified Figure's crop, relative to the bundle's directory."""
+    """The Figure's crop, relative to the bundle's directory."""
+    verified: bool = True
+    """False for a provisional crop, cut from the region found and not yet reviewed."""
     source_fingerprint: str = ""
-    """Fingerprint of the crop's caption, region and verdict, carried into Chunks."""
+    """Fingerprint of the crop's caption, page, region and turn, carried into Chunks."""
 
 
 class BundleTable(BaseModel):
-    """A Verified Table part, from another Clause."""
+    """A Table part from another Clause, verified or not."""
 
     key: str
     caption: str
@@ -62,6 +64,7 @@ class BundleTable(BaseModel):
     page: int
     markdown: str
     grid: Grid
+    verified: bool = True
 
 
 class BundleClause(BaseModel):
@@ -145,6 +148,7 @@ class _Specification:
         self.gate = gate
         self.profile = profile
         self.crops = {str(crop.number): crop for crop in verified}
+        self.provisional = {str(crop.number): crop for crop in unverified if crop.provisional_path}
         self.unverified_figures = {str(crop.number) for crop in unverified}
         self.unverified_tables = {table.key for table in gate.unverified_tables}
         self.records = {r.clause_id: r for r in reversed(gate.records)}
@@ -264,9 +268,7 @@ class _Bundler:
             if part.clause_id == self.record.clause_id:
                 continue
             block = self.specification.table_block(part)
-            if part.key in self.specification.unverified_tables:
-                self._omit(part.key, TABLE_UNVERIFIED)
-            elif block is None:
+            if block is None:
                 self._omit(part.key, NOT_FOUND)
             else:
                 tables.append(
@@ -277,30 +279,36 @@ class _Bundler:
                         page=part.page,
                         markdown=block.markdown,
                         grid=block.grid,
+                        verified=part.key not in self.specification.unverified_tables,
                     )
                 )
         return tables
 
     def _figure(self, number: str) -> list[BundleFigure]:
         crop = self.specification.crops.get(number)
-        if crop is None or crop.crop_path is None:
-            unverified = number in self.specification.unverified_figures
-            self._omit(f"Figure {number}", FIGURE_UNVERIFIED if unverified else NOT_FOUND)
+        verified = crop is not None and crop.crop_path is not None
+        if not verified:
+            crop = self.specification.provisional.get(number)
+        if crop is None:
+            unfound = number in self.specification.unverified_figures
+            self._omit(f"Figure {number}", FIGURE_UNCROPPED if unfound else NOT_FOUND)
             return []
+        path = crop.crop_path if verified else crop.provisional_path
+        region = crop.region if verified else crop.provisional_region
+        assert path is not None
         return [
             BundleFigure(
                 number=crop.number,
                 caption=crop.caption,
                 page=crop.page,
-                crop_path=crop.crop_path,
+                crop_path=path,
+                verified=verified,
                 source_fingerprint=crop_fingerprint(
                     number=crop.number,
                     caption=crop.caption,
                     page=crop.page,
-                    region=crop.region,
-                    region_source=crop.region_source,
+                    region=region,
                     turned=crop.turned,
-                    verdict_fingerprint=crop.verdict_fingerprint,
                 ),
             )
         ]

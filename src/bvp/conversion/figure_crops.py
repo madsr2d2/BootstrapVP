@@ -2,8 +2,11 @@
 
 Every crop is rendered with PyMuPDF from its Verified Figure's region, never taken from
 the parser: docling's crops miss part of the verified region even where they agree with
-it (ADR 0005). A Figure that is not verified gets no crop at all, so nothing unchecked
-can reach the vision step.
+it (ADR 0005). A Figure is trusted once a human verifies it, or once docling's crop and
+the region found from its caption agree (ADR 0017). A Figure not trusted gets no crop, so nothing unchecked is pinned
+into the clause records or reaches ``load_vision_crops``. It may get a provisional crop,
+cut from the region found for it, which bundles carry marked unverified so Requirements can
+be derived before the Figure is reviewed on their cards.
 """
 
 from __future__ import annotations
@@ -15,7 +18,7 @@ from typing import Literal
 from pydantic import BaseModel
 
 from bvp.conversion.figure_registry import RegisteredFigure
-from bvp.conversion.figure_review import Verdict, load_verdicts, verified_region
+from bvp.conversion.figure_review import Verdict, load_verdicts, review_status, verified_region
 from bvp.conversion.figure_turn import turn_image, upright_turn
 from bvp.conversion.records import BBox, ClauseRecord
 from bvp.conversion.specification_profile import FigureNumber, figure_order
@@ -42,12 +45,21 @@ class FigureCrop(BaseModel):
     turned: int = 0
     """Clockwise degrees the crop was turned, for a Figure printed sideways on its page."""
     verified: bool
+    """True once trusted: confirmed by a human, or agreed on by docling and the region
+    found from the caption (``agreed``)."""
+    agreed: bool = False
+    """Trusted by agreement, with no human verdict (ADR 0017)."""
     verdict_fingerprint: str | None
     """The fingerprint of the verdict the crop was cut under, to tell if it changed since."""
     docling_iou: float | None
     """How far docling's own crop overlapped the Figure's region, kept to re-check ADR 0005."""
     crop_path: str | None
     """The crop file; relative to ``figure-crops.json`` once written there."""
+    provisional_region: BBox | None = None
+    """For a Figure not verified: the region found for it, cut as ``provisional_path``."""
+    provisional_path: str | None = None
+    """For a Figure not verified: a crop of the region found for it, still to be reviewed;
+    relative to ``figure-crops.json`` once written there."""
 
 
 class UnverifiedFigures(Exception):
@@ -75,25 +87,36 @@ def cut_figure_crops(
     with pymupdf.open(pdf) as document:
         for figure in registry:
             region = verified_region(figure, verdicts)
-            crop_path, turned = None, 0
-            if region is not None:
-                path = out_dir / f"figure-{figure.number}.png"
-                render_crop(document[figure.page - 1], region, path)
+            crop_path, provisional_path, turned = None, None, 0
+            cut = region or figure.region
+            if cut is not None:
+                name = "" if region is not None else ".provisional"
+                path = out_dir / f"figure-{figure.number}{name}.png"
+                render_crop(document[figure.page - 1], cut, path)
                 if turned := upright_turn(path):
                     turn_image(path, turned)
-                crop_path = str(path)
+                if region is not None:
+                    crop_path = str(path)
+                else:
+                    provisional_path = str(path)
+            human = region is not None and review_status(figure, verdicts) == "verified"
             crops.append(
                 FigureCrop(
                     number=figure.number,
                     caption=figure.caption,
                     page=figure.page,
                     region=region,
-                    region_source=verdicts[figure.number].region_source if region else None,
+                    region_source=(
+                        verdicts[figure.number].region_source if human else "heuristic" if region else None
+                    ),
                     verified=region is not None,
-                    verdict_fingerprint=verdicts[figure.number].fingerprint if region else None,
+                    agreed=region is not None and not human,
+                    verdict_fingerprint=verdicts[figure.number].fingerprint if human else None,
                     docling_iou=figure.docling_iou,
                     turned=turned,
                     crop_path=crop_path,
+                    provisional_region=figure.region if provisional_path else None,
+                    provisional_path=provisional_path,
                 )
             )
     return crops
@@ -104,9 +127,12 @@ def write_figure_crops(crops: list[FigureCrop], path: Path) -> None:
     import os
 
     path.parent.mkdir(parents=True, exist_ok=True)
+    def relative(file: str | None) -> str | None:
+        return file and Path(os.path.relpath(file, path.parent)).as_posix()
+
     entries = [
         crop.model_dump()
-        | {"crop_path": crop.crop_path and Path(os.path.relpath(crop.crop_path, path.parent)).as_posix()}
+        | {"crop_path": relative(crop.crop_path), "provisional_path": relative(crop.provisional_path)}
         for crop in crops
     ]
     path.write_text(json.dumps(entries, indent=1))
@@ -117,7 +143,7 @@ def load_verified_crops(
 ) -> tuple[list[FigureCrop], list[FigureCrop]]:
     """The crops still verified, and those refused.
 
-    A crop is refused when its Figure was not verified, when its verdict is no longer
+    A crop is refused when its Figure was not trusted, when its verdict is no longer
     the one it was cut under, or when its file is gone.
     """
     verdicts = load_verdicts(verdicts_path)
@@ -125,15 +151,26 @@ def load_verified_crops(
     for crop in map(FigureCrop.model_validate, json.loads(crops_path.read_text())):
         if crop.crop_path:
             crop = crop.model_copy(update={"crop_path": str(crops_path.parent / crop.crop_path)})
+        if crop.provisional_path:
+            crop = crop.model_copy(
+                update={"provisional_path": str(crops_path.parent / crop.provisional_path)}
+            )
         verdict = verdicts.get(crop.number)
+        if crop.agreed:
+            # Cut on agreement: it holds until a human judges the Figure differently.
+            judged = verdict is None or (verdict.correct and verdict.region in (None, crop.region))
+        else:
+            judged = (
+                verdict is not None
+                and verdict.correct
+                and verdict.fingerprint == crop.verdict_fingerprint
+                and verdict.region in (None, crop.region)
+            )
         current = (
             crop.verified
             and crop.crop_path is not None
             and Path(crop.crop_path).is_file()
-            and verdict is not None
-            and verdict.correct
-            and verdict.fingerprint == crop.verdict_fingerprint
-            and verdict.region in (None, crop.region)
+            and judged
         )
         (verified if current else refused).append(crop)
     return verified, refused

@@ -1,5 +1,6 @@
 """Figure crops cut from Verified Figures, with provenance (synthetic PDF, no licensed content)."""
 
+import json
 from pathlib import Path
 
 import pymupdf
@@ -8,6 +9,7 @@ import pytest
 from bvp.conversion.figure_crops import (
     UnverifiedFigures,
     cut_figure_crops,
+    load_verified_crops,
     load_vision_crops,
     pin_figure_crops,
     write_figure_crops,
@@ -66,6 +68,9 @@ def test_a_verified_figure_is_cut_from_its_region_with_padding_and_provenance(tm
         "dpi": 220,
         "turned": 0,
         "verified": True,
+        "agreed": False,
+        "provisional_region": None,
+        "provisional_path": None,
     }
     assert crop.crop_path is not None
     image = pymupdf.Pixmap(crop.crop_path)
@@ -84,7 +89,7 @@ def test_a_box_drawn_in_review_is_the_region_cut(tmp_path):
     assert (crop.region, crop.region_source) == (drawn, "human")
 
 
-def test_a_figure_not_verified_gets_no_crop(tmp_path):
+def test_a_figure_not_verified_gets_only_a_provisional_crop_of_its_found_region(tmp_path):
     entry = figure(2, region=(100.0, 500.0, 400.0, 700.0))
 
     [crop] = cut_figure_crops(make_pdf(tmp_path / "s.pdf"), [entry], {}, tmp_path / "out")
@@ -92,6 +97,16 @@ def test_a_figure_not_verified_gets_no_crop(tmp_path):
     assert (crop.verified, crop.crop_path, crop.region, crop.verdict_fingerprint) == (
         False, None, None, None
     )
+    assert crop.provisional_region == (100.0, 500.0, 400.0, 700.0)
+    assert Path(crop.provisional_path or "").name == "figure-2.provisional.png"
+
+
+def test_a_figure_with_no_region_found_gets_no_crop_at_all(tmp_path):
+    entry = figure(2).model_copy(update={"region": None})
+
+    [crop] = cut_figure_crops(make_pdf(tmp_path / "s.pdf"), [entry], {}, tmp_path / "out")
+
+    assert (crop.crop_path, crop.provisional_path) == (None, None)
 
 
 def cut(tmp_path, verdicts: dict, entries) -> Path:
@@ -192,7 +207,7 @@ def test_cutting_again_leaves_no_crop_of_a_figure_no_longer_verified(tmp_path):
 
     cut_figure_crops(pdf, [entry], {}, tmp_path / "out")
 
-    assert list((tmp_path / "out").glob("*.png")) == []
+    assert [p.name for p in (tmp_path / "out").glob("*.png")] == ["figure-1.provisional.png"]
 
 
 def test_each_crop_records_how_far_docling_agreed(tmp_path):
@@ -201,3 +216,20 @@ def test_each_crop_records_how_far_docling_agreed(tmp_path):
     [crop] = cut_figure_crops(make_pdf(tmp_path / "s.pdf"), [entry], {1: confirmed(entry)}, tmp_path / "out")
 
     assert crop.docling_iou == 0.93
+
+
+def test_a_figure_docling_agrees_on_is_cut_without_a_verdict_and_holds_until_judged(tmp_path):
+    entry = RegisteredFigure(
+        number=1, page=1, caption="Figure 1 — Box", region=REGION, docling_iou=0.95
+    )
+
+    [crop] = cut_figure_crops(make_pdf(tmp_path / "s.pdf"), [entry], {}, tmp_path / "out")
+
+    assert (crop.verified, crop.agreed, crop.region, crop.region_source) == (True, True, REGION, "heuristic")
+    assert crop.verdict_fingerprint is None and crop.provisional_path is None
+    crops, verdicts = tmp_path / "out" / "figure-crops.json", tmp_path / "figure-review.json"
+    write_figure_crops([crop], crops)
+    assert [c.number for c in load_verified_crops(crops, verdicts)[0]] == [1]
+    rejected = confirmed(entry).model_copy(update={"correct": False})
+    verdicts.write_text(json.dumps([rejected.model_dump()]))
+    assert load_verified_crops(crops, verdicts)[0] == []

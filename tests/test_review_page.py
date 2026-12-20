@@ -52,7 +52,7 @@ def test_the_page_shows_doubtful_figures_first_and_verified_ones_last(tmp_path):
     pdf = make_pdf(tmp_path / "spec.pdf")
     registry = [
         entry(1, 1, docling_iou=0.97),  # docling agrees, already verified
-        entry(2, 2, docling_iou=0.95),  # docling agrees, unreviewed
+        entry(2, 2, docling_iou=0.95),  # docling agrees: trusted with no verdict
         entry(3, 2, docling_iou=0.0),  # docling disagrees
         entry(4, 1, docling_iou=None),  # no docling crop at all
     ]
@@ -71,8 +71,8 @@ def test_the_page_shows_doubtful_figures_first_and_verified_ones_last(tmp_path):
     assert [(c["number"], c["status"], c["flagged"]) for c in shown] == [
         (3, "unreviewed", True),
         (4, "unreviewed", True),
-        (2, "unreviewed", False),
         (1, "verified", False),
+        (2, "agreed", False),
     ]
     assert shown[0]["caption"] == "Figure 3 — Box"
     assert shown[0]["fingerprint"] == fingerprint(registry[2])

@@ -23,7 +23,13 @@ from bvp.conversion.figure_registry import RegisteredFigure
 from bvp.conversion.records import BBox, Span
 from bvp.conversion.specification_profile import FigureNumber, figure_order
 
-ReviewStatus = Literal["unreviewed", "verified", "wrong", "stale"]
+ReviewStatus = Literal["unreviewed", "verified", "agreed", "wrong", "stale"]
+"""``agreed``: no current verdict, but two independent readings of the PDF agree on the
+source, so it goes downstream without one (ADR 0017). A human's current verdict, either
+way, outranks agreement."""
+
+TRUSTED: tuple[ReviewStatus, ...] = ("verified", "agreed")
+"""The statuses a Figure, Table or formula goes downstream with."""
 
 
 class Verdict(BaseModel):
@@ -109,18 +115,19 @@ def import_verdicts(
 
 def review_status(figure: RegisteredFigure, verdicts: dict[FigureNumber, Verdict]) -> ReviewStatus:
     verdict = verdicts.get(figure.number)
-    if verdict is None:
-        return "unreviewed"
-    if not is_current(verdict, figure):
-        return "stale"
-    return "verified" if verdict.correct else "wrong"
+    if verdict is not None and is_current(verdict, figure):
+        return "verified" if verdict.correct else "wrong"
+    if figure.region is not None and figure.docling_agrees:
+        return "agreed"
+    return "unreviewed" if verdict is None else "stale"
 
 
 def verified_region(figure: RegisteredFigure, verdicts: dict[FigureNumber, Verdict]) -> BBox | None:
-    """The region to crop a Verified Figure from; None unless the Figure is verified."""
-    if review_status(figure, verdicts) != "verified":
+    """The region to crop a Figure from once trusted; None until it is."""
+    status = review_status(figure, verdicts)
+    if status not in TRUSTED:
         return None
-    return verdicts[figure.number].region or figure.region
+    return (status == "verified" and verdicts[figure.number].region) or figure.region
 
 
 def verified_regions(registry: list[RegisteredFigure], verdicts: dict[FigureNumber, Verdict]) -> list[Span]:

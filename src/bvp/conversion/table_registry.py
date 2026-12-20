@@ -35,6 +35,8 @@ class RegisteredTable(BaseModel):
     source: Source = "parser"
     replaced: str = ""
     """What the parser read, where the grid was rebuilt from the PDF."""
+    agreed: bool = False
+    """The parser and the PDF's rules read the same grid (ADR 0017)."""
 
 
 def inside(line: TextLine, spans: list[Span]) -> bool:
@@ -320,6 +322,7 @@ def build_table_registry(
                 grid=block.grid,
                 source=block.source,
                 replaced=block.replaced,
+                agreed=block.agreed,
             )
         )
     entries.sort(key=lambda t: (t.page, (t.caption_box or t.box or (0, 0, 0, 0))[1]))

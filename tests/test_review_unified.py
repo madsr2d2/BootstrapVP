@@ -8,6 +8,8 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
+import pytest
+
 from bvp.conversion.specification_profile import record_specification_profile
 from bvp.mining.bundles import BundleBlock, BundleClause, ClauseBundle
 from bvp.mining.chunks_cli import main as write_chunks
@@ -22,7 +24,7 @@ from bvp.mining.requirements import (
 )
 from bvp.review.page import question_cards, requirement_cards, write_review_page
 from bvp.review.server import make_server
-from bvp.review.tabs import RequirementVerdict, question_tab, requirement_tab
+from bvp.review.tabs import RefusedVerdict, RequirementVerdict, question_tab, requirement_tab
 from fake_claude import FakeClaude, faithful, repair, requirement
 from specification_profiles import ISO
 
@@ -459,3 +461,57 @@ def test_revise_cannot_delete_hidden_requirement_and_keeps_permission_and_questi
     assert after.requirement[1].status == "accepted"
     assert len(after.permission) == 1 and after.permission[0].requirements == ["R1"]
     assert [q.question for q in after.question] == ["What about power loss?"]
+
+
+def test_a_requirement_cannot_be_accepted_while_a_source_it_cites_is_unverified(tmp_path):
+    req_path = _sample_requirements(tmp_path / "requirements.toml")
+    unverified = [["6.2-1"]]
+    tab = requirement_tab(req_path, unverified_sources=lambda cites: [c for c in cites if c in unverified[-1]])
+
+    with pytest.raises(RefusedVerdict, match="6.2-1"):
+        tab.record(RequirementVerdict(id="R1", status="accepted"))
+    assert read_requirements(req_path).requirement[0].status == "needs_review"
+
+    tab.record(RequirementVerdict(id="R1", status="rejected", rejection_reason="duplicate"))
+    unverified.append([])
+    tab.record(RequirementVerdict(id="R1", status="accepted"))
+    assert read_requirements(req_path).requirement[0].status == "accepted"
+
+
+def test_cited_figures_tables_and_formulas_map_to_their_review_cards():
+    from bvp.conversion.figure_registry import RegisteredFigure
+    from bvp.conversion.formula_review import RegisteredFormula
+    from bvp.conversion.table_registry import RegisteredTable
+    from bvp.review.page import attach_sources
+
+    figures = [RegisteredFigure(number=4, page=3, caption="Figure 4 — X", region=None, docling_iou=None)]
+    table = dict(caption="", page=5, box=None, caption_box=None)
+    tables = [
+        RegisteredTable(key="Table 1", clause_id="5", grid=[["a"]], **table | {"caption": "Table 1 - T"}),
+        RegisteredTable(key="4 #1", clause_id="4", grid=[["ACK", "ack"]], **table),
+        RegisteredTable(key="4 #2", clause_id="4", grid=[["BRS", "brs"]], **table),
+    ]
+    formula = dict(page=9, box=(0, 0, 1, 1))
+    formulas = [
+        RegisteredFormula(key="Formula (1)", clause_id="7", latex="a = b \\tag{1}", **formula),
+        RegisteredFormula(key="7 #2", clause_id="7", latex="c = d", **formula),
+    ]
+    index = {
+        "Figure 4": {"id": "Figure 4", "kind": "figure", "clause_id": "5", "page": 3},
+        "Table 1": {"id": "Table 1", "kind": "table", "clause_id": "5", "page": 5},
+        "4-3": {"id": "4-3", "kind": "table", "clause_id": "4", "page": 5, "text": "| BRS | brs |"},
+        "7-1": {"id": "7-1", "kind": "formula", "clause_id": "7", "page": 9, "text": "$$a = b \\tag{1}$$"},
+        "7-2": {"id": "7-2", "kind": "formula", "clause_id": "7", "page": 9, "text": "$$c = d$$"},
+        "5-1": {"id": "5-1", "kind": "sentence", "clause_id": "5", "page": 3, "text": "It shall."},
+    }
+
+    attach_sources(index, figures, tables, formulas)
+
+    assert {cid: e.get("source") for cid, e in index.items()} == {
+        "Figure 4": {"tab": "figures", "keys": ["4"]},
+        "Table 1": {"tab": "tables", "keys": ["Table 1"]},
+        "4-3": {"tab": "tables", "keys": ["4 #2"]},
+        "7-1": {"tab": "formulas", "keys": ["Formula (1)"]},
+        "7-2": {"tab": "formulas", "keys": ["7 #2"]},
+        "5-1": None,
+    }

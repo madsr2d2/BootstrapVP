@@ -35,7 +35,7 @@ uv run pytest
 | Approach | What goes wrong | How BootstrapVP fixes it |
 | :--- | :--- | :--- |
 | **Hand-written test plans** | Slow, drifts from the spec, easy to miss exceptions buried in footnotes or tables. | Reads whole neighbouring clauses with tables, figures, and cross-references, citing exact sentence/table/figure IDs. |
-| **Raw PDF → LLM** | Parsers silently drop table cells, mangle subscripts/polynomials, and hallucinate quotes. | Deterministic PDF-level table/formula rebuilds + character-level text traceability + visual human review gate before any LLM sees the spec. |
+| **Raw PDF → LLM** | Parsers silently drop table cells, mangle subscripts/polynomials, and hallucinate quotes. | Deterministic PDF-level table/formula rebuilds + character-level text traceability + a human verifies every figure, table and formula a Requirement cites, beside that Requirement, before it can be accepted. |
 | **Sentence-by-sentence mining** | Produces 1,000+ unusable fragments instead of checker-sized obligations. | Derives checker-sized Requirements (`rule`, `monitor`, `trigger`, `coverage`, `white_box_signals`), checked by a fresh-context Comparison pass. |
 | **Traditional requirements tools** | Track tags (StrictDoc, Doorstop, ReqIF), but can't judge whether a checker actually enforces the spec. | Git-native `requirements.toml` designed for agent-driven testbench auditing ([ADR 0013](docs/adr/0013-testbench-auditing-is-skill-driven-and-tag-based.md)). |
 
@@ -56,7 +56,7 @@ flowchart LR
 
 1. **Control surface (Your Agent Harness + Skills)** — Talk to your agent in the terminal (`/bootstrap-pv @my-standard.pdf`, `skills/bvp/SKILL.md`, `skills/bvp-derive/SKILL.md`). The agent runs `bvp status`, orchestrates conversion/derivation/revision, and edits testbenches.
 2. **Deterministic Engine (`bvp` CLI)** — Pure Python, CPU-only, zero LLM keys. Handles profiling, PDF conversion, traceability, chunking, citation grounding, and stable IDs.
-3. **Visual Gate (`bvp review --serve`)** — A local, private-network-only browser UI for the things terminals can't do well: verifying figure crops, wide tables, KaTeX formulas, and reviewing Requirements side-by-side with the **highlighted PDF** (plus a one-click **Raw PDF** toggle). Leave a `review_note` on any Requirement, click **Finish review → Agent**, and let `bvp revise` update only the flagged Requirements.
+3. **Visual Gate (`bvp review --serve`)** — A local, private-network-only browser UI for the things terminals can't do well: reviewing Requirements side-by-side with the **highlighted PDF**, and verifying the figure crops, wide tables and KaTeX formulas each one cites right on its card (plus a one-click **Raw PDF** toggle). Leave a `review_note` on any Requirement, click **Finish review → Agent**, and let `bvp revise` update only the flagged Requirements.
 
 ---
 
@@ -76,10 +76,10 @@ bvp profile check path/to/spec.pdf bvp/profiles/my-spec.toml
 # 2. Convert the PDF with deterministic table/formula rebuilds & traceability
 bvp convert --pdf path/to/spec.pdf --specification-profile bvp/profiles/my-spec.toml
 
-# 3. Stage 1 Visual Gate: verify figures, tables, formulas, and text misses
-bvp review --serve
+# 3. Stage 1 text check, only if convert or bundle report text misses or numbering faults
+bvp review --serve   # open http://127.0.0.1:8765/#texts
 
-# 4. Bundle verified clauses and cut them into derivation chunks
+# 4. Bundle clauses (unverified tables and figures marked as such) and cut them into chunks
 bvp bundle
 bvp chunks
 
@@ -92,7 +92,9 @@ bvp join all --cap 900000 --harness agy --step-model write=gemini-4-neon-low
 # 6. Ground into bvp/local/requirements.toml (single source of truth)
 bvp ground bvp/out/join/answer.json --of all
 
-# 7. Stage 2 Visual Gate: review Requirements & Open Questions beside the highlighted PDF
+# 7. Stage 2 Visual Gate: review Requirements & Open Questions beside the highlighted PDF,
+#    checking, on the Requirement's card, each cited figure, table or formula that the
+#    parser and the PDF's own rules read differently (ADR 0017)
 bvp review --serve   # open http://127.0.0.1:8765/#requirements
 
 # 8. Revise only Requirements you marked "Needs revision" with a note for the model

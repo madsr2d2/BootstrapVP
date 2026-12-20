@@ -36,7 +36,7 @@ from bvp.conversion.export import write_records
 from bvp.conversion.figure_crops import cut_figure_crops, pin_figure_crops, write_figure_crops
 from bvp.conversion.figure_registry import build_registry
 from bvp.conversion.figure_regions import load_figure_regions
-from bvp.conversion.figure_review import load_verdicts, verified_regions
+from bvp.conversion.figure_review import TRUSTED, load_verdicts, verified_regions
 from bvp.conversion.formula_review import (
     apply_formula_review,
     build_formula_registry,
@@ -58,7 +58,7 @@ from bvp.conversion.table_review import (
     apply_table_review,
     load_table_verdicts,
     table_status,
-    verified_table_regions,
+    table_grid_regions,
 )
 from bvp.conversion.text_layer import load_text_layer
 from bvp.conversion.text_review import load_miss_verdicts, miss_status
@@ -145,7 +145,7 @@ def main(argv: list[str] | None = None) -> int:
         profile,
         figure_captions=captions,
         figure_regions=verified_regions(registry, verdicts),
-        table_regions=verified_table_regions(tables, table_verdicts),
+        table_regions=table_grid_regions(tables, table_verdicts),
     )
     faults = check_numbering(pinned, layer)
     miss_verdicts = load_miss_verdicts(args.explanations)
@@ -166,23 +166,40 @@ def main(argv: list[str] | None = None) -> int:
     for fault in faults:
         print(f"  Not for Mining: {fault.clause_id} {fault.reason}")
     verified = [c for c in crops if c.verified]
-    sources = Counter(c.source for c in verified)
-    print(f"{len(verified)} of {len(crops)} Figures verified and cropped ({dict(sources)}).")
+    agreed = sum(c.agreed for c in verified)
+    print(
+        f"{len(verified)} of {len(crops)} Figures trusted and cropped: "
+        f"{len(verified) - agreed} verified, {agreed} agreed on by docling and the caption."
+    )
     if len(verified) < len(crops):
-        print(f"Not verified, no crop: {[c.number for c in crops if not c.verified]}")
+        provisional = [c.number for c in crops if not c.verified and c.provisional_path]
+        uncut = [c.number for c in crops if not c.verified and not c.provisional_path]
+        if provisional:
+            print(f"To verify where Requirements cite them, cropped provisionally: {provisional}")
+        if uncut:
+            print(f"Not verified, no region found, no crop: {uncut}")
     if unplaced:
         print(f"Cropped, but missing from the parser's clause records: {unplaced}")
     statuses = {t.key: table_status(t, table_verdicts) for t in tables}
-    unverified = [key for key, status in statuses.items() if status != "verified"]
-    print(f"{len(tables) - len(unverified)} of {len(tables)} Tables verified.")
+    unverified = [key for key, status in statuses.items() if status not in TRUSTED]
+    agreed = sum(status == "agreed" for status in statuses.values())
+    print(
+        f"{len(tables) - len(unverified)} of {len(tables)} Tables trusted: "
+        f"{len(tables) - len(unverified) - agreed} verified, {agreed} agreed on by docling and the PDF."
+    )
     if unverified:
-        print(f"Not verified, their Clauses do not go to Mining: {unverified}")
+        print(f"To verify where Requirements cite them: {unverified}")
     if missing := [t.key for t in tables if not t.grid]:
         print(f"Tables with no converted grid: {missing}")
-    unread = [f.key for f in formulas if formula_status(f, formula_verdicts) != "verified"]
-    print(f"{len(formulas) - len(unread)} of {len(formulas)} formulas verified.")
+    judged = {f.key: formula_status(f, formula_verdicts) for f in formulas}
+    unread = [key for key, status in judged.items() if status not in TRUSTED]
+    agreed = sum(status == "agreed" for status in judged.values())
+    print(
+        f"{len(formulas) - len(unread)} of {len(formulas)} formulas trusted: "
+        f"{len(formulas) - len(unread) - agreed} verified, {agreed} agreed on by docling and the PDF."
+    )
     if unread:
-        print(f"Not verified, their Clauses do not go to Mining: {unread}")
+        print(f"To verify where Requirements cite them: {unread}")
     rebuilt = rebuild_counts(records)
     print(
         f"Rebuilt from the PDF: {rebuilt['formulas_rebuilt']} of {rebuilt['formulas']} formulas, "

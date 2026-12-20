@@ -70,7 +70,7 @@ def _order(card: dict) -> tuple[int, list]:
     """Lapsed or wrong verdicts first, then Figures docling doubts, verified ones last."""
     if card["status"] in ("wrong", "stale"):
         group = 0
-    elif card["status"] == "verified":
+    elif card["status"] in ("verified", "agreed"):
         group = 3
     else:
         group = 1 if card["flagged"] else 2
@@ -102,7 +102,7 @@ def figure_cards(
             verdict = verdicts.get(figure.number)
             status = review_status(figure, verdicts)
             # A drawn box replaces the heuristic's, unless its verdict has lapsed.
-            drawn = verdict.region if verdict and status != "stale" else None
+            drawn = verdict.region if verdict and status in ("verified", "wrong") else None
             shown = drawn or figure.region
             crop_image = None
             if shown is not None:
@@ -121,6 +121,7 @@ def figure_cards(
                     "crop_image": crop_image,
                     "docling_iou": figure.docling_iou,
                     "flagged": figure.region is None or not figure.docling_agrees,
+                    "agreed": figure.region is not None and figure.docling_agrees,
                     "status": status,
                     "fingerprint": fingerprint(figure),
                     "pairing_fingerprint": pairing_fingerprint(figure),
@@ -182,6 +183,7 @@ def table_cards(
                     "replaced": table.replaced,
                     "page_image": _page_image(page, table.page, out_dir),
                     "crop_image": crop_image,
+                    "agreed": table.agreed and bool(table.grid),
                     "status": table_status(table, verdicts),
                     "fingerprint": table_fingerprint(table),
                     # An earlier grid's verdict may still stand (``table_review.is_current``).
@@ -190,7 +192,7 @@ def table_cards(
                     "verdict": verdict.model_dump() if verdict else None,
                 }
             )
-    groups = {"wrong": 0, "stale": 0, "unreviewed": 2, "verified": 3}
+    groups = {"wrong": 0, "stale": 0, "unreviewed": 2, "agreed": 3, "verified": 3}
     return sorted(
         cards, key=lambda c: 1 if c["status"] == "unreviewed" and not c["grid"] else groups[c["status"]]
     )
@@ -246,13 +248,14 @@ def formula_cards(
                     "replaced": formula.replaced,
                     "page_image": _page_image(page, formula.page, out_dir),
                     "crop_image": crop_image,
+                    "agreed": formula.agreed,
                     "status": formula_status(formula, verdicts),
                     "fingerprint": formula_fingerprint(formula),
                     "proposal": proposal.model_dump() if proposal else None,
                     "verdict": verdict.model_dump() if verdict else None,
                 }
             )
-    groups = {"wrong": 0, "stale": 0, "unreviewed": 1, "verified": 2}
+    groups = {"wrong": 0, "stale": 0, "unreviewed": 1, "agreed": 2, "verified": 2}
     return sorted(cards, key=lambda c: groups[c["status"]])
 
 
@@ -304,6 +307,69 @@ def miss_cards(
             cards.append(card)
     order = ["undecided", "must fix", "explained"]
     return sorted(cards, key=lambda c: order.index(c["status"]))
+
+
+_TAG = re.compile(r"\\tag\{([^{}]*)\}")
+
+
+def attach_sources(
+    index: dict[str, dict],
+    figures: list[RegisteredFigure],
+    tables: list[RegisteredTable],
+    formulas: list[RegisteredFormula],
+) -> dict[str, dict]:
+    """Give each cited Figure, Table and formula the review card(s) that verify it.
+
+    Sets ``source = {"tab": ..., "keys": [...]}`` on the entry: a Figure by its number, a
+    Table part by its key (an uncaptioned one by Clause, page and its text), a formula by
+    its printed number, else by Clause and page. The Requirement cards review them there
+    (ADR 0017).
+    """
+    numbers = {str(f.number) for f in figures}
+    table_keys = {t.key for t in tables}
+    for entry in index.values():
+        kind, cid = entry.get("kind"), str(entry["id"])
+        keys: list[str] = []
+        tab = ""
+        if kind == "figure":
+            number = cid.removeprefix("Figure ").strip()
+            keys = [number] if number in numbers else []
+            tab = "figures"
+        elif kind == "table":
+            tab = "tables"
+            if cid in table_keys:
+                keys = [cid]
+            else:
+                here = [
+                    t for t in tables
+                    if t.clause_id == entry.get("clause_id") and t.page == entry["page"]
+                    and not t.caption
+                ]  # fmt: skip
+                text = entry.get("text", "")
+                keys = [t.key for t in here if _first_cell(t) in text] or [t.key for t in here]
+        elif kind == "formula":
+            tab = "formulas"
+            text = entry.get("text", "")
+            tag = _TAG.search(text)
+            named = f"Formula ({tag[1]})" if tag else None
+            here = [
+                f for f in formulas if f.clause_id == entry.get("clause_id") and f.page == entry["page"]
+            ]
+            # By printed number, else by its LaTeX; failing both, every formula it could be,
+            # so that none of them is skipped when accepting.
+            keys = (
+                [f.key for f in formulas if f.key == named]
+                or [f.key for f in here if f.latex.strip() and f.latex.strip() in text]
+                or [f.key for f in here]
+            )
+        if keys:
+            entry["source"] = {"tab": tab, "keys": keys}
+    return index
+
+
+def _first_cell(table: RegisteredTable) -> str:
+    first = next((cell for row in table.grid for cell in row if cell.strip()), "")
+    return first.strip() or "\0"
 
 
 def _citation_index(
@@ -385,6 +451,7 @@ def _citation_index(
                     entry = {
                         "id": ev.id,
                         "kind": ev.kind,
+                        "clause_id": ev.clause_id,
                         "page": ev.page,
                         "text": ev.text,
                         "fingerprint": ev.fingerprint

@@ -17,7 +17,7 @@ from pathlib import Path
 from pydantic import BaseModel, model_validator
 
 from bvp.conversion.clauses import plain
-from bvp.conversion.figure_review import ReviewStatus
+from bvp.conversion.figure_review import TRUSTED, ReviewStatus
 from bvp.conversion.grid import MARKS, Grid, normalised, pipe_table, printed, problem
 from bvp.conversion.rebuild_tables import same_grid
 from bvp.conversion.records import Block, Cell, ClauseRecord, Span, lies_in
@@ -141,28 +141,34 @@ def import_table_verdicts(
 
 def table_status(table: RegisteredTable, verdicts: dict[str, TableVerdict]) -> ReviewStatus:
     verdict = verdicts.get(table.key)
-    if verdict is None:
-        return "unreviewed"
-    if not is_current(verdict, table):
-        return "stale"
-    return "verified" if verdict.correct or verdict.cells else "wrong"
+    if verdict is not None and is_current(verdict, table):
+        return "verified" if verdict.correct or verdict.cells else "wrong"
+    if table.agreed and table.grid:
+        return "agreed"
+    return "unreviewed" if verdict is None else "stale"
 
 
 def verified_grid(table: RegisteredTable, verdicts: dict[str, TableVerdict]) -> Grid | None:
     """A Verified Table's grid: the confirmed one or the reviewer's cells; else None."""
-    if table_status(table, verdicts) != "verified":
+    status = table_status(table, verdicts)
+    if status not in TRUSTED:
         return None
-    return verdicts[table.key].cells or table.grid
+    return (status == "verified" and verdicts[table.key].cells) or table.grid
 
 
-def verified_table_regions(
+def table_grid_regions(
     registry: list[RegisteredTable], verdicts: dict[str, TableVerdict]
 ) -> list[Span]:
-    """The box of each Verified Table; one with no grid has none, and excludes no lines."""
+    """The box of each Table whose grid Table review answers for, verified or not yet.
+
+    Lines inside it are the grid's to account for, not the text check's: a Table still to
+    review is checked on the cards of the Requirements citing it (ADR 0017). One with no
+    grid and no cells from the reviewer has nothing to review, and excludes no lines.
+    """
     return [
         Span(page=t.page, bbox=t.box)
         for t in registry
-        if t.box is not None and table_status(t, verdicts) == "verified"
+        if t.box is not None and (t.grid or table_status(t, verdicts) in TRUSTED)
     ]
 
 
@@ -178,9 +184,10 @@ def apply_table_review(
     the cells hold their text, and Mining must not read it twice.
     """
     for table in registry:
-        if table_status(table, verdicts) != "verified":
+        status = table_status(table, verdicts)
+        if status not in TRUSTED:
             continue
-        cells = verdicts[table.key].cells
+        cells = verdicts[table.key].cells if status == "verified" else None
         if table.box is None:
             assert cells is not None  # ``is_current``: no grid to confirm
             records = _place_written_table(records, table, cells, profile)

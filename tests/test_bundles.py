@@ -42,7 +42,7 @@ class Conversion:
         self,
         *records: ClauseRecord,
         unverified_tables: tuple[str, ...] = (),
-        figures: dict[int, bool] | None = None,
+        figures: dict[int, bool | None] | None = None,
         untraced: tuple[str, ...] = (),
         misnumbered: tuple[str, ...] = (),
     ) -> None:
@@ -84,17 +84,24 @@ class Conversion:
         self.write_figures(figures or {})
         record_specification_profile(ISO, self.conversion)
 
-    def write_figures(self, figures: dict[int, bool]) -> None:
+    def write_figures(self, figures: dict[int, bool | None]) -> None:
+        """True: verified; False: not verified, cropped provisionally; None: no region found."""
         crops = []
         for number, verified in figures.items():
-            path = self.conversion / "figure-crops" / f"figure-{number}.png"
+            name = f"figure-{number}.png" if verified else f"figure-{number}.provisional.png"
+            path = self.conversion / "figure-crops" / name
             path.parent.mkdir(exist_ok=True)
-            path.write_bytes(b"png")
+            if verified is not None:
+                path.write_bytes(b"png")
             crops.append(
                 FigureCrop(
-                    number=number, caption=f"Figure {number} — Drawing", page=1, region=(0, 0, 9, 9),
-                    region_source="heuristic", verified=verified, verdict_fingerprint="seen",
-                    docling_iou=None, crop_path=str(path) if verified else None,
+                    number=number, caption=f"Figure {number} — Drawing", page=1,
+                    region=(0, 0, 9, 9) if verified else None,
+                    region_source="heuristic" if verified else None, verified=bool(verified),
+                    verdict_fingerprint="seen" if verified else None, docling_iou=None,
+                    crop_path=str(path) if verified else None,
+                    provisional_region=(0, 0, 9, 9) if verified is False else None,
+                    provisional_path=str(path) if verified is False else None,
                 )  # fmt: skip
             )
             if verified:
@@ -171,7 +178,8 @@ def test_a_refused_clause_gets_no_bundle_and_every_reason_is_reported(spec, caps
 
     assert spec.ids() == ["1"]  # and the earlier bundle is gone
     printed = capsys.readouterr().out
-    assert "Table 1" in printed and "unexplained traceability misses" in printed
+    assert "unexplained traceability misses" in printed
+    assert "Tables not verified" not in printed  # an unverified Table refuses nothing (ADR 0017)
 
 
 def test_a_stale_conversion_leaves_no_bundles(spec, capsys):
@@ -322,7 +330,7 @@ def test_a_reference_into_another_document_is_omitted_not_resolved_here(spec):
     assert omitted(bundle) == {"Table 1": "in another document (ISO 99999-2:2024)"}
 
 
-def test_an_unverified_table_or_figure_is_omitted_with_a_note(spec):
+def test_an_unverified_table_or_figure_is_context_marked_unverified(spec):
     spec.write(
         clause("1", 100, text("See Table 1 and Figure 2.", 120)),
         clause("2", 200, table_1(240)),
@@ -333,14 +341,36 @@ def test_an_unverified_table_or_figure_is_omitted_with_a_note(spec):
 
     bundle = spec.read("1")
 
-    assert bundle["tables"] == bundle["figures"] == []
-    assert omitted(bundle) == {
-        "Table 1": "not verified in Table review",
-        "Figure 2": "not verified in Figure review",
+    [table] = bundle["tables"]
+    [figure] = bundle["figures"]
+    assert (table["key"], table["verified"]) == ("Table 1", False)
+    assert (figure["verified"], figure["crop_path"].endswith("figure-2.provisional.png")) == (False, True)
+    assert omitted(bundle) == {}
+
+
+def test_verifying_a_provisional_figure_as_found_keeps_its_fingerprint(spec):
+    spec.write(clause("1", 100, text("See Figure 2.", 120)), figures={2: False})
+    spec.bundle()
+    [provisional] = spec.read("1")["figures"]
+
+    spec.write(clause("1", 100, text("See Figure 2.", 120)), figures={2: True})
+    spec.bundle()
+    [verified] = spec.read("1")["figures"]
+
+    assert (provisional["verified"], verified["verified"]) == (False, True)
+    assert provisional["source_fingerprint"] == verified["source_fingerprint"]
+
+
+def test_a_figure_with_no_region_found_is_omitted_with_a_note(spec):
+    spec.write(clause("1", 100, text("See Figure 2.", 120)), figures={2: None})
+    spec.bundle()
+
+    assert omitted(spec.read("1")) == {
+        "Figure 2": "no region found for it: draw its box in Figure review"
     }
 
 
-def test_a_figure_the_clause_itself_holds_is_omitted_while_unverified(spec):
+def test_a_figure_the_clause_itself_holds_is_carried_unverified_while_unreviewed(spec):
     own = clause("1", 100, text("Figure 2 shows it.", 120))
     own.figures += [
         FigureEntry(number=2, caption="Figure 2 — Drawing", page=1, crop_path="parser.png"),
@@ -351,11 +381,9 @@ def test_a_figure_the_clause_itself_holds_is_omitted_while_unverified(spec):
 
     bundle = spec.read("1")
 
-    assert bundle["clause"]["figures"] == []
-    assert omitted(bundle) == {
-        "Figure 2": "not verified in Figure review",
-        "Uncaptioned picture, p. 1": "not a Verified Figure",
-    }
+    [figure] = bundle["clause"]["figures"]
+    assert (figure["number"], figure["verified"]) == (2, False)
+    assert omitted(bundle) == {"Uncaptioned picture, p. 1": "not a Verified Figure"}
 
 
 def test_a_refused_clause_is_not_context_for_another(spec):

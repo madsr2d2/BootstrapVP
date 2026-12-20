@@ -21,6 +21,10 @@ from bvp.conversion.traceability import Miss
 from bvp.mining.requirements import Scope, Status, read_requirements, write_requirements
 
 
+class RefusedVerdict(Exception):
+    """A verdict the reviewer may not give yet; the message says what to do first."""
+
+
 @dataclass(frozen=True)
 class ReviewTab[V: BaseModel]:
     id: str
@@ -134,8 +138,14 @@ def requirement_tab(
     current_fingerprints: Mapping[str, str]
     | Callable[[], Mapping[str, str] | None]
     | None = None,
+    unverified_sources: Callable[[list[str]], list[str]] | None = None,
 ) -> ReviewTab[RequirementVerdict]:
-    """Review Requirements directly against ``requirements.toml`` (single source of truth)."""
+    """Review Requirements directly against ``requirements.toml`` (single source of truth).
+
+    ``unverified_sources`` names those of a Requirement's citations whose Figure, Table or
+    formula is not trusted yet (neither verified nor agreed on): until there are none, it
+    cannot be accepted (ADR 0017).
+    """
 
     def current() -> Mapping[str, str] | None:
         if callable(current_fingerprints):
@@ -164,6 +174,12 @@ def requirement_tab(
         for index, requirement in enumerate(file.requirement):
             if requirement.id == verdict.id:
                 updates: dict[str, object] = {}
+                accepting = verdict.status == "accepted" and requirement.status != "accepted"
+                if accepting and unverified_sources and (left := unverified_sources(requirement.cites)):
+                    raise RefusedVerdict(
+                        f"{requirement.id} cites sources not verified yet: {', '.join(left)}. "
+                        "Verify them on its card first."
+                    )
                 if verdict.status is not None:
                     updates |= {
                         "status": verdict.status,
@@ -219,8 +235,14 @@ def requirement_tab(
     )
 
 
-def question_tab(path: Path) -> ReviewTab[QuestionVerdict]:
-    """Answer open questions directly in ``requirements.toml``."""
+def question_tab(
+    path: Path, unverified_sources: Callable[[list[str]], list[str]] | None = None
+) -> ReviewTab[QuestionVerdict]:
+    """Answer open questions directly in ``requirements.toml``.
+
+    An answer is not accepted while the question cites a source not trusted yet, as for a
+    Requirement (``requirement_tab``).
+    """
 
     def load() -> list[QuestionVerdict]:
         return [
@@ -237,6 +259,12 @@ def question_tab(path: Path) -> ReviewTab[QuestionVerdict]:
         for index, question in enumerate(file.question):
             if question.question == verdict.question:
                 ans = verdict.answer.strip()
+                accepting = bool(verdict.accepted and ans) and not question.accepted
+                if accepting and unverified_sources and (left := unverified_sources(question.cites)):
+                    raise RefusedVerdict(
+                        f"This question cites sources not verified yet: {', '.join(left)}. "
+                        "Verify them on its card first."
+                    )
                 file.question[index] = question.model_copy(
                     update={"answer": ans, "accepted": bool(verdict.accepted and ans)}
                 )

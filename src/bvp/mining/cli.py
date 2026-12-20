@@ -80,7 +80,9 @@ def main(argv: list[str] | None = None) -> int:
         print(f"No bundles written: {refusal}", file=sys.stderr)
         return 1
     verified, unverified = load_verified_crops(args.conversion / FIGURE_CROPS_JSON, args.verdicts)
-    bundles, refused = build_bundles(gate, _relative_to(args.out, verified), unverified, profile)
+    bundles, refused = build_bundles(
+        gate, _relative_to(args.out, verified), _relative_to(args.out, unverified), profile
+    )
     write_bundles(bundles, args.out)
 
     print(f"{len(bundles)} of {len(bundles) + len(refused)} Clauses bundled.")
@@ -106,10 +108,17 @@ def main(argv: list[str] | None = None) -> int:
 
 
 def _relative_to(directory: Path, crops: list[FigureCrop]) -> list[FigureCrop]:
+    """The crops with their files, verified or provisional, relative to ``directory``."""
+
+    def relative(file: str | None) -> str | None:
+        return file and Path(os.path.relpath(file, directory)).as_posix()
+
     return [
         crop.model_copy(
-            update={"crop_path": Path(os.path.relpath(crop.crop_path, directory)).as_posix()}
+            update={
+                "crop_path": relative(crop.crop_path),
+                "provisional_path": relative(crop.provisional_path),
+            }
         )
         for crop in crops
-        if crop.crop_path
     ]

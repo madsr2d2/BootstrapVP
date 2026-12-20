@@ -1,5 +1,7 @@
 # Figure crops are cut from Verified Figures with PyMuPDF, not taken from docling
 
+> Revised by [ADR 0017](0017-sources-are-verified-on-requirement-cards.md): a Figure not verified yet gets a provisional crop for derivation, never pinned into the clause records; it is trusted when docling's crop agrees with the region found from its caption, and otherwise checked on the cards of the Requirements citing it.
+
 Every Figure crop the vision step sees is rendered with PyMuPDF from its Verified Figure's region: the region found from its caption and confirmed in Figure review (#4), or the box the reviewer drew. Crops are padded by 4 pt and rendered at 220 dpi, which puts the smallest Figure labels (10 pt) at about 30 px. A Figure that is not verified gets no crop. The vision step loads crops through one function, which refuses the lot if any Figure is unverified, was re-reviewed after its crop was cut, or has lost its crop file. Each crop's provenance is written beside the Conversion output (`figure-crops.json`): Figure number, caption, page, region, who set the region, crop source, padding, resolution, and the verdict it was cut under.
 
 This reverses ADR 0003's "PyMuPDF caption-anchored crops are not needed as a fallback". Two things changed:

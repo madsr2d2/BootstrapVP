@@ -161,6 +161,7 @@ def _block(element: Element) -> Block:
         caption_provenance=element.caption_provenance,
         source=element.source,
         replaced=element.replaced,
+        agreed=element.agreed,
         machine_transcribed=kind == "formula" and element.source == "parser",
     )
 

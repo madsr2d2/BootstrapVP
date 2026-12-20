@@ -6,7 +6,7 @@ import pymupdf
 import pytest
 
 from bvp.conversion.rebuild import rebuild_counts, rebuilt_records
-from bvp.conversion.rebuild_formulas import rebuilt_latex
+from bvp.conversion.rebuild_formulas import rebuilt_latex, same_latex
 from bvp.conversion.rebuild_tables import rebuilt_grid, same_grid
 from bvp.conversion.records import Element, Span
 from bvp.conversion.table_registry import build_table_registry
@@ -148,6 +148,7 @@ def test_what_the_parser_read_wrong_is_replaced_and_kept_beside_it(tmp_path):
 
     [block] = record.blocks
     assert (block.source, block.replaced) == ("pdf", "| Field Bits |")
+    assert not block.agreed
     assert block.grid[1] == ["^", "CC", "FD"]
     assert rebuild_counts([record]) == {
         "tables_rebuilt": 1, "tables": 1, "formulas_rebuilt": 0, "formulas": 0,
@@ -161,6 +162,7 @@ def test_what_the_parser_read_right_stays_as_it_is(tmp_path):
     [record] = rebuilt_records([HEADING, element("table", "| right |", grid=grid)], layer, ISO)
 
     assert (record.blocks[0].source, record.blocks[0].grid) == ("parser", grid)
+    assert record.blocks[0].agreed  # two readings agree: no human check needed (ADR 0017)
 
 
 def test_a_parser_grid_keeps_the_rule_cell_boxes_for_tracing(tmp_path):
@@ -256,3 +258,26 @@ def test_partial_vertical_rules_without_outer_borders_are_refused(tmp_path):
     layer = draw(tmp_path / "partial.pdf", texts, lines)
 
     assert grid_of(layer) is None
+
+
+@pytest.mark.parametrize(
+    ("parser", "agreed"),
+    [
+        (r"$$t _ { b i t } < \frac { S J W ( N ) } { 2 \times 1 0 } - x ^ { 2 }$$", True),
+        (r"$$t _ { b i t } < \frac { S J W ( N ) } { 2 \times 1 0 } - x$$", False),  # x² lost
+        (r"$$t b i t \prec \frac { S J W ( N ) } { 2 \times 1 0 } - x ^ { 2 }$$", False),
+    ],
+)
+def test_a_formula_both_readings_agree_on_needs_no_human_check(tmp_path, parser, agreed):
+    layer = draw(tmp_path / "s.pdf", FORMULA, BAR)
+
+    [record] = rebuilt_records([HEADING, element("formula", parser, FORMULA_BOX)], layer, ISO)
+
+    assert record.blocks[0].agreed is agreed
+
+
+def test_latex_readings_agree_when_only_markup_differs():
+    assert same_latex(r"t_{\text{node\_A}} \tag{2}", r"$$t _ { \mathrm {node_A} }$$")
+    assert same_latex(r"\left( a \right) \, b", r"(a)b")
+    assert not same_latex(r"t_{\text{PWM}}", r"t_{PW}")
+    assert not same_latex(r"a < b", r"a \leq b")

@@ -16,7 +16,7 @@ from pathlib import Path
 
 from pydantic import BaseModel, model_validator
 
-from bvp.conversion.figure_review import ReviewStatus
+from bvp.conversion.figure_review import TRUSTED, ReviewStatus
 from bvp.conversion.rebuild_formulas import FORMULA_NUMBER
 from bvp.conversion.records import BBox, Block, ClauseRecord, Source, Span, lies_in
 from bvp.conversion.text_layer import TextLayer
@@ -35,6 +35,8 @@ class RegisteredFormula(BaseModel):
     source: Source = "parser"
     replaced: str = ""
     """What the parser's model read, where the LaTeX was rebuilt from the PDF."""
+    agreed: bool = False
+    """The parser's model and the PDF's rules read the same LaTeX (ADR 0017)."""
 
 
 class FormulaVerdict(BaseModel):
@@ -96,6 +98,7 @@ def build_formula_registry(
                     latex=_bare(block.markdown),
                     source=block.source,
                     replaced=_bare(block.replaced),
+                    agreed=block.agreed,
                 )
             )
     return registry
@@ -168,11 +171,11 @@ def formula_status(
     formula: RegisteredFormula, verdicts: dict[str, FormulaVerdict]
 ) -> ReviewStatus:
     verdict = verdicts.get(formula.key)
-    if verdict is None:
-        return "unreviewed"
-    if not is_current(verdict, formula):
-        return "stale"
-    return "verified" if verdict.correct or verdict.latex else "wrong"
+    if verdict is not None and is_current(verdict, formula):
+        return "verified" if verdict.correct or verdict.latex else "wrong"
+    if formula.agreed:
+        return "agreed"
+    return "unreviewed" if verdict is None else "stale"
 
 
 def apply_formula_review(
@@ -186,9 +189,9 @@ def apply_formula_review(
     holds it, and what is left of it is stray brackets and signs.
     """
     verified = {
-        (f.page, f.box): verdicts[f.key]
+        (f.page, f.box): verdicts[f.key] if status == "verified" else None
         for f in registry
-        if formula_status(f, verdicts) == "verified"
+        if (status := formula_status(f, verdicts)) in TRUSTED
     }
     boxes = [Span(page=page, bbox=box) for page, box in verified]
 
@@ -198,10 +201,11 @@ def apply_formula_review(
         if block.kind != "formula" or not block.provenance:
             return block
         span = block.provenance[0]
-        if (verdict := verified.get((span.page, span.bbox))) is None:
+        key = (span.page, span.bbox)
+        if key not in verified:
             return block
         changes: dict = {"verified": True, "machine_transcribed": False}
-        if verdict.latex:
+        if (verdict := verified[key]) is not None and verdict.latex:
             changes |= {"markdown": f"$${verdict.latex.strip()}$$", "source": "reviewer"}
         return block.model_copy(update=changes)
 

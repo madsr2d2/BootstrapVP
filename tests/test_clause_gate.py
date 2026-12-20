@@ -11,6 +11,7 @@ from bvp.conversion.clause_gate import (
     UntracedClauses,
     UnverifiedTables,
     load_mining_clauses,
+    open_gate,
     write_formula_review,
     write_numbering,
     write_table_review,
@@ -26,7 +27,7 @@ from bvp.conversion.table_review import (
     fingerprint,
     load_table_verdicts,
     record_table_verdict,
-    verified_table_regions,
+    table_grid_regions,
 )
 from bvp.conversion.text_layer import load_text_layer
 from bvp.conversion.text_review import MissVerdict, Reason, load_miss_verdicts, record_miss_verdict
@@ -89,6 +90,16 @@ def load(out, ids=None):
         out / "numbering.json",
         clause_ids=ids,
     )
+
+
+def unverified_tables(out) -> list[str]:
+    """The Table parts the gate counts as not verified (still to review on Requirement cards)."""
+    gate = open_gate(
+        out / "records", out / "traceability.json", out / "text-explanations.json",
+        out / "tables.json", out / "table-review.json", out / "formulas.json",
+        out / "formula-review.json", out / "numbering.json",
+    )  # fmt: skip
+    return [t.key for t in gate.unverified_tables]
 
 
 def decide(out, miss: Miss, reason: Reason | None, note: str = "") -> None:
@@ -254,7 +265,7 @@ def convert(tmp_path):
         verdicts = load_table_verdicts(verdicts_path)
         records = apply_table_review(records, registry, verdicts, ISO)
         found = check_traceability(
-            records, layer, ISO, table_regions=verified_table_regions(registry, verdicts)
+            records, layer, ISO, table_regions=table_grid_regions(registry, verdicts)
         )
         write_records(records, tmp_path / "records")
         write_traceability(found, tmp_path / "traceability.json", tmp_path / "records")
@@ -276,16 +287,14 @@ def judge(out, judged, correct=False, cells: list[list[str]] | None = None):
     )
 
 
-def test_a_clause_with_an_unverified_table_is_refused(tmp_path, convert):
+def test_a_clause_with_an_unverified_table_goes_to_mining_with_the_table_marked(tmp_path, convert):
     unreviewed = convert()
-    with pytest.raises(UnverifiedTables, match="Table 1"):
-        load(tmp_path, ids=["1"])
-    assert [r.clause_id for r in load(tmp_path, ids=["2"])] == ["2"]
+    assert [r.clause_id for r in load(tmp_path, ids=["1"])] == ["1"]  # ADR 0017
+    assert unverified_tables(tmp_path) == ["Table 1"]
 
     judge(tmp_path, unreviewed)  # wrong, with no cells written yet
     convert()
-    with pytest.raises(UnverifiedTables, match="Table 1"):
-        load(tmp_path, ids=["1"])
+    assert unverified_tables(tmp_path) == ["Table 1"]
 
 
 def test_a_clause_whose_table_the_reviewer_corrected_goes_to_mining_with_no_text_twice(tmp_path, convert):
@@ -300,21 +309,19 @@ def test_a_clause_whose_table_the_reviewer_corrected_goes_to_mining_with_no_text
 def test_a_verdict_made_or_changed_after_the_conversion_is_not_in_its_records(tmp_path, convert):
     registered = convert()
     judge(tmp_path, registered, cells=RIGHT)
-    with pytest.raises(UnverifiedTables):
-        load(tmp_path, ids=["1"])
+    assert unverified_tables(tmp_path) == ["Table 1"]
 
     convert()
+    assert unverified_tables(tmp_path) == []
     judge(tmp_path, registered, cells=[["SOF", "1"], ["ACK", "3"]])
-    with pytest.raises(UnverifiedTables):
-        load(tmp_path, ids=["1"])
+    assert unverified_tables(tmp_path) == ["Table 1"]
 
 
 def test_a_verdict_lapses_at_the_gate_when_the_grid_changes(tmp_path, convert):
     judge(tmp_path, convert(), cells=RIGHT)
     convert(grid=[["SOF", "1"], ["", ""]])
 
-    with pytest.raises(UnverifiedTables):
-        load(tmp_path, ids=["1"])
+    assert unverified_tables(tmp_path) == ["Table 1"]
 
 
 def test_a_table_review_written_for_other_records_refuses_every_clause(tmp_path, convert):

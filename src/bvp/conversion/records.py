@@ -103,6 +103,9 @@ class Element(BaseModel):
     source: Source = "parser"
     replaced: str = ""
     """For tables and formulas rebuilt from the PDF: the Markdown the parser read."""
+    agreed: bool = False
+    """For tables and formulas: the parser and the PDF's own rules read the same grid or
+    LaTeX (``bvp.conversion.rebuild``), so it needs no human check (ADR 0017)."""
 
 
 class Block(BaseModel):
@@ -122,8 +125,11 @@ class Block(BaseModel):
     """For tables and formulas."""
     replaced: str = ""
     """For tables and formulas rebuilt from the PDF: the Markdown the parser read."""
+    agreed: bool = False
+    """For tables and formulas: as ``Element.agreed``."""
     verified: bool = False
-    """True once the grid is a Verified Table's, or the LaTeX a Verified Formula's."""
+    """True once the grid is a Verified Table's, or the LaTeX a Verified Formula's: checked
+    by a human, or agreed on by two readings."""
     caption: str = ""
     caption_provenance: list[Span] = []
     text_layer: str | None = None

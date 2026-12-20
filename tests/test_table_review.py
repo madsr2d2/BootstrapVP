@@ -14,7 +14,7 @@ from bvp.conversion.table_review import (
     load_table_verdicts,
     record_table_verdict,
     table_status,
-    verified_table_regions,
+    table_grid_regions,
 )
 from bvp.conversion.text_layer import load_text_layer
 from bvp.conversion.traceability import check_traceability
@@ -39,6 +39,13 @@ def verdict(of: RegisteredTable, correct: bool = True, cells=None) -> TableVerdi
 
 def status(of: RegisteredTable, *verdicts: TableVerdict) -> str:
     return table_status(of, {v.key: v for v in verdicts})
+
+
+def test_a_grid_two_readings_agree_on_is_trusted_until_a_human_says_otherwise():
+    agreed = entry(agreed=True)
+    assert status(agreed) == "agreed"
+    assert status(agreed, verdict(agreed, correct=False)) == "wrong"
+    assert status(entry(agreed=True, grid=[])) == "unreviewed"  # nothing to agree on
 
 
 def test_a_table_is_verified_by_confirming_its_grid_or_writing_its_cells():
@@ -121,7 +128,7 @@ def reviewed(tmp_path, page, record, cells=None, correct=False, key="Table 1"):
     verdicts = {key: verdict(judged, correct=correct, cells=cells)}
     records = apply_table_review([record], registry, verdicts, ISO)
     report = check_traceability(
-        records, layer, ISO, table_regions=verified_table_regions(registry, verdicts)
+        records, layer, ISO, table_regions=table_grid_regions(registry, verdicts)
     )
     return records, report
 
@@ -236,4 +243,7 @@ def test_a_wrong_or_lapsed_verdict_changes_nothing():
 
     for judged in (lapsed, verdict(entry(), correct=False)):
         assert apply_table_review([record], registry, {judged.key: judged}, ISO) == [record]
-        assert verified_table_regions(registry, {judged.key: judged}) == []
+        # Its grid still answers for the lines in its box, while it waits for review (ADR 0017).
+        assert table_grid_regions(registry, {judged.key: judged}) == [
+            Span(page=entry().page, bbox=entry().box)
+        ]

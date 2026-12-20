@@ -1,5 +1,7 @@
 # Tables are verified by a human, like Figures
 
+> Revised by [ADR 0017](0017-sources-are-verified-on-requirement-cards.md): a Table whose grid docling and the PDF's rules read the same is trusted with no human; any other goes to Mining marked unverified and is checked on the cards of the Requirements citing it, which cannot be accepted before.
+
 A Table's grid goes to Mining only once a human has confirmed it in Table review, or written its cells instead. The grids reviewed this way are the table gold that ADRs 0002 and 0003 have been waiting for. Decided in a grilling session on #7 (2026-12-12).
 
 #6's checks trace each table cell's text to its own box, but they cannot see structure. A merged or split column passes when every word is still printed somewhere in the table. The second table on p. 61 is an example: docling joins the headers of several columns into one. Tables carry Normative content that the prose does not repeat, such as the CRC polynomials in 6.6.4.4 and the bit-timing ranges in Tables 11 to 13. So, as with Figures (ADR 0005), every grid must be right, not most of them.

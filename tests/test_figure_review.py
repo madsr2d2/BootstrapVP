@@ -21,7 +21,7 @@ def figure(**changes) -> RegisteredFigure:
         page=36,
         caption="Figure 9 — A frame layout",
         region=(60.0, 544.0, 535.0, 657.0),
-        docling_iou=0.93,
+        docling_iou=0.5,  # docling doubts the region: only a human verdict settles it
     )
     return RegisteredFigure(**{**fields, **changes})
 
@@ -133,3 +133,23 @@ def test_imported_verdicts_on_outdated_figures_are_skipped_and_reported(tmp_path
 
     assert (imported, skipped) == ([9], [10])
     assert list(load_verdicts(path)) == [9]
+
+
+def test_a_figure_docling_agrees_on_needs_no_verdict(tmp_path):
+    agreed = figure(docling_iou=0.93)
+
+    assert review_status(agreed, {}) == "agreed"
+    assert verified_region(agreed, {}) == agreed.region
+    assert review_status(figure(docling_iou=0.93, region=None), {}) == "unreviewed"
+
+
+def test_a_human_verdict_outranks_agreement(tmp_path):
+    agreed = figure(docling_iou=0.93)
+    path = tmp_path / "figure-review.json"
+    record_verdict(path, verdict(agreed, correct=False))
+
+    assert review_status(agreed, load_verdicts(path)) == "wrong"
+    assert verified_region(agreed, load_verdicts(path)) is None
+    # A verdict on an earlier region lapses, and agreement on the new one stands.
+    moved = figure(docling_iou=0.93, region=(60.0, 540.0, 535.0, 657.0))
+    assert review_status(moved, load_verdicts(path)) == "agreed"

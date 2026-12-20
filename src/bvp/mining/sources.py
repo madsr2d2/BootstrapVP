@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import hashlib
 import json
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Mapping, Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -35,19 +35,15 @@ def evidence_fingerprint(kind: str, clause_id: str, page: int, text: str) -> str
 
 
 def crop_fingerprint(
-    *,
-    number: object,
-    caption: str,
-    page: int,
-    region: object,
-    region_source: object,
-    turned: int,
-    verdict_fingerprint: str | None,
+    *, number: object, caption: str, page: int, region: Sequence[float] | None, turned: int
 ) -> str:
-    """Fingerprint of a Figure crop: caption, page, region and the verdict that cut it."""
-    return source_digest(
-        "figure", number, caption, page, region, region_source, turned, verdict_fingerprint
-    )
+    """Fingerprint of a Figure crop: what it shows, not whether it is verified yet.
+
+    Verifying a provisional crop without moving its box keeps the fingerprint, so
+    Requirements derived from it are not reopened; a box drawn anew changes it (ADR 0017).
+    """
+    box = [round(v, 1) for v in region] if region else None
+    return source_digest("figure", number, caption, page, box, turned)
 
 
 def stale_citations(

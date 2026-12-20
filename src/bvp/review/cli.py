@@ -21,7 +21,7 @@ from bvp.conversion.rebuild import rebuilt_records
 from bvp.conversion.records import ClauseRecord
 from bvp.conversion.figure_registry import build_registry
 from bvp.conversion.figure_regions import load_figure_regions
-from bvp.conversion.figure_review import load_verdicts, review_status
+from bvp.conversion.figure_review import TRUSTED, load_verdicts, review_status
 from bvp.conversion.formula_review import (
     build_formula_registry,
     formula_status,
@@ -41,6 +41,7 @@ from bvp.conversion.text_review import load_miss_verdicts, miss_status
 from bvp.paths import resolve_workspace
 from bvp.review.page import (
     _citation_index,
+    attach_sources,
     figure_cards,
     formula_cards,
     miss_cards,
@@ -244,7 +245,34 @@ def main(argv: list[str] | None = None) -> int:
     def load_cites_index() -> dict[str, dict]:
         if not args.requirements.exists():
             return {}
-        return _citation_index(args.pdf, args.chunks, args.conversion)
+        index = _citation_index(args.pdf, args.chunks, args.conversion)
+        return attach_sources(index, registry, tables, formulas)
+
+    figures_by_number = {str(f.number): f for f in registry}
+    tables_by_key = {t.key: t for t in tables}
+    formulas_by_key = {f.key: f for f in formulas}
+
+    def unverified_sources(cites: list[str]) -> list[str]:
+        """Those of ``cites`` whose Figure, Table or formula is not trusted now: neither
+        verified by a human nor agreed on by two readings (ADR 0017)."""
+        index = load_cites_index()
+        figure_verdicts = load_verdicts(args.verdicts)
+        table_verdicts_now = load_table_verdicts(args.table_verdicts)
+        formula_verdicts_now = load_formula_verdicts(args.formula_verdicts)
+
+        def verified(tab: str, key: str) -> bool:
+            if tab == "figures":
+                return review_status(figures_by_number[key], figure_verdicts) in TRUSTED
+            if tab == "tables":
+                return table_status(tables_by_key[key], table_verdicts_now) in TRUSTED
+            return formula_status(formulas_by_key[key], formula_verdicts_now) in TRUSTED
+
+        return [
+            cited
+            for cited in cites
+            if (source := index.get(cited, {}).get("source"))
+            and not all(verified(source["tab"], key) for key in source["keys"])
+        ]
 
     def current_fingerprints() -> dict[str, str] | None:
         if not args.chunks.exists() or not any(args.chunks.glob("*.json")):
@@ -260,8 +288,8 @@ def main(argv: list[str] | None = None) -> int:
         table_tab(args.table_verdicts, tables),
         formula_tab(args.formula_verdicts, formulas),
         miss_tab(args.explanations, misses),
-        requirement_tab(args.requirements, current_fingerprints),
-        question_tab(args.requirements),
+        requirement_tab(args.requirements, current_fingerprints, unverified_sources),
+        question_tab(args.requirements, unverified_sources),
     ]
     if args.imported:
         import_saved(args.imported, tabs)
@@ -281,9 +309,9 @@ def main(argv: list[str] | None = None) -> int:
     judged = [formula_status(f, formula_verdicts) for f in formulas]
     decided = [miss_status(m, miss_verdicts) for m in misses]
     gate = {
-        "figures_left": sum(s != "verified" for s in statuses),
-        "tables_left": sum(s != "verified" for s in found),
-        "formulas_left": sum(s != "verified" for s in judged),
+        "figures_left": sum(s not in TRUSTED for s in statuses),
+        "tables_left": sum(s not in TRUSTED for s in found),
+        "formulas_left": sum(s not in TRUSTED for s in judged),
         "misses_left": sum(s == "undecided" for s in decided),
         "total_pages": len(layer.pages),
     }
@@ -317,14 +345,14 @@ def main(argv: list[str] | None = None) -> int:
     q_cards = cards_by_tab["questions"]
     index = write_review_page(args.out, cards_by_tab, gate=gate)
     print(
-        f"{len(registry)} Figures: {statuses.count('verified')} verified, "
+        f"{len(registry)} Figures: {statuses.count('verified')} verified, {statuses.count('agreed')} auto-checked, "
         f"{statuses.count('wrong')} wrong, {statuses.count('stale')} to recheck, "
         f"{statuses.count('unreviewed')} unreviewed; "
         f"{sum(not f.docling_agrees for f in registry)} flagged by docling disagreement."
     )
     if tables:
         print(
-            f"{len(tables)} Tables: {found.count('verified')} verified, "
+            f"{len(tables)} Tables: {found.count('verified')} verified, {found.count('agreed')} auto-checked, "
             f"{found.count('wrong')} wrong, {found.count('stale')} to recheck, "
             f"{found.count('unreviewed')} unreviewed; "
             f"{sum(not t.grid for t in tables)} with no converted grid."
@@ -332,7 +360,7 @@ def main(argv: list[str] | None = None) -> int:
     else:
         print("No Tables to review yet: run bvp-convert first.")
     print(
-        f"{len(formulas)} formulas: {judged.count('verified')} verified, "
+        f"{len(formulas)} formulas: {judged.count('verified')} verified, {judged.count('agreed')} auto-checked, "
         f"{judged.count('wrong')} wrong, {judged.count('stale')} to recheck, "
         f"{judged.count('unreviewed')} unreviewed."
     )

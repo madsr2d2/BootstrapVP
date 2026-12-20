@@ -25,7 +25,7 @@
   .head { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 6px; }
   .head h2 { font-size: 20px; margin: 0 8px 0 0; }
   .pill { font-size: 13px; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line); background: #fff; }
-  .pill.verified { color: var(--ok); border-color: var(--ok); }
+  .pill.verified, .pill.agreed { color: var(--ok); border-color: var(--ok); }
   .pill.wrong { color: var(--bad); border-color: var(--bad); }
   .pill.stale, .pill.unreviewed { color: var(--warn); border-color: var(--warn); }
   .pill.doubt { color: var(--bad); }
@@ -121,6 +121,11 @@
   .perm-cites { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
   .perm-cite { font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 5px; border: 1px solid var(--line); background: #f6f8fa; color: var(--edit); cursor: pointer; }
   .perm-cite:hover, .perm-cite.active { border-color: var(--edit); background: #eef6ff; }
+  .cite-item.unverified { border-left-color: var(--warn); }
+  .cite-item .pill { font-size: 11px; padding: 0 6px; margin-left: 4px; font-weight: 500; }
+  .source-panel { background: #fff; border: 1px solid var(--edit); border-radius: 8px; padding: 10px 12px; }
+  .source-tools { position: sticky; top: 64px; z-index: 2; background: #fff; padding: 6px 0; border-bottom: 1px solid var(--line); margin-bottom: 8px; }
+  .source-tools .verify { background: var(--ok); color: #fff; border-color: var(--ok); font-weight: 600; }
   .box.cite { box-sizing: content-box; border: 2px solid var(--edit); border-radius: 3px; padding: 3px 4px 1px 4px; margin: -5px 0 0 -6px; background: rgba(9, 105, 218, .14); }
 </style>
 </head>
@@ -190,7 +195,9 @@ class Tab {
   verdict(card) { return this.verdicts[this.kind.key(card)]; }
   status(card) {
     const v = this.verdict(card);
-    return v ? this.kind.status(card, v) : "unreviewed";
+    const s = v ? this.kind.status(card, v) : "unreviewed";
+    // Two readings of the PDF agree, and no current verdict says otherwise (ADR 0017).
+    return card.agreed && (s === "unreviewed" || s === "stale") ? "agreed" : s;
   }
   shown() { return this.cards; }
   firstTodo() {
@@ -252,9 +259,40 @@ class Tab {
 }
 
 // ---------------------------------------------------------------------------
+// Sources (Figures, Tables, formulas) have no tabs of their own: one is reviewed on the
+// card of a Requirement or question that cites it, and only when the parser and the PDF's
+// own rules read it differently. Where they agree it is trusted as is (ADR 0017).
+const tabById = (id) => tabs.find((t) => t.kind.id === id);
+const TRUSTED = ["verified", "agreed"];
+
+// The source cards a citation stands for, with their tab; [] for a sentence or Clause.
+function sourceCardsOf(citation) {
+  if (!citation.source) return [];
+  const t = tabById(citation.source.tab);
+  if (!t) return [];
+  return citation.source.keys
+    .map((key) => t.cards.find((c) => String(t.kind.key(c)) === String(key)))
+    .filter(Boolean)
+    .map((card) => ({ t, card }));
+}
+
+function sourceVerified(citation) {
+  if (!citation.source) return true;
+  const found = sourceCardsOf(citation);
+  return found.length === citation.source.keys.length && found.every(({ t, card }) => TRUSTED.includes(t.status(card)));
+}
+
+// "agreed" only when every source of the citation was trusted by agreement.
+function sourceAgreed(citation) {
+  const found = sourceCardsOf(citation);
+  return found.length > 0 && found.every(({ t, card }) => t.status(card) === "agreed");
+}
+
+// ---------------------------------------------------------------------------
 // Figures: is the box around the whole drawing, under its caption?
 let editing = false;
 let box = null;  // the box on screen, as page fractions [x0, y0, x1, y1]
+let figureOnScreen = null;  // the Figure card whose box is on screen, in its tab or a Requirement's
 
 function same(a, b) {
   return !!a && !!b && a.every((v, i) => Math.abs(v - b[i]) < 1e-4);
@@ -277,7 +315,7 @@ function placeBox() {
 
 // While the box differs from the saved crop, show a crop cut from the page image.
 function previewCrop() {
-  const card = tab.card();
+  const card = figureOnScreen;
   const canvas = $("preview");
   const image = document.querySelector(".pagewrap img");
   const saved = $("savedcrop");
@@ -329,7 +367,7 @@ function bindDragging() {
 
 const FIGURES = {
   id: "figures", title: "Figures", nouns: "Figures", file: "figure-review.json",
-  words: {}, settled: ["verified"],
+  words: { agreed: "auto-checked" }, settled: ["verified", "agreed"],
   filters: [
     ["todo", "Needs review", (card, status) => status !== "verified"],
     ["flagged", "Flagged by docling", (card) => card.flagged],
@@ -342,8 +380,10 @@ const FIGURES = {
     if (v.fingerprint !== expected) return "stale";
     return v.correct ? "verified" : "wrong";
   },
+  inline: true,
   enter(card, v, status) {
     editing = false;
+    figureOnScreen = card;
     box = card.heuristic_region ? card.heuristic_region.slice() : null;
     if (v && v.region && status !== "stale") {
       const [w, h] = card.page_size;
@@ -351,9 +391,6 @@ const FIGURES = {
     }
   },
   html(card, verdict, s, place) {
-    const iou = card.docling_iou;
-    const docling = iou === null ? '<span class="pill doubt">no docling crop</span>'
-      : `<span class="pill${card.flagged ? " doubt" : ""}">docling ${card.flagged ? "disagrees" : "agrees"} (IoU ${iou.toFixed(2)})</span>`;
     const drawn = !same(box, card.heuristic_region);
     const handles = ["nw", "n", "ne", "e", "se", "s", "sw", "w"]
       .map((edge) => `<div class="handle" data-edge="${edge}"></div>`).join("");
@@ -366,25 +403,26 @@ const FIGURES = {
       ? `<h3>Note</h3><p>${escapeHtml(note)}</p>` : "";
     return `
       <div class="head"><h2>Figure ${card.number}</h2><span class="pill">p. ${card.page}</span>
-        <span class="pill ${s}">${s}</span>${docling}${drawn ? '<span class="pill human">box drawn by hand</span>' : ""}</div>
-      <div class="hint">${place}</div>
+        <span class="pill ${s}">${s === "agreed" ? "auto-checked" : s}</span>${drawn ? '<span class="pill human">box drawn by hand</span>' : ""}</div>
+      ${place ? `<div class="hint">${place}</div>` : ""}
+      <h3>Caption</h3>
       <div class="caption">${escapeHtml(card.caption)}</div>
       <h3>Region on its page</h3>
       <div class="tools">
         <button id="adjust" type="button" class="${editing ? "on" : ""}">${editing ? "Done adjusting" : "Adjust box"}</button>
         ${drawn ? '<button id="reset" type="button">Reset to found box</button>' : ""}
-        <a href="${card.page_image}" target="_blank">Open page full size</a>
       </div>
       ${editing ? '<p class="hint edit">Drag the edges or corners, or drag inside the box to move it. Then tap ✓ Accept.</p>' : ""}
       <div class="pagewrap${editing ? " editing" : ""}" id="pagewrap">
         <img src="${card.page_image}" alt="Page ${card.page}">
         ${box ? `<div class="box" data-edge="move"></div>${handles}` : ""}</div>
-      <p class="hint">Accept means: the box holds the whole drawing (labels and Key included), nothing from a neighbour, under this caption. Click ✗ Reject to discuss other issues with the agent in your terminal.</p>
+      <p class="hint">✓ Accept means: the box holds the whole drawing (labels and Key included), nothing from a neighbour, and the caption is this Figure's.</p>
       <h3>Crop the vision model will get</h3>${noRegion}${crop}
       <div class="crop" style="padding:4px"><canvas id="preview" style="display:none"></canvas></div>
       ${noteShown}`;
   },
   bind(card) {
+    figureOnScreen = card;
     $("adjust").onclick = () => {
       if (!box) box = [0.2, 0.2, 0.8, 0.5];
       editing = !editing;
@@ -440,7 +478,7 @@ function gridHtml(grid) {
 
 const TABLES = {
   id: "tables", title: "Tables", nouns: "Tables", file: "table-review.json", wide: true,
-  words: {}, settled: ["verified"],
+  words: { agreed: "auto-checked" }, settled: ["verified", "agreed"],
   filters: [
     ["todo", "Needs review", (card, status) => status !== "verified"],
     ["all", "All Tables", () => true],
@@ -451,7 +489,8 @@ const TABLES = {
     if ((v.fingerprint !== card.fingerprint && v.fingerprint !== card.standing) || (v.correct && !card.grid.length)) return "stale";
     return v.correct || v.cells ? "verified" : "wrong";
   },
-  proposed: (card) => (tab.status(card) !== "verified" ? card.proposal : null),
+  inline: true,
+  proposed: (card) => (TRUSTED.includes(tabById("tables").status(card)) ? null : card.proposal),
   enter() {},
   html(card, v, s, place) {
     const written = v && v.cells;
@@ -464,7 +503,7 @@ const TABLES = {
       : '<div class="none">No grid was converted for this Table. Click ✗ Reject to discuss with the agent in your terminal.</div>';
     return `
       <div class="head"><h2>${escapeHtml(name)}</h2><span class="pill">p. ${card.page}</span>
-        <span class="pill">Clause ${escapeHtml(card.clause_id)}</span>${sourcePill(card)}<span class="pill ${s}">${s}</span>
+        <span class="pill">Clause ${escapeHtml(card.clause_id)}</span>${sourcePill(card)}<span class="pill ${s}">${s === "agreed" ? "auto-checked" : s}</span>
         ${mine ? '<span class="pill human">accepted proposal</span>' : ""}</div>
       <div class="hint">${place}</div>
       <div class="caption">${escapeHtml(card.caption)}</div>
@@ -519,7 +558,7 @@ function fitFormulas() {
 
 const FORMULAS = {
   id: "formulas", title: "Formulas", nouns: "formulas", file: "formula-review.json",
-  words: {}, settled: ["verified"],
+  words: { agreed: "auto-checked" }, settled: ["verified", "agreed"],
   filters: [
     ["todo", "Needs review", (card, status) => status !== "verified"],
     ["all", "All formulas", () => true],
@@ -530,7 +569,8 @@ const FORMULAS = {
     if (v.fingerprint !== card.fingerprint) return "stale";
     return v.correct || v.latex ? "verified" : "wrong";
   },
-  proposed: (card) => (tab.status(card) !== "verified" ? card.proposal : null),
+  inline: true,
+  proposed: (card) => (TRUSTED.includes(tabById("formulas").status(card)) ? null : card.proposal),
   enter() {},
   html(card, v, s, place) {
     const mine = v && v.latex && s !== "stale";
@@ -544,7 +584,7 @@ const FORMULAS = {
         <pre class="converted">${escapeHtml(former)}</pre></details>`;
     return `
       <div class="head"><h2>${escapeHtml(card.key)}</h2><span class="pill">p. ${card.page}</span>
-        <span class="pill">Clause ${escapeHtml(card.clause_id)}</span>${sourcePill(card)}<span class="pill ${s}">${s}</span>
+        <span class="pill">Clause ${escapeHtml(card.clause_id)}</span>${sourcePill(card)}<span class="pill ${s}">${s === "agreed" ? "auto-checked" : s}</span>
         ${mine ? '<span class="pill human">LaTeX corrected</span>' : ""}</div>
       <div class="hint">${place}</div>
       <h3>As printed</h3>
@@ -563,8 +603,9 @@ const FORMULAS = {
   },
   accept(card) {
     const proposal = this.proposed(card);
-    const v = tab.verdict(card);
-    const mine = v && v.latex && tab.status(card) !== "stale" ? v.latex : null;
+    const formulas = tabById("formulas");
+    const v = formulas.verdict(card);
+    const mine = v && v.latex && formulas.status(card) !== "stale" ? v.latex : null;
     if (mine || proposal) {
       return { key: card.key, fingerprint: card.fingerprint, correct: false, latex: mine || proposal.latex, note: "" };
     }
@@ -593,7 +634,7 @@ function highlighted(image, region, alt) {
 }
 
 const TEXTS = {
-  id: "texts", title: "Text misses", nouns: "text misses", file: "text-explanations.json",
+  id: "texts", title: "Text misses", nouns: "text misses", file: "text-explanations.json", hideEmpty: true,
   words: { verified: "explained", wrong: "must fix", unreviewed: "undecided" },
   settled: ["verified", "wrong"],
   filters: [
@@ -647,17 +688,8 @@ const TEXTS = {
 // ---------------------------------------------------------------------------
 // Hybrid PDF viewer (on-demand highlighted page image + raw /spec.pdf#page=N toggle)
 const GATE = JSON.parse($("gate").textContent || "{}");
-let pdfState = { page: 1, boxes: [], mode: "page", activeCite: 0 };
-
-function gateBannerHtml() {
-  const parts = [];
-  if (GATE.figures_left) parts.push(`<button type="button" data-jump="figures">${GATE.figures_left} figures</button>`);
-  if (GATE.tables_left) parts.push(`<button type="button" data-jump="tables">${GATE.tables_left} tables</button>`);
-  if (GATE.formulas_left) parts.push(`<button type="button" data-jump="formulas">${GATE.formulas_left} formulas</button>`);
-  if (GATE.misses_left) parts.push(`<button type="button" data-jump="texts">${GATE.misses_left} text misses</button>`);
-  if (!parts.length) return "";
-  return `<div class="gate-banner">⚠ Conversion gate: still unverified in Stage 1: ${parts.join(" ")}</div>`;
-}
+// source: index of the citation whose Figure, Table or formula is open for review, or null.
+let pdfState = { page: 1, boxes: [], mode: "page", activeCite: 0, source: null, sourceKey: 0 };
 
 function citeLabel(id) {
   const m = String(id).match(/^((?:[A-Z]\.)?\d+(?:\.\d+)*)-(N?\d+)$/);
@@ -673,6 +705,10 @@ function citeListHtml(citations, staleSources = []) {
       ? `See ${escapeHtml(c.id)} · p. ${c.page}`
       : `${escapeHtml(citeLabel(c.id))} · p. ${c.page}`;
     const stale = isStale ? ` <span class="pill wrong">source changed</span>` : "";
+    const checked = !c.source ? ""
+      : sourceAgreed(c) ? ` <span class="pill verified" title="docling and the PDF's own rules read it the same">auto-checked</span>`
+      : sourceVerified(c) ? ` <span class="pill verified">verified</span>`
+      : ` <span class="pill unreviewed">to verify: click to review</span>`;
     let body;
     if (isSectionRef) {
       body = `<div class="cite-text">${escapeHtml(c.text || c.id)} <span class="hint">(referenced section)</span></div>`;
@@ -687,8 +723,9 @@ function citeListHtml(citations, staleSources = []) {
         ? `<div class="cite-text">${escapeHtml(c.text)}</div>`
         : `<div class="cite-text hint">(Figure or Table — click to view on p. ${c.page})</div>`;
     }
-    return `<button type="button" class="cite-item ${i === pdfState.activeCite ? "active" : ""} ${isStale ? "stale" : ""}" data-cite="${i}" title="${escapeHtml(c.id)}">
-      <div class="cite-head">${head}${stale}</div>
+    const unverified = c.source && !sourceVerified(c) ? "unverified" : "";
+    return `<button type="button" class="cite-item ${i === pdfState.activeCite ? "active" : ""} ${isStale ? "stale" : ""} ${unverified}" data-cite="${i}" title="${escapeHtml(c.id)}">
+      <div class="cite-head">${head}${stale}${checked}</div>
       ${body}
     </button>`;
   }).join("");
@@ -711,13 +748,75 @@ function pdfPaneHtml() {
   </div>`;
 }
 
-function bindPdfPane(card, rerender) {
-  document.querySelectorAll("[data-jump]").forEach((btn) => {
+// The right-hand pane: the page, or the review of the cited source that is open. The page
+// arrows leave the source for the pages around it; the card's own 💬 Discuss covers both.
+function rightPaneHtml(card) {
+  const c = pdfState.source !== null ? card.citations[pdfState.source] : null;
+  const found = c ? sourceCardsOf(c) : [];
+  if (!found.length) return pdfPaneHtml();
+  const at = Math.min(pdfState.sourceKey, found.length - 1);
+  const { t, card: source } = found[at];
+  const s = t.status(source);
+  const total = GATE.total_pages || "";
+  const parts = found.length > 1
+    ? found.map((f, i) => `<button type="button" data-source-key="${i}" class="${i === at ? "on" : ""}">${escapeHtml(String(f.t.kind.key(f.card)))}</button>`).join("")
+    : "";
+  const hint = TRUSTED.includes(s) ? "" : "Check it against the print, fix it if needed, then ✓ Verify source.";
+  return `<div class="source-panel">
+    <div class="tools source-tools">
+      <button type="button" id="src-prev" ${source.page <= 1 ? "disabled" : ""}>◀ Page</button>
+      <span><b>Page ${source.page}</b>${total ? ` of ${total}` : ""}</span>
+      <button type="button" id="src-next" ${total && source.page >= total ? "disabled" : ""}>Page ▶</button>
+      ${parts}
+      <button type="button" id="src-verify" class="verify">✓ Verify source</button>
+    </div>
+    ${t.kind.html(source, t.verdict(source), s, hint)
+      .replaceAll("✓ Accept", "✓ Verify source").replaceAll("✗ Reject", "💬 Discuss with agent")}
+  </div>`;
+}
+
+function openSource(card, idx) {
+  const [first] = sourceCardsOf(card.citations[idx]);
+  pdfState.source = idx;
+  pdfState.sourceKey = 0;
+  if (first) first.t.kind.enter(first.card, first.t.verdict(first.card), first.t.status(first.card));
+}
+
+function bindSourcePanel(card, rerender) {
+  const c = pdfState.source !== null ? card.citations[pdfState.source] : null;
+  const found = c ? sourceCardsOf(c) : [];
+  if (!found.length) return;
+  const { t, card: source } = found[Math.min(pdfState.sourceKey, found.length - 1)];
+  t.kind.bind(source);
+  document.querySelectorAll("[data-source-key]").forEach((btn) => {
     btn.onclick = () => {
-      const target = tabs.find((t) => t.kind.id === btn.dataset.jump);
-      if (target) show(target);
+      pdfState.sourceKey = Number(btn.dataset.sourceKey);
+      const next = found[pdfState.sourceKey];
+      next.t.kind.enter(next.card, next.t.verdict(next.card), next.t.status(next.card));
+      rerender();
     };
   });
+  const leave = (by) => () => {
+    pdfState.source = null;
+    pdfState.page = source.page + by;
+    pdfState.boxes = [];
+    editing = false;
+    rerender();
+  };
+  $("src-prev").onclick = leave(-1);
+  $("src-next").onclick = leave(1);
+  $("src-verify").onclick = async () => {
+    const verdict = t.kind.accept(source);
+    if (!verdict) return;
+    if (await t.store({ ...verdict, reviewed_at: new Date().toISOString() })) {
+      editing = false;
+      flash(t.kind.said(verdict));
+      rerender();
+    }
+  };
+}
+
+function bindPdfPane(card, rerender) {
   document.querySelectorAll("[data-cite]").forEach((btn) => {
     btn.onclick = () => {
       const idx = Number(btn.dataset.cite);
@@ -727,6 +826,8 @@ function bindPdfPane(card, rerender) {
       pdfState.activePermCite = null;
       pdfState.page = c.page || 1;
       pdfState.boxes = c.boxes || [];
+      if (sourceCardsOf(c).length) openSource(card, idx);
+      else pdfState.source = null;
       rerender();
     };
   });
@@ -736,6 +837,7 @@ function bindPdfPane(card, rerender) {
       const c = card.permissions && card.permissions[pi] && card.permissions[pi].citations && card.permissions[pi].citations[ci];
       if (!c) return;
       pdfState.activeCite = -1;
+      pdfState.source = null;
       pdfState.activePermCite = btn.dataset.permCite;
       pdfState.page = c.page || 1;
       pdfState.boxes = c.boxes || [];
@@ -745,6 +847,7 @@ function bindPdfPane(card, rerender) {
   const prev = $("pdf-prev"), next = $("pdf-next");
   if (prev) prev.onclick = () => { pdfState.page = Math.max(1, pdfState.page - 1); pdfState.boxes = []; rerender(); };
   if (next) next.onclick = () => { pdfState.page = pdfState.page + 1; pdfState.boxes = []; rerender(); };
+  bindSourcePanel(card, rerender);
 }
 
 function reqScope(card) {
@@ -773,6 +876,7 @@ const REQUIREMENTS = {
   enter(card) {
     const first = card.citations[0];
     pdfState.activeCite = 0;
+    pdfState.source = null;
     pdfState.activePermCite = null;
     pdfState.page = (first && first.page) || (card.pages && card.pages[0]) || 1;
     pdfState.boxes = (first && first.boxes) || [];
@@ -815,6 +919,7 @@ const REQUIREMENTS = {
         <span class="pill ${card.black_box ? "bb" : ""}">${card.black_box ? "Black box" : "White box"}</span>
         ${status !== "unreviewed" ? `<span class="pill ${status}">${escapeHtml(REQUIREMENTS.words[status] || status)}</span>` : ""}
         ${(card.stale_sources || []).length ? `<span class="pill wrong">Source changed</span>` : ""}
+        ${(() => { const n = card.citations.filter((c) => !sourceVerified(c)).length; return n ? `<span class="pill unreviewed">${n} source${n > 1 ? "s" : ""} to verify</span>` : ""; })()}
         <button type="button" id="toggle-scope" class="scope-toggle ${isOut ? "oos" : ""}" role="switch" aria-checked="${!isOut}" title="Toggle verification scope"><span class="track"></span>${isOut ? "Out of scope" : "In scope"}</button>
       </div>
       ${(card.stale_sources || []).length ? `<div class="gate-banner">⚠ Cited source changed since this Requirement was derived: ${card.stale_sources.map(escapeHtml).join(", ")}. Check the cited passage and re-review.</div>` : ""}
@@ -825,7 +930,7 @@ const REQUIREMENTS = {
       <h3>Cited passages</h3>
       <div class="cite-list">${citeListHtml(card.citations, card.stale_sources || [])}</div>
     </div>`;
-    return `${gateBannerHtml()}<div class="sides">${left}${pdfPaneHtml()}</div>`;
+    return `<div class="sides">${left}${rightPaneHtml(card)}</div>`;
   },
   bind(card) {
     bindPdfPane(card, () => render());
@@ -849,6 +954,11 @@ const REQUIREMENTS = {
     };
   },
   accept(card) {
+    const left = card.citations.filter((c) => !sourceVerified(c)).map((c) => c.id);
+    if (left.length) {
+      flash(`Verify its sources first: ${left.join(", ")}. Click each to review it here.`);
+      return null;
+    }
     const v = tab.verdict(card);
     return {
       id: card.id,
@@ -890,6 +1000,7 @@ const QUESTIONS = {
   enter(card) {
     const first = card.citations[0];
     pdfState.activeCite = 0;
+    pdfState.source = null;
     pdfState.page = (first && first.page) || 1;
     pdfState.boxes = (first && first.boxes) || [];
   },
@@ -905,6 +1016,7 @@ const QUESTIONS = {
       <div class="head">
         <h2>Question ${card.index}</h2>
         ${status !== "unreviewed" ? `<span class="pill ${status}">${escapeHtml(QUESTIONS.words[status] || status)}</span>` : ""}
+        ${(() => { const n = card.citations.filter((c) => !sourceVerified(c)).length; return n ? `<span class="pill unreviewed">${n} source${n > 1 ? "s" : ""} to verify</span>` : ""; })()}
       </div>
       <div class="req-box"><pre class="req-rule" style="font-weight:600">${escapeHtml(card.question)}</pre></div>
       ${contextBox}
@@ -912,10 +1024,15 @@ const QUESTIONS = {
       <div class="cite-list">${citeListHtml(card.citations, card.stale_sources || [])}</div>
       ${answerBox}
     </div>`;
-    return `${gateBannerHtml()}<div class="sides">${left}${pdfPaneHtml()}</div>`;
+    return `<div class="sides">${left}${rightPaneHtml(card)}</div>`;
   },
   bind(card) { bindPdfPane(card, () => render()); },
   accept(card) {
+    const left = card.citations.filter((c) => !sourceVerified(c)).map((c) => c.id);
+    if (left.length) {
+      flash(`Verify its sources first: ${left.join(", ")}. Click each to review it here.`);
+      return null;
+    }
     const v = tab.verdict(card);
     const answer = ((v && v.answer) || card.answer || "").trim();
     if (!answer) return null;
@@ -932,8 +1049,12 @@ const QUESTIONS = {
 // ---------------------------------------------------------------------------
 // The page around the tabs.
 const tabs = [FIGURES, TABLES, FORMULAS, TEXTS, QUESTIONS, REQUIREMENTS].map((kind) => new Tab(kind));
+// The tabs a reviewer moves between: Text only while it has misses to decide.
+const navTabs = () => tabs.filter((t) => !t.kind.inline && (t.cards.length || !t.kind.hideEmpty));
 const _hashParts = location.hash.replace(/^#/, "").split("/");
-let tab = tabs.find((t) => t.kind.id === _hashParts[0]) || tabs[0];
+let tab = navTabs().find((t) => t.kind.id === _hashParts[0])
+  || navTabs().find((t) => t.cards.length && t.settled() < t.cards.length)
+  || navTabs()[0];
 const _initialCardKey = _hashParts.length > 1 ? decodeURIComponent(_hashParts.slice(1).join("/")) : null;
 
 function _syncHash() {
@@ -956,9 +1077,9 @@ function render() {
     const cls = [state, t === tab ? "on" : ""].filter(Boolean).join(" ");
     return `<button type="button" data-tab="${t.kind.id}" class="${cls}">${t.kind.title} ${t.settled()}/${t.cards.length}</button>`;
   };
-  const needsReview = tabs.filter((t) => t.cards.length > 0 && t.settled() < t.cards.length);
-  const reviewed = tabs.filter((t) => t.cards.length > 0 && t.settled() === t.cards.length);
-  const empty = tabs.filter((t) => !t.cards.length);
+  const needsReview = navTabs().filter((t) => t.cards.length > 0 && t.settled() < t.cards.length);
+  const reviewed = navTabs().filter((t) => t.cards.length > 0 && t.settled() === t.cards.length);
+  const empty = navTabs().filter((t) => !t.cards.length);
   const group = (label, list) => list.length
     ? `<div class="nav-group"><span class="nav-lbl">${label}</span><div class="nav-row">${list.map(btn).join("")}</div></div>`
     : "";
@@ -1021,10 +1142,14 @@ async function requestReject(card) {
     return;
   }
   const key = String(tab.kind.key(card));
+  // The cited source open beside the card, if any: what the reviewer is likely looking at.
+  const cite = pdfState.source !== null && card.citations ? card.citations[pdfState.source] : null;
+  const open = cite ? sourceCardsOf(cite)[Math.min(pdfState.sourceKey, sourceCardsOf(cite).length - 1)] : null;
+  const sent = open ? { ...card, open_source: { tab: open.t.kind.id, key: String(open.t.kind.key(open.card)), status: open.t.status(open.card) } } : card;
   const response = await fetch("api/reject", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ tab: tab.kind.id, key, card }),
+    body: JSON.stringify({ tab: tab.kind.id, key, card: sent }),
   }).catch(() => null);
   if (!response || !response.ok) {
     flash("Could not reach the review server.");
@@ -1086,7 +1211,7 @@ $("prev").onclick = () => step(-1);
 $("next").onclick = () => step(1);
 $("save").onclick = () => { tab.save(); render(); };
 $("finish").onclick = async () => {
-  const paused = tabs.some((t) => t.cards.length > 0 && t.settled() < t.cards.length);
+  const paused = navTabs().some((t) => t.cards.length > 0 && t.settled() < t.cards.length);
   try {
     await fetch("api/done", {
       method: "POST",

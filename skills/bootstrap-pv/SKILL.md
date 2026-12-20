@@ -42,26 +42,25 @@ Skip if `bvp/out/conversion/specification-profile.json` already exists for this 
 2. **Stop and ask the user to review `bvp/profiles/<name>.toml`.** Show the drafted TOML and the `bvp profile check` counts/warnings. The profile governs all deterministic caption matching, informative block detection, list glyphs, and normative vocabulary, so wait for explicit approval before converting.
 3. If the user requests adjustments, edit `bvp/profiles/<name>.toml`, re-run `bvp profile check <pdf> bvp/profiles/<name>.toml`, and confirm again.
 
-## Step 2 — Convert & Stage 1 Visual Review Gate
+## Step 2 — Convert & Stage 1 Text Check
+
+Figures, Tables and formulas are **not** reviewed here: those the parser and the PDF's own rules read the same are trusted as they are, and the rest are checked later, on the cards of the Requirements that cite them (ADR 0017). Stage 1 only clears what still blocks derivation: unexplained text misses, numbering faults, and formulas with no place on a page.
 
 1. Run deterministic conversion:
    ```sh
    bvp convert --pdf <pdf> --specification-profile bvp/profiles/<name>.toml
    ```
-2. Start the browser review server in the background and wait for events:
+2. If `bvp convert` reports numbering faults or `bvp bundle` (Step 3) refuses Clauses for unexplained text misses, start the review server in the background and send the user to the **Text misses** tab:
    ```sh
    bvp review --serve
    ```
-   Give the user `http://127.0.0.1:8765/` and run `bvp review wait`.
-3. When `bvp review wait` prints a `DISCUSS` event (**💬 Discuss with agent**) on a Figure, Table, Formula, or Text miss:
-   - Ask the user what is wrong and discuss until aligned.
-   - Apply agreed Table/Formula proposals via `bvp review update table|formula ...`.
-   - Loop back to `bvp review wait`.
-4. When the user clicks **Finish review** (`bvp review wait` exits with `"Review session finished."`), re-run `bvp convert` (no flags needed — reads `bvp/local/state.toml`) so verified verdicts and proposals are applied to `bvp/out/conversion/`. (If `bvp review wait` reports `"Review paused"`, stop and wait for the user to resume.)
+   Give the user `http://127.0.0.1:8765/#texts` and run `bvp review wait`. Otherwise go straight to Step 3.
+3. When `bvp review wait` prints a `DISCUSS` event (**💬 Discuss with agent**) on a Text miss, discuss until aligned, then loop back to `bvp review wait`.
+4. When the user clicks **Finish review** or **Pause review**, re-run `bvp convert` (no flags needed — reads `bvp/local/state.toml`) so the explanations are applied.
 
 ## Step 3 — Bundle, Chunk, Derive, Join & Ground
 
-1. Prepare verified Clauses and Chunks:
+1. Prepare Clauses and Chunks (unverified Tables and Figures are carried, marked `verified: false`):
    ```sh
    bvp bundle
    bvp chunks
@@ -83,7 +82,7 @@ Skip if `bvp/out/conversion/specification-profile.json` already exists for this 
 
 ## Step 4 — Stage 2 Live Questions & Requirements Review Gate
 
-1. Ensure `bvp review --serve` is running in the background and give the user `http://127.0.0.1:8765/#questions` (resolve **Questions** first, then **Requirements**).
+1. Ensure `bvp review --serve` is running in the background and give the user `http://127.0.0.1:8765/#questions` (resolve **Questions** first, then **Requirements**). There are no Figures, Tables or Formulas tabs. On a Requirement or Question card, a cited source shows *auto-checked* (two readings agree), *verified*, or *to verify*; clicking it opens its review beside the card (box editor, grid, LaTeX) with **✓ Verify source** and **💬 Discuss**. A card cannot be accepted while a source it cites is *to verify*; the server refuses it otherwise. Uncited sources are never reviewed.
 2. Run `bvp review wait`:
    - Clicking **✓ Accept** saves directly into `bvp/local/requirements.toml`.
    - On a `DISCUSS` event (**💬 Discuss with agent**), discuss in chat and apply agreed edits only via the guarded CLI:
@@ -95,5 +94,7 @@ Skip if `bvp/out/conversion/specification-profile.json` already exists for this 
      - `bvp review update delete <ID>`
      - `bvp review update scope <ID...> --out-of-scope --reason "..."` (or `--in-scope`)
      - `bvp review update question --index <N> --answer "..."`
+     - **On a source (Figure, Table, Formula) discussed from a card:** apply agreed proposals via `bvp review update table|formula ...`, as in Figure/Table review.
    - Loop on `bvp review wait` until **Finish review** (if the user clicks **Pause review**, stop cleanly and let them resume later).
-3. Only freeze Requirement IDs (`bvp ground --freeze`) when the user confirms the full Specification (Questions and Requirements) is reviewed and ready for testbench tagging.
+3. **If any source was corrected** (a box redrawn, cells or LaTeX written), propagate it: `bvp convert`, `bvp bundle`, `bvp chunks`, then `bvp ground bvp/out/join/answer.json --of all`. Requirements citing a changed source are marked **Source changed** and reopened, and the output names the Chunks to derive again; re-derive and re-join only those after agreeing caps with the user.
+4. Only freeze Requirement IDs (`bvp ground --freeze`) when the user confirms the full Specification (Questions and Requirements) is reviewed and ready for testbench tagging.

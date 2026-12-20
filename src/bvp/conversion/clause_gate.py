@@ -1,4 +1,4 @@
-"""The Clause gate for Mining: only Clauses fully traced, with Tables and formulas verified.
+"""The Clause gate for Mining: only Clauses fully traced and numbered as printed.
 
 ``bvp-convert`` writes every traceability miss to ``traceability.json`` beside the
 clause records. A human explains a miss in Text review, or marks it Must fix and so leaves
@@ -6,8 +6,10 @@ it unexplained (``text_review``). ``bvp-convert`` also writes ``tables.json``: e
 the verdict its grid was converted under, ``formulas.json``, the same for formulas, and
 ``numbering.json``: every fault in the Clause numbering (``clause_numbering``).
 Mining loads Clauses only through the gate (``open_gate``, or ``load_mining_clauses`` for all
-or nothing), which refuses any Clause with an unexplained miss, or a Table (ADR 0008) or
-formula (ADR 0006) not verified, or a numbering fault (ADR 0011), mirroring ``load_vision_crops``.
+or nothing), which refuses any Clause with an unexplained miss, a numbering fault (ADR 0011),
+or a formula with no place on a page, which no one could review. Tables and formulas not
+verified yet pass: they are reviewed on the cards of the Requirements that cite them, which
+cannot be accepted before (ADR 0017, revising ADR 0008).
 """
 
 from __future__ import annotations
@@ -20,6 +22,7 @@ from pathlib import Path
 from pydantic import BaseModel
 
 from bvp.conversion.clause_numbering import NumberingFault
+from bvp.conversion.figure_review import TRUSTED
 from bvp.conversion.formula_review import (
     FormulaVerdict,
     RegisteredFormula,
@@ -71,12 +74,24 @@ class ConvertedFormula(BaseModel):
     clause_id: str
     page: int
     verified: bool
+    agreed: bool = False
+    """Verified by agreement of two readings, with no human verdict (ADR 0017)."""
     fingerprint: str
     latex: str | None
     """The reviewer's LaTeX the records hold; None for the model's."""
 
     def still_verified(self, verdict: FormulaVerdict | None) -> bool:
-        """Whether ``verdict`` is still the one these records were written under."""
+        """Whether ``verdict`` is still the one these records were written under.
+
+        Records written on agreement hold unless a human has since judged this formula
+        wrong or corrected it.
+        """
+        if self.agreed:
+            return (
+                verdict is None
+                or verdict.fingerprint != self.fingerprint
+                or (verdict.correct and verdict.latex is None)
+            )
         return (
             self.verified
             and verdict is not None
@@ -93,12 +108,24 @@ class ConvertedTable(BaseModel):
     clause_id: str
     page: int
     verified: bool
+    agreed: bool = False
+    """Verified by agreement of two readings, with no human verdict (ADR 0017)."""
     fingerprint: str
     cells: Grid | None
     """The reviewer's cells the records hold; None for the parser's grid."""
 
     def still_verified(self, verdict: TableVerdict | None) -> bool:
-        """Whether ``verdict`` is still the one these records were written under."""
+        """Whether ``verdict`` is still the one these records were written under.
+
+        Records written on agreement hold unless a human has since judged this grid
+        wrong or corrected it.
+        """
+        if self.agreed:
+            return (
+                verdict is None
+                or verdict.fingerprint != self.fingerprint
+                or (verdict.correct and verdict.cells is None)
+            )
         return (
             self.verified
             and verdict is not None
@@ -152,13 +179,15 @@ def write_table_review(
     """Write each Table part with the verdict the clause records were written under."""
     tables = []
     for table in registry:
-        verified = table_status(table, verdicts) == "verified"
+        status = table_status(table, verdicts)
+        verified = status == "verified"
         tables.append(
             ConvertedTable(
                 key=table.key,
                 clause_id=table.clause_id,
                 page=table.page,
-                verified=verified,
+                verified=status in TRUSTED,
+                agreed=status == "agreed",
                 # The verdict's own, which may have been given on an earlier grid.
                 fingerprint=verdicts[table.key].fingerprint if verified else fingerprint(table),
                 cells=verdicts[table.key].cells if verified else None,
@@ -178,13 +207,15 @@ def write_formula_review(
     """Write each formula with the verdict the clause records were written under."""
     formulas = []
     for formula in registry:
-        verified = formula_status(formula, verdicts) == "verified"
+        status = formula_status(formula, verdicts)
+        verified = status == "verified"
         formulas.append(
             ConvertedFormula(
                 key=formula.key,
                 clause_id=formula.clause_id,
                 page=formula.page,
-                verified=verified,
+                verified=status in TRUSTED,
+                agreed=status == "agreed",
                 fingerprint=formula_fingerprint(formula),
                 latex=verdicts[formula.key].latex if verified else None,
             ).model_dump()
@@ -241,7 +272,9 @@ class ClauseGate:
     unverified_tables: list[ConvertedTable]
     """Those of ``tables`` not verified, or re-reviewed since the records were written."""
     unverified_formulas: list[tuple[str, str]]
-    """(Clause ID, which formula)."""
+    """(Clause ID, which formula): not verified yet, so still to review on Requirement cards."""
+    unplaced_formulas: list[tuple[str, str]]
+    """(Clause ID, which formula): with no place on a page, so they cannot be reviewed."""
     open_misses: list[Miss]
     numbering_faults: list[NumberingFault]
 
@@ -257,22 +290,9 @@ class ClauseGate:
             reasons.append(
                 MisnumberedClauses(f"Clause numbering not as printed: {'; '.join(misnumbered)}")
             )
-        tables = [
-            f"{table.key} (Clause {table.clause_id}, p. {table.page})"
-            for table in self.unverified_tables
-            if table.clause_id in clause_ids
-        ]
-        if tables:
-            reasons.append(
-                UnverifiedTables(f"Tables not verified, or re-reviewed since converted: {tables}")
-            )
-        formulas = [label for clause_id, label in self.unverified_formulas if clause_id in clause_ids]
+        formulas = [label for clause_id, label in self.unplaced_formulas if clause_id in clause_ids]
         if formulas:
-            reasons.append(
-                UnverifiedFormulas(
-                    f"Formulas not verified, or re-reviewed since converted: {formulas}"
-                )
-            )
+            reasons.append(UnverifiedFormulas(f"Formulas that cannot be reviewed: {formulas}"))
         untraced = sorted({m.clause_id for m in self.open_misses if m.clause_id in clause_ids})
         if untraced:
             reasons.append(
@@ -317,7 +337,7 @@ def open_gate(
         if not formula.still_verified(formula_verdicts.get(formula.key))
     ]
     # One the parser gave no place on a page cannot be reviewed, so it is in no list.
-    unverified_formulas += [
+    unplaced_formulas = [
         (record.clause_id, f"a formula with no place on a page (Clause {record.clause_id})")
         for record in records
         for block in record.blocks
@@ -328,6 +348,7 @@ def open_gate(
         tables=tables,
         unverified_tables=[t for t in tables if not t.still_verified(table_verdicts.get(t.key))],
         unverified_formulas=unverified_formulas,
+        unplaced_formulas=unplaced_formulas,
         open_misses=unexplained(misses, load_miss_verdicts(explanations_path)),
         numbering_faults=numbering_faults,
     )
@@ -348,8 +369,8 @@ def load_mining_clauses(
     """The Clauses asked for (all by default); refuses unless every one is fit for Mining.
 
     A Clause is refused when any miss attributed to it lacks a current explanation, when
-    it fails the numbering check, or when it holds a Table or formula that is not verified or was re-reviewed since the
-    records were written. All are refused when a review is stale (``open_gate``).
+    it fails the numbering check, or when it holds a formula with no place on a page. All
+    are refused when a review is stale (``open_gate``).
     """
     gate = open_gate(
         records_dir,

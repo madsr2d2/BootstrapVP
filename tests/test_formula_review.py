@@ -6,6 +6,7 @@ from pydantic import ValidationError
 from bvp.conversion.clause_gate import (
     UnverifiedFormulas,
     load_mining_clauses,
+    open_gate,
     write_formula_review,
     write_numbering,
     write_table_review,
@@ -33,10 +34,10 @@ from specification_profiles import ISO
 PAGE: dict[float, str] = {100: "1 Scope", 120: "a < b", 134: "(3)", 160: "c = d", 300: "2 Terms", 320: "Plain."}
 
 
-def formula(latex: str, top: float, lines: int = 1) -> Block:
+def formula(latex: str, top: float, lines: int = 1, agreed: bool = False) -> Block:
     return Block(
         kind="formula", markdown=f"$${latex}$$", page=1, machine_transcribed=True,
-        provenance=[Span(page=1, bbox=box(top, lines))],
+        provenance=[Span(page=1, bbox=box(top, lines))], agreed=agreed,
     )
 
 
@@ -45,10 +46,12 @@ def convert(tmp_path):
     """Convert a page with two formulas as ``bvp-convert`` does, under the verdicts so far."""
     layer = load_text_layer(make_pdf(tmp_path / "s.pdf", [PAGE]))
 
-    def run(latex="a \\prec b", place=True):
+    def run(latex="a \\prec b", place=True, agreed=False):
         records = [
             # The parser also reads the first formula's number as loose text.
-            clause("1", 100, formula(latex, 120, 2), text("(3)", 134), formula("c = d", 160)),
+            clause(
+                "1", 100, formula(latex, 120, 2), text("(3)", 134), formula("c = d", 160, agreed=agreed)
+            ),
             clause("2", 300, text("Plain.", 320)),
         ]
         if not place:
@@ -76,6 +79,16 @@ def load(out, *ids: str):
     )
 
 
+def unverified(out) -> list[str]:
+    """The formulas the gate counts as not verified (still to review on Requirement cards)."""
+    gate = open_gate(
+        out / "records", out / "traceability.json", out / "text-explanations.json",
+        out / "tables.json", out / "table-review.json",
+        out / "formulas.json", out / "formula-review.json", out / "numbering.json",
+    )  # fmt: skip
+    return [label.split(" (Clause")[0] for _, label in gate.unverified_formulas]
+
+
 def judge(out, judged, correct=False, latex: str | None = None, note="") -> FormulaVerdict:
     verdict = FormulaVerdict(
         key=judged.key, fingerprint=fingerprint(judged), correct=correct, latex=latex, note=note,
@@ -89,17 +102,15 @@ def test_a_formula_is_known_by_its_printed_number_or_by_its_clause_and_order(con
     assert [f.key for f in convert()] == ["Formula (3)", "1 #2"]
 
 
-def test_a_clause_with_an_unverified_formula_is_refused(tmp_path, convert):
+def test_a_clause_with_an_unverified_formula_goes_to_mining_and_is_counted(tmp_path, convert):
     first, second = convert()
-    with pytest.raises(UnverifiedFormulas, match=r"Formula \(3\)"):
-        load(tmp_path, "1")
-    assert [r.clause_id for r in load(tmp_path, "2")] == ["2"]
+    assert [r.clause_id for r in load(tmp_path, "1")] == ["1"]  # ADR 0017
+    assert unverified(tmp_path) == ["Formula (3)", "1 #2"]
 
     judge(tmp_path, first, note="< is read wrong")  # wrong, with no LaTeX written yet
     judge(tmp_path, second, correct=True)
     convert()
-    with pytest.raises(UnverifiedFormulas, match=r"Formula \(3\)"):
-        load(tmp_path, "1")
+    assert unverified(tmp_path) == ["Formula (3)"]
 
 
 def test_reviewed_formulas_go_to_mining_with_the_right_latex_and_no_loose_text(tmp_path, convert):
@@ -122,8 +133,7 @@ def test_a_verdict_lapses_when_the_converted_latex_changes(tmp_path, convert):
     judge(tmp_path, second, correct=True)
     convert(latex="a \\succ b")
 
-    with pytest.raises(UnverifiedFormulas):
-        load(tmp_path, "1")
+    assert unverified(tmp_path) == ["Formula (3)"]
 
 
 def test_a_verdict_changed_after_the_conversion_is_not_in_its_records(tmp_path, convert):
@@ -133,8 +143,7 @@ def test_a_verdict_changed_after_the_conversion_is_not_in_its_records(tmp_path, 
     convert()
     judge(tmp_path, first, latex="a \\leq b")
 
-    with pytest.raises(UnverifiedFormulas):
-        load(tmp_path, "1")
+    assert unverified(tmp_path) == ["Formula (3)"]
 
 
 def test_a_formula_with_no_place_on_a_page_is_refused(tmp_path, convert):
@@ -201,3 +210,17 @@ def test_conversion_scoring_counts_the_reviewed_formulas(tmp_path, convert):
     assert formula_review_counts(records, layer, tmp_path / "formula-review.json") == {
         "verified": 1, "corrected": 1, "wrong": 0, "stale": 0, "of": 2,
     }
+
+
+def test_a_formula_two_readings_agree_on_goes_to_mining_trusted_until_judged_wrong(tmp_path, convert):
+    _, second = convert(agreed=True)
+    assert unverified(tmp_path) == ["Formula (3)"]
+    [scope] = load(tmp_path, "1")
+    assert scope.blocks[-1].verified and not scope.blocks[-1].machine_transcribed
+
+    judge(tmp_path, second, correct=True)  # a human agreeing changes nothing
+    assert unverified(tmp_path) == ["Formula (3)"]
+    judge(tmp_path, second, note="d is c")  # judged wrong: the records no longer stand
+    assert unverified(tmp_path) == ["Formula (3)", "1 #2"]
+    convert(agreed=True)
+    assert unverified(tmp_path) == ["Formula (3)", "1 #2"]

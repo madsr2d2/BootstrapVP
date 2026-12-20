@@ -39,6 +39,23 @@ _PIECES = {piece: pieces for pieces in _TALL for piece in pieces}
 _FUNCTIONS = {"min": r"\min", "max": r"\max"}
 
 
+_MARKUP = re.compile(r"\\tag\{[^}]*\}|\\(?:mathit|mathrm|text|operatorname|left|right)(?![A-Za-z])|\\[,;!]")
+
+
+def same_latex(a: str, b: str) -> bool:
+    """Whether two LaTeX readings of a formula print the same symbols in the same order.
+
+    Only markup is ignored: fonts, braces, script marks, spacing, ``\\left``/``\\right``
+    and the number's ``\\tag``. A symbol read differently, or missing, is a disagreement.
+    """
+
+    def symbols(latex: str) -> str:
+        latex = _MARKUP.sub("", latex.strip().removeprefix("$$").removesuffix("$$"))
+        return re.sub(r"[\s{}_^]", "", latex.replace("\\_", "_"))
+
+    return symbols(a) == symbols(b)
+
+
 class _Unknown(Exception):
     """Something in the formula that no rule covers."""
 
