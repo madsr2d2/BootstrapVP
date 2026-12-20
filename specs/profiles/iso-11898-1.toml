@@ -1,28 +1,25 @@
-# The Specification profile of ISO 11898-1: how the document is written, not how to parse it.
-name = "ISO 11898-1"
+# Draft Specification profile for ISO_11898_1_CAN_bus_link (review before use).
+name = "ISO_11898_1_CAN_bus_link"
 
-# Regular expressions matched against the start of a line or block, with the number printed
-# in the group `number`. The parser may write another dash than the one printed.
+# Matched 43 figure caption(s).
 figure_caption = '^Figure (?P<number>\d+) ?[—–-] '
-# `continued` marks the later parts of a Table split over pages.
-table_caption = '^Table (?P<number>(?:[A-Z]\.)?\d+)(?: (?P<continued>\(continued\))| [—–-] )'
+# Matched 24 table caption(s).
+table_caption = '^Table (?P<number>(?:[A-Z]\.)?\d+)(?: (?P<continued>\(continued\))| ?[—–-] )'
 
-# Every character that opens a list item.
-list_glyphs = "•▪◦‣—–"
+list_glyphs = "—•▪◦●‣–"
 
 [informative_blocks]
-labels = ["NOTE", "EXAMPLE"]
+labels = ["NOTE", "Note", "EXAMPLE"]
 extent = "block"
 
-# The verbal forms of the ISO/IEC Directives (ADR 0009). "Can" and "cannot" impose nothing.
 [normative_vocabulary]
 marked_by = "verbal form"
 declarative = true
 
 [normative_vocabulary.levels]
-"shall" = "SHALL"
-"shall not" = "SHALL"
-"should" = "SHOULD"
-"should not" = "SHOULD"
-"may" = "MAY"
-"need not" = "MAY"
+"shall" = "SHALL"  # 647x
+"shall not" = "SHALL"  # 57x
+"should" = "SHOULD"  # 12x
+"should not" = "SHOULD"  # 0x
+"may" = "MAY"  # 50x
+"need not" = "MAY"  # 0x
