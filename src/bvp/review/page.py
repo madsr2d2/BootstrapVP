@@ -364,6 +364,18 @@ def _citation_index(
                     return _norm_boxes(blk.get("provenance", []), page)
         return _norm_boxes(rec.get("heading_provenance", []), page)
 
+    def _locate_passage(clause_id: str, text: str) -> tuple[int, list[list[float]]]:
+        """The page and boxes of the block holding ``text``, else the Clause heading."""
+        rec = clauses_by_id.get(clause_id, {})
+        needle = re.sub(r"\s+", " ", text).strip()
+        for blk in rec.get("blocks", []):
+            md = re.sub(r"\s+", " ", blk.get("markdown", ""))
+            if needle and (needle[:60] in md or needle[:30] in md):
+                page = blk.get("page") or rec.get("page_start", 1)
+                return page, _norm_boxes(blk.get("provenance", []), page)
+        page = rec.get("page_start", 1)
+        return page, _norm_boxes(rec.get("heading_provenance", []), page)
+
     index: dict[str, dict] = {}
     if chunks_dir.exists():
         for path in sorted(chunks_dir.glob("*.json")):
@@ -395,6 +407,19 @@ def _citation_index(
                         "boxes": _norm_boxes(rec.get("heading_provenance", []), ctx.page_start),
                     }
             for cl in chunk.clauses:
+                # Informative text (Notes) is citable but carries no Evidence: locate it in the
+                # Clause's blocks. No fingerprint, so stale-source checks ignore it.
+                for passage in cl.passages:
+                    if passage.informative and passage.id not in index:
+                        page, boxes = _locate_passage(cl.clause_id, passage.text)
+                        index[passage.id] = {
+                            "id": passage.id,
+                            "kind": "note",
+                            "page": page,
+                            "text": passage.text,
+                            "fingerprint": "",
+                            "boxes": boxes,
+                        }
                 lbl = clause_label(cl.clause_id)
                 if lbl not in index:
                     rec = clauses_by_id.get(cl.clause_id, {})
