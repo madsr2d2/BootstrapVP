@@ -304,6 +304,57 @@ def test_binding_label_numbers_are_not_flagged_as_missing_values(deriving):
     assert deriving.findings("value") == []
 
 
+def test_uncited_list_lead_in_is_not_flagged_when_all_items_have_reasons(deriving):
+    deriving.chunks(
+        clause(
+            "6.2",
+            "The door shall provide:",
+            "- latching;",
+            "- locking.",
+            "The door shall close.",
+        )
+    )
+    deriving.ground(
+        requirement("6.2-4"),
+        uncited=[
+            {"sentence": "6.2-1", "why": "lead-in to overview list"},
+            {"sentence": "6.2-2", "why": "specified in 6.3"},
+            {"sentence": "6.2-3", "why": "specified in 6.4"},
+        ],
+    )
+    assert deriving.findings("binding", "unexplained") == []
+
+
+def test_uncited_list_lead_in_is_still_flagged_when_any_item_is_cited_or_unexplained(deriving):
+    deriving.chunks(
+        clause(
+            "6.2",
+            "The door shall provide:",
+            "- latching;",
+            "- locking.",
+        )
+    )
+    # One item cited, lead-in uncited -> lead-in still flagged
+    deriving.ground(
+        requirement("6.2-2"),
+        uncited=[
+            {"sentence": "6.2-1", "why": "lead-in"},
+            {"sentence": "6.2-3", "why": "specified elsewhere"},
+        ],
+    )
+    assert [about for _, about, _ in deriving.findings("binding")] == ["6.2-1"]
+
+    # One item lacks a reason -> lead-in still flagged
+    deriving.ground(
+        uncited=[
+            {"sentence": "6.2-1", "why": "lead-in"},
+            {"sentence": "6.2-2", "why": "specified elsewhere"},
+        ],
+    )
+    assert [about for _, about, _ in deriving.findings("binding")] == ["6.2-1"]
+    assert [about for _, about, _ in deriving.findings("unexplained")] == ["6.2-3"]
+
+
 # -- Permissions and questions ----------------------------------------------------------
 
 

@@ -52,6 +52,8 @@ _STANDARD = re.compile(r"\b(?:ISO|IEC|IEEE|RFC|EN|SAE|ITU-T)(?:/(?:ISO|IEC))?\s+
 """Standard designations (e.g. ``ISO 11898-2:2016``) are references, not numeric values."""
 _TUPLE = re.compile(r"\(\s*\d+(?:\s*,\s*\d*){1,}\s*\)")
 """Comma-separated numeric tuples such as ``(0,0, ,1)``, where commas separate items, not decimals."""
+_LIST_ITEM = re.compile(r"^(?:[-*+•]|\(?[a-z0-9]{1,3}[.)])\s+", re.I)
+"""Marker opening a list item under a lead-in sentence."""
 
 
 class Finding(BaseModel):
@@ -270,15 +272,33 @@ def _cited(grounded: GroundedSet) -> set[str]:
 def _not_cited(grounded: GroundedSet, citable: Citable) -> Iterator[Finding]:
     cited = _cited(grounded)
     reasons = {u.sentence: u.why for u in grounded.uncited}
-    for sentence in citable.sentences():
+    sentences = citable.sentences()
+    for index, sentence in enumerate(sentences):
         if sentence.id in cited:
             continue
         reason = reasons.get(sentence.id)
         if citable.levels[sentence.id]:
+            if reason is not None and _explained_list_lead_in(sentences, index, reasons):
+                continue
             said = f"left out because: {reason}" if reason else "and no reason is given"
             yield Finding(kind="binding", about=sentence.id, message=f"it binds, but nothing cites it, {said}")
         elif reason is None:
             yield Finding(kind="unexplained", about=sentence.id, message="neither cited nor given a reason")
+
+
+def _explained_list_lead_in(
+    sentences: list[Evidence], index: int, reasons: dict[str, str]
+) -> bool:
+    """Whether ``sentences[index]`` opens a list whose items all carry an uncited reason."""
+    lead = sentences[index]
+    if not lead.text.rstrip().endswith(":"):
+        return False
+    items: list[Evidence] = []
+    for following in sentences[index + 1 :]:
+        if following.clause_id != lead.clause_id or not _LIST_ITEM.match(following.text):
+            break
+        items.append(following)
+    return bool(items) and all(item.id in reasons for item in items)
 
 
 def _disagrees(
