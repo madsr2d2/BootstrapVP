@@ -1319,21 +1319,16 @@ const REQUIREMENTS = {
       }).join("")}</ul>`;
       reqRows.push(row("Allowed", permsHtml));
     }
-    const reqRight = `<span class="drawer-right"><span class="truncate">${escapeHtml(card.id)} — ${escapeHtml(card.name)}</span></span>`;
+    const reqRight = `<span class="drawer-right"><span class="truncate">${escapeHtml(card.id)}: ${escapeHtml(card.name)}</span></span>`;
     const reqDrawer = `<div class="drawer">
       <button type="button" id="toggle-req" class="drawer-head ${drawerState.req ? "open" : ""}" aria-expanded="${drawerState.req}">
         <span class="chev">▸</span><span>Requirement</span>${reqRight}
       </button>
       ${drawerState.req ? `<div class="drawer-body"><dl class="spec-dl">${reqRows.join("")}</dl></div>` : ""}
     </div>`;
-    const verSummary = [
-      card.black_box ? "Black box" : "White box",
-      `${monitorItems.length} monitor${monitorItems.length === 1 ? "" : "s"}`,
-      ...(card.coverage.length ? [`${card.coverage.length} coverage`] : []),
-    ].join(" · ");
     const verDrawer = `<div class="drawer">
       <button type="button" id="toggle-ver" class="drawer-head ${drawerState.ver ? "open" : ""}" aria-expanded="${drawerState.ver}">
-        <span class="chev">▸</span><span>Verification</span><span class="drawer-right"><span class="truncate">${escapeHtml(verSummary)}</span></span>
+        <span class="chev">▸</span><span>Verification</span>
       </button>
       ${drawerState.ver ? `<div class="drawer-body"><dl class="spec-dl">${rows.join("")}</dl></div>` : ""}
     </div>`;
@@ -1453,7 +1448,7 @@ const QUESTIONS = {
     if (answer) qRows.push(row("Answer", formatRuleHtml(answer)));
     const qDrawer = `<div class="drawer">
       <button type="button" id="toggle-req" class="drawer-head ${drawerState.req ? "open" : ""}" aria-expanded="${drawerState.req}">
-        <span class="chev">▸</span><span>Question</span><span class="drawer-right"><span class="truncate">Q${card.index} — ${escapeHtml(card.question)}</span></span>
+        <span class="chev">▸</span><span>Question</span><span class="drawer-right"><span class="truncate">Q${card.index}: ${escapeHtml(card.question)}</span></span>
       </button>
       ${drawerState.req ? `<div class="drawer-body"><dl class="spec-dl">${qRows.join("")}</dl></div>` : ""}
     </div>`;
@@ -1565,7 +1560,7 @@ function render() {
   if (hasLevels.has("SHALL")) strengthOpts.push(["SHALL", "Mandatory"]);
   if (hasLevels.has("SHOULD")) strengthOpts.push(["SHOULD", "Recommended"]);
   if (hasLevels.has("MAY")) strengthOpts.push(["MAY", "Optional"]);
-  const statusOpts = [["all", "All"], ["todo", "To review"], ["verified", "Accepted"]];
+  const statusOpts = [["all", "All"], ["todo", "Needs review"], ["verified", "Accepted"]];
   if (reqTab.cards.some((c) => reqTab.status(c) === "wrong")) statusOpts.push(["wrong", "Rejected"]);
   if (reqTab.cards.some((c) => (c.stale_sources || []).length)) statusOpts.push(["stale", "Changed"]);
   const clampedPos = deck.length ? Math.max(0, Math.min(deckPos, deck.length - 1)) : 0;
