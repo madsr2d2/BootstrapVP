@@ -1552,9 +1552,9 @@ function render() {
     `<button type="button" data-fgroup="${group}" data-fval="${val}" class="${reqFilters[group] === val ? "on" : ""}">${text}</button>`
   ).join("")}</div></div>`;
   const kindOpts = [["all", "All"]];
-  if (reqTab.cards.length) kindOpts.push(["requirements", `Requirements (${reqTab.settled()}/${reqTab.cards.length})`]);
-  if (qTab.cards.length) kindOpts.push(["questions", `Questions (${qTab.settled()}/${qTab.cards.length})`]);
-  if (textTab && textTab.cards.length) kindOpts.push(["texts", `Text misses (${textTab.settled()}/${textTab.cards.length})`]);
+  if (reqTab.cards.length) kindOpts.push(["requirements", "Requirements"]);
+  if (qTab.cards.length) kindOpts.push(["questions", "Questions"]);
+  if (textTab && textTab.cards.length) kindOpts.push(["texts", "Text misses"]);
   const hasLevels = new Set(reqTab.cards.map((c) => c.strength));
   const strengthOpts = [["all", "All"]];
   if (hasLevels.has("SHALL")) strengthOpts.push(["SHALL", "Mandatory"]);
