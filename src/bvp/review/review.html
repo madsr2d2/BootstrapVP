@@ -1323,11 +1323,7 @@ const REQUIREMENTS = {
       }).join("")}</ul>`;
       reqRows.push(row("Allowed", permsHtml));
     }
-    const reqRight = `<span class="drawer-right">`
-      + (isAccepted ? `<span class="pill verified">accepted</span>` : "")
-      + (isOut ? `<span class="pill oos">out of scope</span>` : "")
-      + `<span class="truncate">${escapeHtml(card.id)} — ${escapeHtml(card.name)} · ${escapeHtml(strengthLabel)}</span>`
-      + `</span>`;
+    const reqRight = `<span class="drawer-right"><span class="truncate">${escapeHtml(card.id)} — ${escapeHtml(card.name)}</span></span>`;
     const reqDrawer = `<div class="drawer">
       <button type="button" id="toggle-req" class="drawer-head ${drawerState.req ? "open" : ""}" aria-expanded="${drawerState.req}">
         <span class="chev">▸</span><span>Requirement</span>${reqRight}
