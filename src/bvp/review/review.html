@@ -98,6 +98,21 @@
   .pdf-toggle.on .track { background: var(--edit); }
   .pdf-toggle.on .track::after { left: 14px; }
   .head-actions { margin-left: auto; display: inline-flex; align-items: center; gap: 8px; }
+  .req-meta { font-size: 13px; color: var(--muted); margin: -2px 0 10px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .req-meta .dot { opacity: .5; }
+  .req-allowed { margin-top: 12px; padding-top: 10px; border-top: 1px dashed var(--line); font-size: 13.5px; color: var(--muted); }
+  .req-allowed-lbl { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin-bottom: 5px; }
+  .filterbar { display: none; background: #fff; border-bottom: 1px solid var(--line); padding: 7px 24px; gap: 14px; flex-wrap: wrap; align-items: center; font-size: 13px; }
+  .filterbar.on { display: flex; }
+  .fgroup { display: inline-flex; align-items: center; gap: 6px; }
+  .fgroup-lbl { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; background: #f6f8fa; }
+  .seg button { border: 0; border-right: 1px solid var(--line); background: transparent; padding: 3px 9px; font-size: 12.5px; color: var(--muted); cursor: pointer; font-weight: 500; }
+  .seg button:last-child { border-right: 0; }
+  .seg button:hover { color: #1f2328; background: #eef1f4; }
+  .seg button.on { background: #fff; color: #1f2328; font-weight: 600; box-shadow: inset 0 -2px 0 var(--edit); }
+  .fcount { margin-left: auto; font-size: 12.5px; color: var(--muted); display: inline-flex; align-items: center; gap: 8px; }
+  .freset { font-size: 12.5px; color: var(--edit); background: none; border: 0; padding: 0; cursor: pointer; text-decoration: underline; }
   .pdf-pane > .tools { margin-top: 0; }
   .gridwrap { overflow-x: auto; background: #fff; border: 1px solid var(--line); padding: 6px; }
   .gridwrap table { border-collapse: collapse; font-size: 14px; }
@@ -180,6 +195,7 @@
   <button id="finish" type="button" title="Stop the review server and return control to the terminal">Finish review</button>
   <div id="mode"></div>
 </header>
+<div id="filterbar" class="filterbar" aria-label="Filter requirements"></div>
 <main id="card"></main>
 <div id="msg"></div>
 <footer>
@@ -243,7 +259,22 @@ class Tab {
     // Two readings of the PDF agree, and no current verdict says otherwise (ADR 0017).
     return card.agreed && (s === "unreviewed" || s === "stale") ? "agreed" : s;
   }
-  shown() { return this.cards; }
+  shown() {
+    if (this.kind.id !== "requirements") return this.cards;
+    return this.cards.filter((c) => {
+      const s = this.status(c);
+      const sc = reqScope(c, this);
+      if (reqFilters.scope !== "all" && sc !== reqFilters.scope) return false;
+      if (reqFilters.status === "todo" && !(s === "unreviewed" || s === "revision")) return false;
+      if (reqFilters.status === "verified" && s !== "verified") return false;
+      if (reqFilters.status === "wrong" && s !== "wrong") return false;
+      if (reqFilters.status === "stale" && !(c.stale_sources || []).length) return false;
+      if (reqFilters.box === "bb" && !c.black_box) return false;
+      if (reqFilters.box === "wb" && c.black_box) return false;
+      if (reqFilters.strength !== "all" && c.strength !== reqFilters.strength) return false;
+      return true;
+    });
+  }
   firstTodo() {
     const idx = this.cards.findIndex((c) => !this.kind.settled.includes(this.status(c)));
     return idx >= 0 ? idx : 0;
@@ -1149,8 +1180,16 @@ function bindPdfPane(card, rerender) {
   if (pdfState.open) bindSourcePanel(card, rerender);
 }
 
-function reqScope(card) {
-  const v = tab && tab.kind.id === "requirements" ? tab.verdict(card) : null;
+const reqFilters = { scope: "all", status: "all", box: "all", strength: "all" };
+function reqFiltersActive() {
+  return Object.values(reqFilters).some((v) => v !== "all");
+}
+function resetReqFilters() {
+  reqFilters.scope = reqFilters.status = reqFilters.box = reqFilters.strength = "all";
+}
+
+function reqScope(card, t = tab) {
+  const v = t && t.kind.id === "requirements" ? t.verdict(card) : null;
   return (v && v.scope) || card.scope || "in_scope";
 }
 
@@ -1203,34 +1242,34 @@ const REQUIREMENTS = {
       row("Trigger", escapeHtml(card.trigger)),
     ];
     if (card.coverage.length) rows.push(row("Coverage", listHtml(card.coverage)));
-    if (card.permissions.length) {
-      const permsHtml = `<ul class="perm-list">${card.permissions.map((p, pi) => {
-        const pCites = (p.citations || []).map((c, ci) => {
-          const key = `${pi}:${ci}`;
-          const label = String(c.id).startsWith("Clause ") ? `See ${c.id}` : citeLabel(c.id);
-          return `<button type="button" class="perm-cite ${pdfState.activePermCite === key ? "active" : ""}" data-perm-cite="${key}" title="${escapeHtml(c.id)}">${escapeHtml(label)} · p. ${c.page}</button>`;
-        }).join("");
-        return `<li><div>${escapeHtml(p.permission)} <span class="hint">(${escapeHtml(p.applies_to)})</span></div>${pCites ? `<div class="perm-cites">${pCites}</div>` : ""}</li>`;
-      }).join("")}</ul>`;
-      rows.push(row("Allowed", permsHtml));
-    }
     if (scopeReasonText) rows.push(row("Scope note", escapeHtml(scopeReasonText)));
     if (verdict && verdict.rejection_reason) rows.push(row("Rejected", escapeHtml(verdict.rejection_reason)));
+    const allowedNote = card.permissions.length
+      ? `<div class="req-allowed"><div class="req-allowed-lbl">Allowed</div><ul class="perm-list">${card.permissions.map((p, pi) => {
+          const pCites = (p.citations || []).map((c, ci) => {
+            const key = `${pi}:${ci}`;
+            const label = String(c.id).startsWith("Clause ") ? `See ${c.id}` : citeLabel(c.id);
+            return `<button type="button" class="perm-cite ${pdfState.activePermCite === key ? "active" : ""}" data-perm-cite="${key}" title="${escapeHtml(c.id)}">${escapeHtml(label)} · p. ${c.page}</button>`;
+          }).join("");
+          return `<li><div>${escapeHtml(p.permission)} <span class="hint">(${escapeHtml(p.applies_to)})</span></div>${pCites ? `<div class="perm-cites">${pCites}</div>` : ""}</li>`;
+        }).join("")}</ul></div>`
+      : "";
+    const metaParts = [escapeHtml(strengthLabel), card.black_box ? "Black box" : "White box"];
+    if (status !== "unreviewed") metaParts.push(`<span class="pill ${status}">${escapeHtml(REQUIREMENTS.words[status] || status)}</span>`);
+    if ((card.stale_sources || []).length) metaParts.push(`<span class="pill wrong">Source changed</span>`);
+    const unverifiedN = card.citations.filter((c) => !sourceVerified(c)).length;
+    if (unverifiedN) metaParts.push(`<span class="pill unreviewed">${unverifiedN} source${unverifiedN > 1 ? "s" : ""} to verify</span>`);
     const left = `<div>
       <div class="head">
         <h2>${escapeHtml(card.id)}: ${escapeHtml(card.name)}</h2>
-        <span class="pill">${escapeHtml(strengthLabel)}</span>
-        <span class="pill">${card.black_box ? "Black box" : "White box"}</span>
-        ${status !== "unreviewed" ? `<span class="pill ${status}">${escapeHtml(REQUIREMENTS.words[status] || status)}</span>` : ""}
-        ${(card.stale_sources || []).length ? `<span class="pill wrong">Source changed</span>` : ""}
-        ${(() => { const n = card.citations.filter((c) => !sourceVerified(c)).length; return n ? `<span class="pill unreviewed">${n} source${n > 1 ? "s" : ""} to verify</span>` : ""; })()}
         <div class="head-actions">
           <button type="button" id="toggle-pdf" class="pdf-toggle ${pdfState.open ? "on" : ""}" role="switch" aria-checked="${pdfState.open}" title="Toggle PDF pane"><span class="track"></span>PDF</button>
           <button type="button" id="toggle-scope" class="scope-toggle ${isOut ? "oos" : ""}" role="switch" aria-checked="${!isOut}" title="Toggle verification scope"><span class="track"></span>${isOut ? "Out of scope" : "In scope"}</button>
         </div>
       </div>
+      <div class="req-meta">${metaParts.join(' <span class="dot">·</span> ')}</div>
       ${(card.stale_sources || []).length ? `<div class="gate-banner">⚠ Cited source changed since this Requirement was derived: ${card.stale_sources.map(escapeHtml).join(", ")}. Check the cited passage and re-review.</div>` : ""}
-      <div class="req-box">${formatRuleHtml(card.rule)}</div>
+      <div class="req-box">${formatRuleHtml(card.rule)}${allowedNote}</div>
       <h3>Verification</h3>
       <dl class="spec-dl">${rows.join("")}</dl>
       ${citesDrawerHtml(card.citations, card.stale_sources || [])}
@@ -1409,10 +1448,50 @@ function render() {
   $("finish").className = allDone ? "ready" : "";
 
   const list = tab.shown();
+  const fbar = $("filterbar");
+  if (kind.id === "requirements" && cards.length) {
+    const seg = (group, label, opts) => `<div class="fgroup"><span class="fgroup-lbl">${label}</span><div class="seg">${opts.map(([val, text]) =>
+      `<button type="button" data-fgroup="${group}" data-fval="${val}" class="${reqFilters[group] === val ? "on" : ""}">${text}</button>`
+    ).join("")}</div></div>`;
+    const hasLevels = new Set(cards.map((c) => c.strength));
+    const strengthOpts = [["all", "All"]];
+    if (hasLevels.has("SHALL")) strengthOpts.push(["SHALL", "Mandatory"]);
+    if (hasLevels.has("SHOULD")) strengthOpts.push(["SHOULD", "Recommended"]);
+    if (hasLevels.has("MAY")) strengthOpts.push(["MAY", "Optional"]);
+    const statusOpts = [["all", "All"], ["todo", "To review"], ["verified", "Accepted"]];
+    if (cards.some((c) => tab.status(c) === "wrong")) statusOpts.push(["wrong", "Rejected"]);
+    if (cards.some((c) => (c.stale_sources || []).length)) statusOpts.push(["stale", "Changed"]);
+    const posLabel = list.length ? `${Math.min(tab.position, list.length - 1) + 1} / ${list.length}` : `0 / ${cards.length}`;
+    const totalNote = list.length !== cards.length ? ` (of ${cards.length})` : "";
+    fbar.className = "filterbar on";
+    fbar.innerHTML =
+      seg("scope", "Scope", [["all", "All"], ["in_scope", "In scope"], ["out_of_scope", "Out of scope"]]) +
+      seg("status", "Status", statusOpts) +
+      seg("box", "Box", [["all", "All"], ["bb", "Black box"], ["wb", "White box"]]) +
+      (strengthOpts.length > 2 ? seg("strength", "Strength", strengthOpts) : "") +
+      `<div class="fcount"><span>${posLabel}${totalNote}</span>${reqFiltersActive() ? '<button type="button" id="freset" class="freset">Reset</button>' : ""}</div>`;
+    fbar.querySelectorAll("button[data-fgroup]").forEach((b) => {
+      b.onclick = () => {
+        const curCard = tab.card();
+        reqFilters[b.dataset.fgroup] = b.dataset.fval;
+        const nextList = tab.shown();
+        const keep = curCard ? nextList.findIndex((c) => kind.key(c) === kind.key(curCard)) : -1;
+        tab.go(keep >= 0 ? keep : 0);
+        render();
+      };
+    });
+    if ($("freset")) $("freset").onclick = () => { resetReqFilters(); tab.go(0); render(); };
+  } else {
+    fbar.className = "filterbar";
+    fbar.innerHTML = "";
+  }
   const main = $("card");
   if (!list.length) {
     main.className = "";
-    main.innerHTML = `<div class="done"><h2>No ${kind.nouns} to review yet</h2><p>Run bvp-convert, then bvp-review.</p></div>`;
+    main.innerHTML = kind.id === "requirements" && cards.length
+      ? `<div class="done"><h2>No requirements match these filters</h2><p><button type="button" id="empty-reset" class="freset" style="font-size:15px">Reset filters</button></p></div>`
+      : `<div class="done"><h2>No ${kind.nouns} to review yet</h2><p>Run bvp-convert, then bvp-review.</p></div>`;
+    if ($("empty-reset")) $("empty-reset").onclick = () => { resetReqFilters(); tab.go(0); render(); };
     return;
   }
   tab.position = Math.max(0, Math.min(tab.position, list.length - 1));
