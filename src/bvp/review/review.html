@@ -98,20 +98,21 @@
   .pdf-toggle.on .track { background: var(--edit); }
   .pdf-toggle.on .track::after { left: 14px; }
   .head-actions { margin-left: auto; display: inline-flex; align-items: center; gap: 8px; }
-  .req-meta { font-size: 13px; color: var(--muted); margin: -2px 0 10px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
-  .req-meta .dot { opacity: .5; }
-  .req-allowed { margin-top: 12px; padding-top: 10px; border-top: 1px dashed var(--line); font-size: 13.5px; color: var(--muted); }
-  .req-allowed-lbl { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin-bottom: 5px; }
-  .filterbar { display: none; background: #fff; border-bottom: 1px solid var(--line); padding: 7px 24px; gap: 14px; flex-wrap: wrap; align-items: center; font-size: 13px; }
-  .filterbar.on { display: flex; }
+  .filterbar { display: none; background: #fff; border-bottom: 1px solid var(--line); font-size: 13px; }
+  .filterbar.on { display: block; }
+  .filterbar-head { width: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 7px 24px; border: 0; background: #fff; cursor: pointer; text-align: left; font: 600 13px/1.4 system-ui, sans-serif; color: #1f2328; }
+  .filterbar-head:hover { background: #f6f8fa; }
+  .filterbar-head .chev { display: inline-block; width: 12px; color: var(--muted); transition: transform .15s; }
+  .filterbar-head.open .chev { transform: rotate(90deg); }
+  .filterbar-panel { display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center; padding: 9px 24px 11px; border-top: 1px solid #eaeef2; background: #f6f8fa; }
   .fgroup { display: inline-flex; align-items: center; gap: 6px; }
   .fgroup-lbl { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
-  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; background: #f6f8fa; }
+  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; background: #fff; }
   .seg button { border: 0; border-right: 1px solid var(--line); background: transparent; padding: 3px 9px; font-size: 12.5px; color: var(--muted); cursor: pointer; font-weight: 500; }
   .seg button:last-child { border-right: 0; }
   .seg button:hover { color: #1f2328; background: #eef1f4; }
-  .seg button.on { background: #fff; color: #1f2328; font-weight: 600; box-shadow: inset 0 -2px 0 var(--edit); }
-  .fcount { margin-left: auto; font-size: 12.5px; color: var(--muted); display: inline-flex; align-items: center; gap: 8px; }
+  .seg button.on { background: #eef6ff; color: var(--edit); font-weight: 600; }
+  .fcount { margin-left: auto; font-size: 12.5px; font-weight: 400; color: var(--muted); display: inline-flex; align-items: center; gap: 8px; }
   .freset { font-size: 12.5px; color: var(--edit); background: none; border: 0; padding: 0; cursor: pointer; text-decoration: underline; }
   .pdf-pane > .tools { margin-top: 0; }
   .gridwrap { overflow-x: auto; background: #fff; border: 1px solid var(--line); padding: 6px; }
@@ -151,12 +152,16 @@
   .pill.revision { color: var(--edit); border-color: var(--edit); background: #ddf4ff; }
   .pill.oos { color: var(--muted); border-color: var(--muted); background: #eaeef2; }
   .spec-dl { background: #fff; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
-  .spec-row { display: grid; grid-template-columns: 84px 1fr; gap: 10px; padding: 8px 12px; font-size: 14px; line-height: 1.45; }
+  .spec-row { padding: 11px 16px; font-size: 14.5px; line-height: 1.55; }
   .spec-row + .spec-row { border-top: 1px solid #eaeef2; }
-  .spec-row dt { color: var(--muted); font-weight: 600; font-size: 13px; }
-  .spec-row dd { margin: 0; min-width: 0; }
-  .spec-list { margin: 0; padding-left: 18px; }
-  .spec-list li + li { margin-top: 2px; }
+  .spec-row dt { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin-bottom: 4px; }
+  .spec-row dd { margin: 0; min-width: 0; color: #1f2328; }
+  .spec-meta-grid { display: flex; flex-wrap: wrap; gap: 12px 28px; padding: 11px 16px; }
+  .spec-meta-item dt { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin-bottom: 3px; }
+  .spec-meta-item dd { margin: 0; font-size: 14px; font-weight: 500; color: #1f2328; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .tag-chip { font-size: 12px; font-weight: 500; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--line); background: #f6f8fa; color: #1f2328; }
+  .spec-list { margin: 0; padding-left: 20px; }
+  .spec-list li + li { margin-top: 3px; }
   .wb-sub { margin-top: 6px; padding-top: 6px; border-top: 1px dashed var(--line); }
   .wb-tag { display: inline-block; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); background: #eaeef2; padding: 1px 6px; border-radius: 4px; margin-right: 6px; vertical-align: middle; }
   .scope-toggle { display: inline-flex; align-items: center; gap: 7px; font-size: 13px; font-weight: 500; padding: 3px 10px 3px 6px; border-radius: 6px; border: 1px solid var(--line); background: #fff; color: #1f2328; cursor: pointer; }
@@ -1180,9 +1185,9 @@ function bindPdfPane(card, rerender) {
   if (pdfState.open) bindSourcePanel(card, rerender);
 }
 
-const reqFilters = { scope: "all", status: "all", box: "all", strength: "all" };
+const reqFilters = { scope: "all", status: "all", box: "all", strength: "all", open: false };
 function reqFiltersActive() {
-  return Object.values(reqFilters).some((v) => v !== "all");
+  return ["scope", "status", "box", "strength"].some((k) => reqFilters[k] !== "all");
 }
 function resetReqFilters() {
   reqFilters.scope = reqFilters.status = reqFilters.box = reqFilters.strength = "all";
@@ -1244,21 +1249,33 @@ const REQUIREMENTS = {
     if (card.coverage.length) rows.push(row("Coverage", listHtml(card.coverage)));
     if (scopeReasonText) rows.push(row("Scope note", escapeHtml(scopeReasonText)));
     if (verdict && verdict.rejection_reason) rows.push(row("Rejected", escapeHtml(verdict.rejection_reason)));
-    const allowedNote = card.permissions.length
-      ? `<div class="req-allowed"><div class="req-allowed-lbl">Allowed</div><ul class="perm-list">${card.permissions.map((p, pi) => {
-          const pCites = (p.citations || []).map((c, ci) => {
-            const key = `${pi}:${ci}`;
-            const label = String(c.id).startsWith("Clause ") ? `See ${c.id}` : citeLabel(c.id);
-            return `<button type="button" class="perm-cite ${pdfState.activePermCite === key ? "active" : ""}" data-perm-cite="${key}" title="${escapeHtml(c.id)}">${escapeHtml(label)} · p. ${c.page}</button>`;
-          }).join("");
-          return `<li><div>${escapeHtml(p.permission)} <span class="hint">(${escapeHtml(p.applies_to)})</span></div>${pCites ? `<div class="perm-cites">${pCites}</div>` : ""}</li>`;
-        }).join("")}</ul></div>`
-      : "";
-    const metaParts = [escapeHtml(strengthLabel), card.black_box ? "Black box" : "White box"];
-    if (status !== "unreviewed") metaParts.push(`<span class="pill ${status}">${escapeHtml(REQUIREMENTS.words[status] || status)}</span>`);
-    if ((card.stale_sources || []).length) metaParts.push(`<span class="pill wrong">Source changed</span>`);
+    const tagChips = [
+      `<span class="tag-chip">${escapeHtml(strengthLabel)}</span>`,
+      `<span class="tag-chip">${card.black_box ? "Black box" : "White box"}</span>`,
+    ];
+    if (status !== "unreviewed") tagChips.push(`<span class="pill ${status}">${escapeHtml(REQUIREMENTS.words[status] || status)}</span>`);
+    if ((card.stale_sources || []).length) tagChips.push(`<span class="pill wrong">Source changed</span>`);
     const unverifiedN = card.citations.filter((c) => !sourceVerified(c)).length;
-    if (unverifiedN) metaParts.push(`<span class="pill unreviewed">${unverifiedN} source${unverifiedN > 1 ? "s" : ""} to verify</span>`);
+    if (unverifiedN) tagChips.push(`<span class="pill unreviewed">${unverifiedN} source${unverifiedN > 1 ? "s" : ""} to verify</span>`);
+    const reqRows = [
+      `<div class="spec-meta-grid">
+        <div class="spec-meta-item"><dt>ID</dt><dd><code>${escapeHtml(card.id)}</code></dd></div>
+        <div class="spec-meta-item"><dt>Description</dt><dd>${escapeHtml(card.name)}</dd></div>
+        <div class="spec-meta-item"><dt>Tags</dt><dd>${tagChips.join("")}</dd></div>
+      </div>`,
+      row("Statement", formatRuleHtml(card.rule)),
+    ];
+    if (card.permissions.length) {
+      const permsHtml = `<ul class="perm-list">${card.permissions.map((p, pi) => {
+        const pCites = (p.citations || []).map((c, ci) => {
+          const key = `${pi}:${ci}`;
+          const label = String(c.id).startsWith("Clause ") ? `See ${c.id}` : citeLabel(c.id);
+          return `<button type="button" class="perm-cite ${pdfState.activePermCite === key ? "active" : ""}" data-perm-cite="${key}" title="${escapeHtml(c.id)}">${escapeHtml(label)} · p. ${c.page}</button>`;
+        }).join("");
+        return `<li><div>${escapeHtml(p.permission)} <span class="hint">(${escapeHtml(p.applies_to)})</span></div>${pCites ? `<div class="perm-cites">${pCites}</div>` : ""}</li>`;
+      }).join("")}</ul>`;
+      reqRows.push(row("Allowed", permsHtml));
+    }
     const left = `<div>
       <div class="head">
         <h2>${escapeHtml(card.id)}: ${escapeHtml(card.name)}</h2>
@@ -1267,9 +1284,9 @@ const REQUIREMENTS = {
           <button type="button" id="toggle-scope" class="scope-toggle ${isOut ? "oos" : ""}" role="switch" aria-checked="${!isOut}" title="Toggle verification scope"><span class="track"></span>${isOut ? "Out of scope" : "In scope"}</button>
         </div>
       </div>
-      <div class="req-meta">${metaParts.join(' <span class="dot">·</span> ')}</div>
       ${(card.stale_sources || []).length ? `<div class="gate-banner">⚠ Cited source changed since this Requirement was derived: ${card.stale_sources.map(escapeHtml).join(", ")}. Check the cited passage and re-review.</div>` : ""}
-      <div class="req-box">${formatRuleHtml(card.rule)}${allowedNote}</div>
+      <h3>Requirement</h3>
+      <dl class="spec-dl">${reqRows.join("")}</dl>
       <h3>Verification</h3>
       <dl class="spec-dl">${rows.join("")}</dl>
       ${citesDrawerHtml(card.citations, card.stale_sources || [])}
@@ -1463,13 +1480,37 @@ function render() {
     if (cards.some((c) => (c.stale_sources || []).length)) statusOpts.push(["stale", "Changed"]);
     const posLabel = list.length ? `${Math.min(tab.position, list.length - 1) + 1} / ${list.length}` : `0 / ${cards.length}`;
     const totalNote = list.length !== cards.length ? ` (of ${cards.length})` : "";
+    const activeLabels = [];
+    if (reqFilters.scope !== "all") activeLabels.push(reqFilters.scope === "in_scope" ? "In scope" : "Out of scope");
+    if (reqFilters.status !== "all") activeLabels.push(statusOpts.find(([v]) => v === reqFilters.status)?.[1] || reqFilters.status);
+    if (reqFilters.box !== "all") activeLabels.push(reqFilters.box === "bb" ? "Black box" : "White box");
+    if (reqFilters.strength !== "all") activeLabels.push(strengthOpts.find(([v]) => v === reqFilters.strength)?.[1] || reqFilters.strength);
+    const activeBadges = activeLabels.map((l) => `<span class="tag-chip">${escapeHtml(l)}</span>`).join("");
+    const panelHtml = reqFilters.open
+      ? `<div class="filterbar-panel">${
+          seg("scope", "Scope", [["all", "All"], ["in_scope", "In scope"], ["out_of_scope", "Out of scope"]]) +
+          seg("status", "Status", statusOpts) +
+          seg("box", "Box", [["all", "All"], ["bb", "Black box"], ["wb", "White box"]]) +
+          (strengthOpts.length > 2 ? seg("strength", "Strength", strengthOpts) : "")
+        }</div>`
+      : "";
     fbar.className = "filterbar on";
     fbar.innerHTML =
-      seg("scope", "Scope", [["all", "All"], ["in_scope", "In scope"], ["out_of_scope", "Out of scope"]]) +
-      seg("status", "Status", statusOpts) +
-      seg("box", "Box", [["all", "All"], ["bb", "Black box"], ["wb", "White box"]]) +
-      (strengthOpts.length > 2 ? seg("strength", "Strength", strengthOpts) : "") +
-      `<div class="fcount"><span>${posLabel}${totalNote}</span>${reqFiltersActive() ? '<button type="button" id="freset" class="freset">Reset</button>' : ""}</div>`;
+      `<button type="button" id="toggle-filters" class="filterbar-head ${reqFilters.open ? "open" : ""}" aria-expanded="${reqFilters.open}">` +
+      `<span class="chev">▸</span><span>Filters</span>${activeBadges}` +
+      `<span class="fcount"><span>${posLabel}${totalNote}</span>${reqFiltersActive() ? '<span id="freset" class="freset" role="button" tabindex="0">Reset</span>' : ""}</span>` +
+      `</button>${panelHtml}`;
+    $("toggle-filters").onclick = (ev) => {
+      if (ev.target && ev.target.id === "freset") {
+        ev.stopPropagation();
+        resetReqFilters();
+        tab.go(0);
+        render();
+        return;
+      }
+      reqFilters.open = !reqFilters.open;
+      render();
+    };
     fbar.querySelectorAll("button[data-fgroup]").forEach((b) => {
       b.onclick = () => {
         const curCard = tab.card();
@@ -1480,7 +1521,6 @@ function render() {
         render();
       };
     });
-    if ($("freset")) $("freset").onclick = () => { resetReqFilters(); tab.go(0); render(); };
   } else {
     fbar.className = "filterbar";
     fbar.innerHTML = "";
