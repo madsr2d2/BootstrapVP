@@ -22,6 +22,7 @@
   nav button.on { border-color: currentColor; box-shadow: inset 0 0 0 1.5px currentColor; }
   select, button { font: inherit; }
   main { padding: 12px; padding-bottom: 96px; max-width: 900px; margin: 0 auto; }
+  main.full { max-width: none; padding: 14px 24px 96px; }
   .head { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 6px; }
   .head h2 { font-size: 20px; margin: 0 8px 0 0; }
   .pill { font-size: 13px; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line); background: #fff; }
@@ -50,9 +51,43 @@
   .none { padding: 16px; color: var(--bad); background: #fff; border: 1px dashed var(--bad); }
   .hint { font-size: 13px; color: var(--muted); }
   .hint.edit { color: var(--edit); }
-  .sides { display: grid; gap: 0 16px; }
+  .sides { display: grid; gap: 0 20px; align-items: start; }
   .sides > div { min-width: 0; }
-  @media (min-width: 1100px) { main.wide { max-width: 1700px; } .sides { grid-template-columns: 1fr 1fr; } }
+  @media (min-width: 1100px) {
+    main.wide { max-width: none; padding: 14px 24px 96px; }
+    .sides.split { grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr); }
+    .pdf-pane { position: sticky; top: 64px; max-height: calc(100vh - 140px); overflow-y: auto; padding-right: 2px; }
+  }
+  .req-box { background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 16px 20px; margin-bottom: 12px; }
+  .req-rule { white-space: pre-wrap; margin: 0; font: 15px/1.6 system-ui, sans-serif; color: #1f2328; }
+  .rule-body { font: 15px/1.65 system-ui, sans-serif; color: #1f2328; }
+  .rule-p { margin: 0 0 10px; max-width: 96ch; }
+  .rule-p:last-child, .rule-list:last-child, .rule-table-wrap:last-child { margin-bottom: 0; }
+  .rule-list { margin: 4px 0 12px; padding-left: 22px; max-width: 96ch; }
+  .rule-list li + li { margin-top: 5px; }
+  .rule-table-wrap { overflow-x: auto; margin: 12px 0; border: 1px solid var(--line); border-radius: 6px; }
+  .rule-table { width: 100%; border-collapse: collapse; font-size: 13.5px; line-height: 1.5; }
+  .rule-table th { text-align: left; background: #f6f8fa; color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; padding: 8px 12px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  .rule-table td { padding: 9px 12px; border-top: 1px solid #eaeef2; vertical-align: top; overflow-wrap: break-word; }
+  .rule-table tbody tr:first-child td { border-top: 0; }
+  .rule-table tbody tr:nth-child(even) { background: #f9fbfc; }
+  .rule-table td:first-child { font-weight: 600; white-space: nowrap; color: #1f2328; }
+  .rule-body code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.88em; background: #f3f5f7; padding: 1px 5px; border-radius: 4px; }
+  .rule-k { color: var(--muted); font-weight: 500; }
+  .cites-box { background: #fff; border: 1px solid var(--line); border-radius: 8px; margin-top: 14px; overflow: hidden; }
+  .cites-toggle { width: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 14px; border: 0; background: #fff; cursor: pointer; text-align: left; font: 600 14px/1.4 system-ui, sans-serif; color: #1f2328; }
+  .cites-toggle:hover { background: #f6f8fa; }
+  .cites-toggle .chev { display: inline-block; width: 14px; color: var(--muted); transition: transform .15s; }
+  .cites-toggle.open .chev { transform: rotate(90deg); }
+  .cites-toggle .cites-meta { font-weight: 400; font-size: 13px; color: var(--muted); }
+  .cites-panel { border-top: 1px solid #eaeef2; padding: 10px 12px 12px; background: #f6f8fa; }
+  .cites-filters { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+  .cites-filters button { font-size: 12.5px; padding: 3px 9px; border-radius: 999px; border: 1px solid var(--line); background: #fff; color: var(--muted); cursor: pointer; }
+  .cites-filters button.on { background: var(--edit); color: #fff; border-color: var(--edit); font-weight: 500; }
+  .pdf-toggle-btn { font-size: 13px; font-weight: 500; padding: 3px 10px; border-radius: 6px; border: 1px solid var(--line); background: #fff; color: var(--edit); cursor: pointer; }
+  .pdf-toggle-btn:hover { border-color: var(--edit); background: #eef6ff; }
+  .pdf-close { margin-left: auto; font-size: 13px; padding: 5px 10px; border-radius: 6px; border: 1px solid var(--line); background: #fff; color: var(--muted); cursor: pointer; }
+  .pdf-close:hover { border-color: #1f2328; color: #1f2328; }
   .gridwrap { overflow-x: auto; background: #fff; border: 1px solid var(--line); padding: 6px; }
   .gridwrap table { border-collapse: collapse; font-size: 14px; }
   .gridwrap td { border: 1px solid #8c959f; padding: 3px 7px; vertical-align: top; }
@@ -90,8 +125,6 @@
   .pill.revision { color: var(--edit); border-color: var(--edit); background: #ddf4ff; }
   .pill.bb { color: #116329; border-color: #1a7f37; background: #dafbe1; }
   .pill.oos { color: var(--muted); border-color: var(--muted); background: #eaeef2; }
-  .req-box { background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; margin-bottom: 10px; }
-  .req-rule { white-space: pre-wrap; margin: 0; font: 15px/1.5 system-ui, sans-serif; }
   .spec-dl { background: #fff; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
   .spec-row { display: grid; grid-template-columns: 84px 1fr; gap: 10px; padding: 8px 12px; font-size: 14px; line-height: 1.45; }
   .spec-row + .spec-row { border-top: 1px solid #eaeef2; }
@@ -682,7 +715,153 @@ const TEXTS = {
 // Hybrid PDF viewer (on-demand highlighted page image + raw /spec.pdf#page=N toggle)
 const GATE = JSON.parse($("gate").textContent || "{}");
 // source: index of the citation whose Figure, Table or formula is open for review, or null.
-let pdfState = { page: 1, boxes: [], mode: "page", activeCite: 0, source: null, sourceKey: 0, home: null };
+let pdfState = { page: 1, boxes: [], mode: "page", activeCite: -1, source: null, sourceKey: 0, home: null, open: false, citesOpen: false, citeFilter: "all" };
+
+function formatInlineRule(text, cellMode = false) {
+  let s = escapeHtml(text);
+  // Inline code spans
+  s = s.replace(/`([^`]+)`/g, "<code>$1</code>");
+  // Bold spans
+  s = s.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
+  // Hex / base-subscript literals like C599_16 or 1F4ACFB13_16
+  s = s.replace(/\b([0-9A-F]{2,})_(16|10|2)\b/g, "<code>$1<sub>$2</sub></code>");
+  // Add soft spaces around '+' inside polynomial terms so long polynomials wrap cleanly
+  s = s.replace(/(\^\d+)\+(?=[a-zA-Z0-9])/g, "$1 + ");
+  // Exponents like x^15 or 2^32
+  s = s.replace(/([A-Za-z0-9)])\^(\d+)/g, "$1<sup>$2</sup>");
+  if (cellMode) {
+    // Muted key prefixes at the start of a table cell: "poly=...", "stream: ..."
+    s = s.replace(/^([A-Za-z][A-Za-z0-9_ ]{0,14}(?:=|: ))/, '<span class="rule-k">$1</span>');
+  }
+  return s;
+}
+
+function splitTopLevel(text, sep) {
+  const parts = [];
+  let depth = 0, start = 0;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (ch === "(" || ch === "[") depth++;
+    else if (ch === ")" || ch === "]") depth = Math.max(0, depth - 1);
+    else if (depth === 0 && text.slice(i, i + sep.length) === sep) {
+      parts.push(text.slice(start, i).trim());
+      i += sep.length - 1;
+      start = i + 1;
+    }
+  }
+  parts.push(text.slice(start).trim());
+  return parts;
+}
+
+function formatProseBlock(text) {
+  // Split inline colon + semicolon enumerations ("shall provide: a; b; c.") into intro + list.
+  const colonIdx = text.indexOf(": ");
+  if (colonIdx > 0 && colonIdx < 240) {
+    const head = text.slice(0, colonIdx + 1).trim();
+    const rest = text.slice(colonIdx + 2).trim();
+    const items = splitTopLevel(rest, "; ");
+    if (items.length >= 3) {
+      return `<p class="rule-p">${formatInlineRule(head)}</p><ul class="rule-list">${items.map((it) => `<li>${formatInlineRule(it)}</li>`).join("")}</ul>`;
+    }
+  }
+  // Break very long multi-sentence paragraphs into readable sentences-per-paragraph chunks.
+  if (text.length > 360) {
+    const sentences = splitTopLevel(text, ". ");
+    if (sentences.length >= 2) {
+      return sentences.map((s, idx) => {
+        const suffix = idx < sentences.length - 1 && !/[.!?]$/.test(s) ? "." : "";
+        return `<p class="rule-p">${formatInlineRule(s + suffix)}</p>`;
+      }).join("");
+    }
+  }
+  return `<p class="rule-p">${formatInlineRule(text)}</p>`;
+}
+
+function splitPipeRow(line) {
+  const trimmed = line.trim();
+  const stripped = trimmed.replace(/^\|/, "").replace(/\|$/, "");
+  return stripped.split("|").map((c) => c.trim());
+}
+
+function isPipeSeparator(line) {
+  const t = line.trim();
+  return t.includes("-") && /^[\s|:-]+$/.test(t);
+}
+
+function formatRuleHtml(text) {
+  const lines = String(text || "").trim().split(/\r?\n/);
+  const blocks = [];
+  let i = 0;
+  while (i < lines.length) {
+    const line = lines[i].trim();
+    if (!line) { i++; continue; }
+    // Pipe-delimited table: 2+ consecutive lines containing '|'
+    if (line.includes("|") && i + 1 < lines.length && lines[i + 1].trim().includes("|")) {
+      const rows = [];
+      while (i < lines.length && lines[i].trim().includes("|")) {
+        rows.push(lines[i].trim());
+        i++;
+      }
+      let headers = null;
+      let bodyRows = rows.filter((r) => !isPipeSeparator(r)).map(splitPipeRow);
+      if (rows.length >= 2 && isPipeSeparator(rows[1])) {
+        headers = splitPipeRow(rows[0]);
+        bodyRows = rows.slice(2).filter((r) => !isPipeSeparator(r)).map(splitPipeRow);
+      } else if (bodyRows.length >= 2) {
+        // Promote repeated "key=" or "key: " column prefixes into real table headers.
+        const cols = Math.max(...bodyRows.map((r) => r.length));
+        const inferred = Array(cols).fill("");
+        let anyPromoted = false;
+        for (let ci = 0; ci < cols; ci++) {
+          const vals = bodyRows.map((r) => (r[ci] || "").trim()).filter(Boolean);
+          const keys = vals.map((v) => {
+            const m = v.match(/^([A-Za-z][A-Za-z0-9_ ]{0,14})(?:=|: )/);
+            return m ? m[1] : null;
+          });
+          if (keys.length && keys.every((k) => k && k === keys[0])) {
+            inferred[ci] = keys[0];
+            anyPromoted = true;
+          }
+        }
+        if (anyPromoted) {
+          headers = inferred;
+          bodyRows = bodyRows.map((r) => r.map((c, ci) =>
+            inferred[ci] ? c.replace(new RegExp(`^${inferred[ci].replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?:=|: )`), "") : c
+          ));
+        }
+      }
+      const headHtml = headers
+        ? `<thead><tr>${headers.map((c) => `<th>${formatInlineRule(c)}</th>`).join("")}</tr></thead>`
+        : "";
+      const bodyHtml = bodyRows
+        .map((cells) => `<tr>${cells.map((c, ci) => `<td>${formatInlineRule(c, !headers && ci > 0)}</td>`).join("")}</tr>`)
+        .join("");
+      blocks.push(`<div class="rule-table-wrap"><table class="rule-table">${headHtml}<tbody>${bodyHtml}</tbody></table></div>`);
+      continue;
+    }
+    // Bullet list
+    if (/^[-*•]\s+/.test(line)) {
+      const items = [];
+      while (i < lines.length && /^[-*•]\s+/.test(lines[i].trim())) {
+        items.push(lines[i].trim().replace(/^[-*•]\s+/, ""));
+        i++;
+      }
+      blocks.push(`<ul class="rule-list">${items.map((it) => `<li>${formatInlineRule(it)}</li>`).join("")}</ul>`);
+      continue;
+    }
+    // Prose paragraph
+    const para = [];
+    while (i < lines.length) {
+      const cur = lines[i].trim();
+      if (!cur || /^[-*•]\s+/.test(cur)) break;
+      if (cur.includes("|") && i + 1 < lines.length && lines[i + 1].trim().includes("|")) break;
+      para.push(cur);
+      i++;
+    }
+    blocks.push(formatProseBlock(para.join(" ")));
+  }
+  return `<div class="rule-body">${blocks.join("")}</div>`;
+}
 
 // Remember what the open citation shows (its page, boxes and source review), so that paging
 // away and back to that page brings it back as it was left, box edits included.
@@ -706,8 +885,10 @@ function citeLabel(id) {
   return m[2].startsWith("N") ? `Clause ${m[1]} (Note)` : `Clause ${m[1]}`;
 }
 
-function citeListHtml(citations, staleSources = []) {
+function citeListHtml(citations, staleSources = [], filter = "all") {
   return citations.map((c, i) => {
+    if (filter === "media" && c.kind !== "figure" && c.kind !== "table" && c.kind !== "formula") return "";
+    if (filter === "unverified" && (!c.source || sourceVerified(c)) && !staleSources.includes(String(c.id))) return "";
     const isSectionRef = String(c.id).startsWith("Clause ");
     const isStale = staleSources.includes(String(c.id));
     const head = isSectionRef
@@ -733,11 +914,48 @@ function citeListHtml(citations, staleSources = []) {
         : `<div class="cite-text hint">(Figure or Table — click to view on p. ${c.page})</div>`;
     }
     const unverified = c.source && !sourceVerified(c) ? "unverified" : "";
-    return `<button type="button" class="cite-item ${i === pdfState.activeCite ? "active" : ""} ${isStale ? "stale" : ""} ${unverified}" data-cite="${i}" title="${escapeHtml(c.id)}">
+    const active = pdfState.open && i === pdfState.activeCite ? "active" : "";
+    return `<button type="button" class="cite-item ${active} ${isStale ? "stale" : ""} ${unverified}" data-cite="${i}" title="${escapeHtml(c.id)}">
       <div class="cite-head">${head}${stale}${checked}</div>
       ${body}
     </button>`;
   }).join("");
+}
+
+function citesDrawerHtml(citations, staleSources = []) {
+  const total = citations.length;
+  const mediaCount = citations.filter((c) => c.kind === "figure" || c.kind === "table" || c.kind === "formula").length;
+  const unverifiedCount = citations.filter((c) => (c.source && !sourceVerified(c)) || staleSources.includes(String(c.id))).length;
+  const figs = citations.filter((c) => c.kind === "figure").length;
+  const tables = citations.filter((c) => c.kind === "table").length;
+  const formulas = citations.filter((c) => c.kind === "formula").length;
+  const parts = [];
+  if (figs) parts.push(`${figs} Figure${figs > 1 ? "s" : ""}`);
+  if (tables) parts.push(`${tables} Table${tables > 1 ? "s" : ""}`);
+  if (formulas) parts.push(`${formulas} Formula${formulas > 1 ? "s" : ""}`);
+  const meta = parts.length ? `<span class="cites-meta">· ${parts.join(" · ")}</span>` : "";
+  const badge = unverifiedCount
+    ? `<span class="pill unreviewed">${unverifiedCount} to verify</span>`
+    : "";
+  const filter = pdfState.citeFilter || "all";
+  const filters = (mediaCount || unverifiedCount)
+    ? `<div class="cites-filters">
+        <button type="button" data-cite-filter="all" class="${filter === "all" ? "on" : ""}">All (${total})</button>
+        ${mediaCount ? `<button type="button" data-cite-filter="media" class="${filter === "media" ? "on" : ""}">Figures / Tables / Formulas (${mediaCount})</button>` : ""}
+        ${unverifiedCount ? `<button type="button" data-cite-filter="unverified" class="${filter === "unverified" ? "on" : ""}">To verify (${unverifiedCount})</button>` : ""}
+      </div>`
+    : "";
+  const panel = pdfState.citesOpen
+    ? `<div class="cites-panel">${filters}<div class="cite-list">${citeListHtml(citations, staleSources, filter)}</div></div>`
+    : "";
+  return `<div class="cites-box">
+    <button type="button" id="toggle-cites" class="cites-toggle ${pdfState.citesOpen ? "open" : ""}" aria-expanded="${pdfState.citesOpen}">
+      <span class="chev">▸</span>
+      <span>Cited passages (${total})</span>
+      ${meta}${badge}
+    </button>
+    ${panel}
+  </div>`;
 }
 
 function pdfPaneHtml() {
@@ -747,11 +965,12 @@ function pdfPaneHtml() {
   const boxesHtml = (pdfState.boxes || []).map(([x0, y0, x1, y1]) =>
     `<div class="box cite" style="left:${x0*100}%;top:${y0*100}%;width:${(x1-x0)*100}%;height:${(y1-y0)*100}%"></div>`
   ).join("");
-  return `<div>
+  return `<div class="pdf-pane">
     <div class="tools">
       <button type="button" id="pdf-prev" title="Previous page" ${p <= 1 ? "disabled" : ""}>◀</button>
       <span><b>Page ${p}</b>${totalLbl}</span>
       <button type="button" id="pdf-next" title="Next page" ${total && p >= total ? "disabled" : ""}>▶</button>
+      <button type="button" id="pdf-close" class="pdf-close" title="Close PDF pane">✕ Close</button>
     </div>
     <div class="pagewrap"><img id="pdf-img" src="api/page/${p}.png" alt="Page ${p}" onerror="this.onerror=null;this.src='pages/page-${p}.png'">${boxesHtml}</div>
   </div>`;
@@ -771,17 +990,18 @@ function rightPaneHtml(card) {
     ? found.map((f, i) => `<button type="button" data-source-key="${i}" class="${i === at ? "on" : ""}">${escapeHtml(String(f.t.kind.key(f.card)))}</button>`).join("")
     : "";
   const hint = TRUSTED.includes(s) ? "" : "Check it against the print, fix it if needed, then ✓ Verify source.";
-  return `<div class="source-panel">
+  return `<div class="pdf-pane"><div class="source-panel">
     <div class="tools source-tools">
       <button type="button" id="src-prev" title="Previous page" ${source.page <= 1 ? "disabled" : ""}>◀</button>
       <span><b>Page ${source.page}</b>${total ? ` of ${total}` : ""}</span>
       <button type="button" id="src-next" title="Next page" ${total && source.page >= total ? "disabled" : ""}>▶</button>
       ${parts}
       <button type="button" id="src-verify" class="verify">✓ Verify source</button>
+      <button type="button" id="pdf-close" class="pdf-close" title="Close PDF pane">✕ Close</button>
     </div>
     ${t.kind.html(source, t.verdict(source), s, hint)
       .replaceAll("✓ Accept", "✓ Verify source").replaceAll("✗ Reject", "💬 Discuss with agent")}
-  </div>`;
+  </div></div>`;
 }
 
 function openSource(card, idx) {
@@ -821,11 +1041,41 @@ function bindSourcePanel(card, rerender) {
 }
 
 function bindPdfPane(card, rerender) {
+  const toggleCites = $("toggle-cites");
+  if (toggleCites) toggleCites.onclick = () => {
+    pdfState.citesOpen = !pdfState.citesOpen;
+    rerender();
+  };
+  document.querySelectorAll("[data-cite-filter]").forEach((btn) => {
+    btn.onclick = () => {
+      pdfState.citeFilter = btn.dataset.citeFilter;
+      rerender();
+    };
+  });
+  const togglePdf = $("toggle-pdf");
+  if (togglePdf) togglePdf.onclick = () => {
+    pdfState.open = !pdfState.open;
+    if (pdfState.open && pdfState.activeCite < 0 && card.citations && card.citations[0]) {
+      const c = card.citations[0];
+      pdfState.activeCite = 0;
+      pdfState.page = c.page || 1;
+      pdfState.boxes = c.boxes || [];
+      markHome();
+    }
+    rerender();
+  };
+  const closePdf = $("pdf-close");
+  if (closePdf) closePdf.onclick = () => {
+    pdfState.open = false;
+    editing = false;
+    rerender();
+  };
   document.querySelectorAll("[data-cite]").forEach((btn) => {
     btn.onclick = () => {
       const idx = Number(btn.dataset.cite);
       const c = card.citations[idx];
       if (!c) return;
+      pdfState.open = true;
       pdfState.activeCite = idx;
       pdfState.activePermCite = null;
       pdfState.page = c.page || 1;
@@ -841,6 +1091,7 @@ function bindPdfPane(card, rerender) {
       const [pi, ci] = btn.dataset.permCite.split(":").map(Number);
       const c = card.permissions && card.permissions[pi] && card.permissions[pi].citations && card.permissions[pi].citations[ci];
       if (!c) return;
+      pdfState.open = true;
       pdfState.activeCite = -1;
       pdfState.source = null;
       pdfState.activePermCite = btn.dataset.permCite;
@@ -853,7 +1104,7 @@ function bindPdfPane(card, rerender) {
   const prev = $("pdf-prev"), next = $("pdf-next");
   if (prev) prev.onclick = () => { stepPage(pdfState.page - 1); rerender(); };
   if (next) next.onclick = () => { stepPage(pdfState.page + 1); rerender(); };
-  bindSourcePanel(card, rerender);
+  if (pdfState.open) bindSourcePanel(card, rerender);
 }
 
 function reqScope(card) {
@@ -881,9 +1132,12 @@ const REQUIREMENTS = {
   settled: ["verified", "wrong"],
   enter(card) {
     const first = card.citations[0];
-    pdfState.activeCite = 0;
+    pdfState.activeCite = -1;
     pdfState.source = null;
     pdfState.activePermCite = null;
+    pdfState.open = false;
+    pdfState.citesOpen = false;
+    pdfState.citeFilter = "all";
     pdfState.page = (first && first.page) || (card.pages && card.pages[0]) || 1;
     pdfState.boxes = (first && first.boxes) || [];
     markHome();
@@ -927,17 +1181,17 @@ const REQUIREMENTS = {
         ${status !== "unreviewed" ? `<span class="pill ${status}">${escapeHtml(REQUIREMENTS.words[status] || status)}</span>` : ""}
         ${(card.stale_sources || []).length ? `<span class="pill wrong">Source changed</span>` : ""}
         ${(() => { const n = card.citations.filter((c) => !sourceVerified(c)).length; return n ? `<span class="pill unreviewed">${n} source${n > 1 ? "s" : ""} to verify</span>` : ""; })()}
+        <button type="button" id="toggle-pdf" class="pdf-toggle-btn">${pdfState.open ? "Hide PDF" : "Show PDF"}</button>
         <button type="button" id="toggle-scope" class="scope-toggle ${isOut ? "oos" : ""}" role="switch" aria-checked="${!isOut}" title="Toggle verification scope"><span class="track"></span>${isOut ? "Out of scope" : "In scope"}</button>
       </div>
       ${(card.stale_sources || []).length ? `<div class="gate-banner">⚠ Cited source changed since this Requirement was derived: ${card.stale_sources.map(escapeHtml).join(", ")}. Check the cited passage and re-review.</div>` : ""}
-      <div class="req-box"><pre class="req-rule" style="font-weight:600">${escapeHtml(card.rule)}</pre></div>
+      <div class="req-box">${formatRuleHtml(card.rule)}</div>
       <h3>Verification</h3>
       <dl class="spec-dl">${rows.join("")}</dl>
       ${perms}
-      <h3>Cited passages</h3>
-      <div class="cite-list">${citeListHtml(card.citations, card.stale_sources || [])}</div>
+      ${citesDrawerHtml(card.citations, card.stale_sources || [])}
     </div>`;
-    return `<div class="sides">${left}${rightPaneHtml(card)}</div>`;
+    return `<div class="sides ${pdfState.open ? "split" : ""}">${left}${pdfState.open ? rightPaneHtml(card) : ""}</div>`;
   },
   bind(card) {
     bindPdfPane(card, () => render());
@@ -1006,33 +1260,36 @@ const QUESTIONS = {
   settled: ["verified"],
   enter(card) {
     const first = card.citations[0];
-    pdfState.activeCite = 0;
+    pdfState.activeCite = -1;
     pdfState.source = null;
+    pdfState.open = false;
+    pdfState.citesOpen = false;
+    pdfState.citeFilter = "all";
     pdfState.page = (first && first.page) || 1;
     pdfState.boxes = (first && first.boxes) || [];
     markHome();
   },
   html(card, verdict, status) {
     const contextBox = card.context
-      ? `<h3>Context</h3><div class="req-box"><pre class="req-rule">${escapeHtml(card.context)}</pre></div>`
+      ? `<h3>Context</h3><div class="req-box">${formatRuleHtml(card.context)}</div>`
       : "";
     const answer = (verdict && verdict.answer) || card.answer || "";
     const answerBox = answer
-      ? `<h3>Answer</h3><div class="req-box"><pre class="req-rule">${escapeHtml(answer)}</pre></div>`
+      ? `<h3>Answer</h3><div class="req-box">${formatRuleHtml(answer)}</div>`
       : "";
     const left = `<div>
       <div class="head">
         <h2>Question ${card.index}</h2>
         ${status !== "unreviewed" ? `<span class="pill ${status}">${escapeHtml(QUESTIONS.words[status] || status)}</span>` : ""}
         ${(() => { const n = card.citations.filter((c) => !sourceVerified(c)).length; return n ? `<span class="pill unreviewed">${n} source${n > 1 ? "s" : ""} to verify</span>` : ""; })()}
+        <button type="button" id="toggle-pdf" class="pdf-toggle-btn" style="margin-left:auto">${pdfState.open ? "Hide PDF" : "Show PDF"}</button>
       </div>
-      <div class="req-box"><pre class="req-rule" style="font-weight:600">${escapeHtml(card.question)}</pre></div>
+      <div class="req-box">${formatRuleHtml(card.question)}</div>
       ${contextBox}
-      <h3>Cited passages</h3>
-      <div class="cite-list">${citeListHtml(card.citations, card.stale_sources || [])}</div>
+      ${citesDrawerHtml(card.citations, card.stale_sources || [])}
       ${answerBox}
     </div>`;
-    return `<div class="sides">${left}${rightPaneHtml(card)}</div>`;
+    return `<div class="sides ${pdfState.open ? "split" : ""}">${left}${pdfState.open ? rightPaneHtml(card) : ""}</div>`;
   },
   bind(card) { bindPdfPane(card, () => render()); },
   accept(card) {
@@ -1107,8 +1364,8 @@ function render() {
 
   const list = tab.shown();
   const main = $("card");
-  main.className = kind.wide ? "wide" : "";
   if (!list.length) {
+    main.className = "";
     main.innerHTML = `<div class="done"><h2>No ${kind.nouns} to review yet</h2><p>Run bvp-convert, then bvp-review.</p></div>`;
     return;
   }
@@ -1120,6 +1377,7 @@ function render() {
     kind.enter(card, tab.verdict(card), tab.status(card));
     tab.entered = cardKey;
   }
+  main.className = kind.wide ? (pdfState.open ? "wide" : "full") : "";
   const activeDiscuss = discussing && discussing.tab === kind.id && String(discussing.key) === cardKey
     ? `<div class="discuss-banner">💬 <b>Discussing in your terminal</b> — tell the agent what looks wrong. This card updates live as edits are applied; click <b>✓ Accept</b> once you're happy.</div>`
     : "";
