@@ -61,18 +61,24 @@
   .req-box { background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 16px 20px; margin-bottom: 12px; }
   .req-rule { white-space: pre-wrap; margin: 0; font: 15px/1.6 system-ui, sans-serif; color: #1f2328; }
   .rule-body { font: 15px/1.65 system-ui, sans-serif; color: #1f2328; }
-  .rule-p { margin: 0 0 10px; max-width: 96ch; }
-  .rule-p:last-child, .rule-list:last-child, .rule-table-wrap:last-child { margin-bottom: 0; }
-  .rule-list { margin: 4px 0 12px; padding-left: 22px; max-width: 96ch; }
+  .rule-p { margin: 0 0 10px; }
+  .rule-p:last-child, .rule-list:last-child, .rule-table-wrap:last-child, .rule-pre:last-child { margin-bottom: 0; }
+  .rule-h { font-size: 13px; font-weight: 700; text-transform: uppercase; letter-spacing: .03em; color: var(--muted); margin: 14px 0 6px; }
+  .rule-h:first-child { margin-top: 0; }
+  .rule-list { margin: 4px 0 12px; padding-left: 22px; }
   .rule-list li + li { margin-top: 5px; }
+  .rule-pre { margin: 8px 0 12px; padding: 10px 12px; background: #f6f8fa; border: 1px solid #eaeef2; border-radius: 6px; font: 13px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; overflow-x: auto; white-space: pre; }
   .rule-table-wrap { overflow-x: auto; margin: 12px 0; border: 1px solid var(--line); border-radius: 6px; }
   .rule-table { width: 100%; border-collapse: collapse; font-size: 13.5px; line-height: 1.5; }
-  .rule-table th { text-align: left; background: #f6f8fa; color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; padding: 8px 12px; border-bottom: 1px solid var(--line); white-space: nowrap; }
-  .rule-table td { padding: 9px 12px; border-top: 1px solid #eaeef2; vertical-align: top; overflow-wrap: break-word; }
+  .rule-table th { text-align: left; background: #f6f8fa; color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: .03em; padding: 8px 11px; border-bottom: 1px solid var(--line); border-right: 1px solid #eaeef2; vertical-align: bottom; }
+  .rule-table th:last-child, .rule-table td:last-child { border-right: 0; }
+  .rule-table td { padding: 8px 11px; border-top: 1px solid #eaeef2; border-right: 1px solid #f0f2f5; vertical-align: top; overflow-wrap: break-word; }
   .rule-table tbody tr:first-child td { border-top: 0; }
   .rule-table tbody tr:nth-child(even) { background: #f9fbfc; }
   .rule-table td:first-child { font-weight: 600; white-space: nowrap; color: #1f2328; }
-  .rule-body code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.88em; background: #f3f5f7; padding: 1px 5px; border-radius: 4px; }
+  .rule-body code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.9em; background: rgba(175, 184, 193, 0.16); padding: 0 3px; border-radius: 3px; }
+  .rule-table td code { background: transparent; padding: 0; font-size: 0.93em; color: #0a3069; }
+  .rule-poly { display: block; margin-top: 2px; font-size: 12px; color: var(--muted); line-height: 1.4; }
   .rule-k { color: var(--muted); font-weight: 500; }
   .cites-box { background: #fff; border: 1px solid var(--line); border-radius: 8px; margin-top: 14px; overflow: hidden; }
   .cites-toggle { width: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 14px; border: 0; background: #fff; cursor: pointer; text-align: left; font: 600 14px/1.4 system-ui, sans-serif; color: #1f2328; }
@@ -724,14 +730,15 @@ let pdfState = { page: 1, boxes: [], mode: "page", activeCite: -1, source: null,
 
 function formatInlineRule(text, cellMode = false) {
   let s = escapeHtml(text);
-  // Inline code spans
+  // Inline code spans (single pass, no nested <code>)
   s = s.replace(/`([^`]+)`/g, "<code>$1</code>");
   // Bold spans
   s = s.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
-  // Hex / base-subscript literals like C599_16 or 1F4ACFB13_16
-  s = s.replace(/\b([0-9A-F]{2,})_(16|10|2)\b/g, "<code>$1<sub>$2</sub></code>");
+  // Hex / base-subscript literals like C599_16 or 1F4ACFB13_16 (without double-wrapping <code>)
+  s = s.replace(/\b([0-9A-F]{2,})_(16|10|2)\b/g, "$1<sub>$2</sub>");
   // Add soft spaces around '+' inside polynomial terms so long polynomials wrap cleanly
   s = s.replace(/(\^\d+)\+(?=[a-zA-Z0-9])/g, "$1 + ");
+  s = s.replace(/([a-zA-Z])\+(?=1\b)/g, "$1 + ");
   // Exponents like x^15 or 2^32
   s = s.replace(/([A-Za-z0-9)])\^(\d+)/g, "$1<sup>$2</sup>");
   if (cellMode) {
@@ -739,6 +746,15 @@ function formatInlineRule(text, cellMode = false) {
     s = s.replace(/^([A-Za-z][A-Za-z0-9_ ]{0,14}(?:=|: ))/, '<span class="rule-k">$1</span>');
   }
   return s;
+}
+
+function formatTableCell(text, mutedPrefix = false) {
+  // Put long parenthesized polynomials on a quieter second line: "C599_16 (x^15+...)"
+  const polyMatch = text.match(/^(.+?)\s+(\(`?[^)]*\^[^)]+`?\))$/);
+  if (polyMatch && polyMatch[2].length > 16) {
+    return `${formatInlineRule(polyMatch[1], mutedPrefix)}<span class="rule-poly">${formatInlineRule(polyMatch[2])}</span>`;
+  }
+  return formatInlineRule(text, mutedPrefix);
 }
 
 function splitTopLevel(text, sep) {
@@ -800,6 +816,24 @@ function formatRuleHtml(text) {
   while (i < lines.length) {
     const line = lines[i].trim();
     if (!line) { i++; continue; }
+    // Fenced code / pseudocode block
+    if (line.startsWith("```")) {
+      const codeLines = [];
+      i++;
+      while (i < lines.length && !lines[i].trim().startsWith("```")) {
+        codeLines.push(lines[i]);
+        i++;
+      }
+      if (i < lines.length) i++;
+      blocks.push(`<pre class="rule-pre">${escapeHtml(codeLines.join("\n"))}</pre>`);
+      continue;
+    }
+    // Markdown subheading (### or ####)
+    if (/^#{1,4}\s+/.test(line)) {
+      blocks.push(`<div class="rule-h">${formatInlineRule(line.replace(/^#{1,4}\s+/, ""))}</div>`);
+      i++;
+      continue;
+    }
     // Pipe-delimited table: 2+ consecutive lines containing '|'
     if (line.includes("|") && i + 1 < lines.length && lines[i + 1].trim().includes("|")) {
       const rows = [];
@@ -839,9 +873,19 @@ function formatRuleHtml(text) {
         ? `<thead><tr>${headers.map((c) => `<th>${formatInlineRule(c)}</th>`).join("")}</tr></thead>`
         : "";
       const bodyHtml = bodyRows
-        .map((cells) => `<tr>${cells.map((c, ci) => `<td>${formatInlineRule(c, !headers && ci > 0)}</td>`).join("")}</tr>`)
+        .map((cells) => `<tr>${cells.map((c, ci) => `<td>${formatTableCell(c, !headers && ci > 0)}</td>`).join("")}</tr>`)
         .join("");
       blocks.push(`<div class="rule-table-wrap"><table class="rule-table">${headHtml}<tbody>${bodyHtml}</tbody></table></div>`);
+      continue;
+    }
+    // Ordered list
+    if (/^\d+[.)]\s+/.test(line)) {
+      const items = [];
+      while (i < lines.length && /^\d+[.)]\s+/.test(lines[i].trim())) {
+        items.push(lines[i].trim().replace(/^\d+[.)]\s+/, ""));
+        i++;
+      }
+      blocks.push(`<ol class="rule-list">${items.map((it) => `<li>${formatInlineRule(it)}</li>`).join("")}</ol>`);
       continue;
     }
     // Bullet list
@@ -858,7 +902,7 @@ function formatRuleHtml(text) {
     const para = [];
     while (i < lines.length) {
       const cur = lines[i].trim();
-      if (!cur || /^[-*•]\s+/.test(cur)) break;
+      if (!cur || cur.startsWith("```") || /^#{1,4}\s+/.test(cur) || /^[-*•]\s+/.test(cur) || /^\d+[.)]\s+/.test(cur)) break;
       if (cur.includes("|") && i + 1 < lines.length && lines[i + 1].trim().includes("|")) break;
       para.push(cur);
       i++;
