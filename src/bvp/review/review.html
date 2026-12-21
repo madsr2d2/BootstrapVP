@@ -156,9 +156,9 @@
   .spec-row + .spec-row { border-top: 1px solid #eaeef2; }
   .spec-row dt { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin-bottom: 4px; }
   .spec-row dd { margin: 0; min-width: 0; color: #1f2328; }
-  .spec-meta-grid { display: flex; flex-wrap: wrap; gap: 12px 28px; padding: 11px 16px; }
-  .spec-meta-item dt { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin-bottom: 3px; }
-  .spec-meta-item dd { margin: 0; font-size: 14px; font-weight: 500; color: #1f2328; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .spec-tags { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .sec-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 4px 0 6px; }
+  .sec-head h3 { margin: 0; }
   .tag-chip { font-size: 12px; font-weight: 500; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--line); background: #f6f8fa; color: #1f2328; }
   .spec-list { margin: 0; padding-left: 20px; }
   .spec-list li + li { margin-top: 3px; }
@@ -1258,11 +1258,9 @@ const REQUIREMENTS = {
     const unverifiedN = card.citations.filter((c) => !sourceVerified(c)).length;
     if (unverifiedN) tagChips.push(`<span class="pill unreviewed">${unverifiedN} source${unverifiedN > 1 ? "s" : ""} to verify</span>`);
     const reqRows = [
-      `<div class="spec-meta-grid">
-        <div class="spec-meta-item"><dt>ID</dt><dd><code>${escapeHtml(card.id)}</code></dd></div>
-        <div class="spec-meta-item"><dt>Description</dt><dd>${escapeHtml(card.name)}</dd></div>
-        <div class="spec-meta-item"><dt>Tags</dt><dd>${tagChips.join("")}</dd></div>
-      </div>`,
+      row("ID", `<code>${escapeHtml(card.id)}</code>`),
+      row("Description", `<strong>${escapeHtml(card.name)}</strong>`),
+      row("Tags", `<div class="spec-tags">${tagChips.join("")}</div>`),
       row("Statement", formatRuleHtml(card.rule)),
     ];
     if (card.permissions.length) {
@@ -1277,15 +1275,14 @@ const REQUIREMENTS = {
       reqRows.push(row("Allowed", permsHtml));
     }
     const left = `<div>
-      <div class="head">
-        <h2>${escapeHtml(card.id)}: ${escapeHtml(card.name)}</h2>
+      ${(card.stale_sources || []).length ? `<div class="gate-banner">⚠ Cited source changed since this Requirement was derived: ${card.stale_sources.map(escapeHtml).join(", ")}. Check the cited passage and re-review.</div>` : ""}
+      <div class="sec-head">
+        <h3>Requirement</h3>
         <div class="head-actions">
           <button type="button" id="toggle-pdf" class="pdf-toggle ${pdfState.open ? "on" : ""}" role="switch" aria-checked="${pdfState.open}" title="Toggle PDF pane"><span class="track"></span>PDF</button>
           <button type="button" id="toggle-scope" class="scope-toggle ${isOut ? "oos" : ""}" role="switch" aria-checked="${!isOut}" title="Toggle verification scope"><span class="track"></span>${isOut ? "Out of scope" : "In scope"}</button>
         </div>
       </div>
-      ${(card.stale_sources || []).length ? `<div class="gate-banner">⚠ Cited source changed since this Requirement was derived: ${card.stale_sources.map(escapeHtml).join(", ")}. Check the cited passage and re-review.</div>` : ""}
-      <h3>Requirement</h3>
       <dl class="spec-dl">${reqRows.join("")}</dl>
       <h3>Verification</h3>
       <dl class="spec-dl">${rows.join("")}</dl>
