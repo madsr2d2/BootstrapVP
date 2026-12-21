@@ -9,8 +9,9 @@
   :root { --ok: #1a7f37; --bad: #cf222e; --warn: #9a6700; --edit: #0969da; --muted: #57606a; --line: #d0d7de; }
   * { box-sizing: border-box; }
   body { margin: 0; font: 16px/1.4 system-ui, sans-serif; color: #1f2328; background: #f6f8fa; }
-  header { position: sticky; top: 0; z-index: 3; background: #fff; border-bottom: 1px solid var(--line);
-           padding: 8px 12px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  header { position: sticky; top: 0; z-index: 3; background: #fff; border-bottom: 1px solid var(--line); padding: 0; }
+  .header-panel { display: none; padding: 10px 24px 12px; border-top: 1px solid #eaeef2; background: #f6f8fa; flex-wrap: wrap; gap: 10px 16px; align-items: center; }
+  .header-panel.open { display: flex; }
   nav { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: flex-end; flex: 1 1 auto; }
   .nav-group { display: flex; flex-direction: column; gap: 4px; }
   .nav-group + .nav-group { padding-left: 16px; border-left: 1px solid var(--line); }
@@ -56,7 +57,7 @@
   @media (min-width: 1100px) {
     main.wide { max-width: none; padding: 0 0 96px; }
     .sides.split { grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr); }
-    .pdf-pane { position: sticky; top: 64px; max-height: calc(100vh - 140px); overflow-y: auto; border-left: 1px solid var(--line); }
+    .pdf-pane { position: sticky; top: 38px; max-height: calc(100vh - 114px); overflow-y: auto; border-left: 1px solid var(--line); }
   }
   .req-box { background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 16px 20px; margin-bottom: 12px; }
   .req-rule { white-space: pre-wrap; margin: 0; font: 15px/1.6 system-ui, sans-serif; color: #1f2328; }
@@ -171,7 +172,7 @@
   .accept-toggle:hover { border-color: #1f2328; color: #1f2328; }
   .accept-toggle .track { position: relative; width: 28px; height: 16px; border-radius: 999px; background: #8c959f; transition: background .15s; }
   .accept-toggle .track::after { content: ""; position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 50%; background: #fff; transition: left .15s; }
-  .accept-toggle.on { color: #116329; border-color: var(--ok); background: #dafbe1; }
+  .accept-toggle.on { color: #1f2328; background: #fff; }
   .accept-toggle.on .track { background: var(--ok); }
   .accept-toggle.on .track::after { left: 14px; }
   .tag-chip { font-size: 12px; font-weight: 500; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--line); background: #f6f8fa; color: #1f2328; }
@@ -210,10 +211,17 @@
 </head>
 <body>
 <header>
-  <nav id="tabs" aria-label="What to review"></nav>
-  <button id="save" type="button">Save verdicts</button>
-  <button id="finish" type="button" title="Stop the review server and return control to the terminal">Finish review</button>
-  <div id="mode"></div>
+  <button type="button" id="toggle-nav" class="drawer-head" aria-expanded="false">
+    <span class="chev">▸</span>
+    <span id="nav-title">Needs review</span>
+    <span id="nav-summary" class="drawer-right"></span>
+  </button>
+  <div id="header-panel" class="header-panel">
+    <nav id="tabs" aria-label="What to review"></nav>
+    <button id="save" type="button">Save verdicts</button>
+    <button id="finish" type="button" title="Stop the review server and return control to the terminal">Finish review</button>
+    <div id="mode"></div>
+  </div>
 </header>
 <div id="filterbar" class="filterbar" aria-label="Filter requirements"></div>
 <main id="card"></main>
@@ -1226,7 +1234,7 @@ function bindPdfPane(card, rerender) {
 }
 
 const reqFilters = { scope: "all", status: "all", box: "all", strength: "all", open: false };
-const drawerState = { req: true, ver: true };
+const drawerState = { nav: false, req: true, ver: true };
 function reqFiltersActive() {
   return ["scope", "status", "box", "strength"].some((k) => reqFilters[k] !== "all");
 }
@@ -1361,7 +1369,6 @@ const REQUIREMENTS = {
       if (!verdict) return;
       if (await tab.store({ ...verdict, reviewed_at: new Date().toISOString() })) {
         if (discussing && discussing.tab === "requirements" && String(discussing.key) === String(card.id)) discussing = null;
-        flash(isAccepted ? `${card.id} moved back to needs review` : `${card.id} accepted`);
         render();
       }
     };
@@ -1524,13 +1531,21 @@ function render() {
   $("tabs").querySelectorAll("button[data-tab]").forEach((button) => {
     button.onclick = () => show(tabs.find((t) => t.kind.id === button.dataset.tab));
   });
+  const allDone = needsReview.length === 0 && reviewed.length > 0;
+  $("nav-title").textContent = allDone ? "Reviewed" : "Needs review";
+  const summaryParts = (needsReview.length ? needsReview : reviewed).map((t) => `${t.kind.title} ${t.settled()}/${t.cards.length}`);
+  $("nav-summary").innerHTML = `<span class="truncate">${escapeHtml(summaryParts.join(" · "))}</span>`;
+  const toggleNav = $("toggle-nav");
+  toggleNav.classList.toggle("open", drawerState.nav);
+  toggleNav.setAttribute("aria-expanded", String(drawerState.nav));
+  $("header-panel").classList.toggle("open", drawerState.nav);
+  toggleNav.onclick = () => { drawerState.nav = !drawerState.nav; render(); };
   $("mode").textContent = served
     ? ""
     : `Opened from disk: verdicts stay in this browser until you save them.${tab.unsaved ? " Unsaved changes." : ""}`;
   $("mode").style.display = served ? "none" : "block";
   $("save").style.display = served ? "none" : "inline-block";
   $("finish").style.display = served ? "inline-block" : "none";
-  const allDone = needsReview.length === 0 && reviewed.length > 0;
   $("finish").textContent = allDone ? "Finish review" : "Pause review";
   $("finish").className = allDone ? "ready" : "";
 
