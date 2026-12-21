@@ -427,10 +427,11 @@ const FIGURES = {
     const drawn = !same(box, card.heuristic_region);
     const handles = ["nw", "n", "ne", "e", "se", "s", "sw", "w"]
       .map((edge) => `<div class="handle" data-edge="${edge}"></div>`).join("");
-    const crop = card.crop_image
-      ? `<a class="crop" id="savedcrop" href="${card.crop_image}" target="_blank"><img src="${card.crop_image}" alt="Crop of Figure ${card.number}"></a>`
-      : "";
     const noRegion = box ? "" : '<div class="none">No region found for this Figure: tap “Adjust box” to draw it.</div>';
+    const previewChanged = editing || (box && !same(box, card.region));
+    const livePreview = previewChanged
+      ? `<h3>Adjusted crop preview</h3><div class="crop" style="padding:4px"><canvas id="preview" style="display:none"></canvas></div>`
+      : "";
     const note = (verdict && verdict.note) || card.note || "";
     const noteShown = note && s !== "verified"
       ? `<h3>Note</h3><p>${escapeHtml(note)}</p>` : "";
@@ -450,8 +451,7 @@ const FIGURES = {
         <img src="${card.page_image}" alt="Page ${card.page}">
         ${box ? `<div class="box" data-edge="move"></div>${handles}` : ""}</div>
       <p class="hint">✓ Accept means: the box holds the whole drawing (labels and Key included), nothing from a neighbour, and the caption is this Figure's.</p>
-      <h3>Crop the vision model will get</h3>${noRegion}${crop}
-      <div class="crop" style="padding:4px"><canvas id="preview" style="display:none"></canvas></div>
+      ${noRegion}${livePreview}
       ${noteShown}`;
   },
   bind(card) {
