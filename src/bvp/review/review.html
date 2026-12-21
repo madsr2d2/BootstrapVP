@@ -86,8 +86,8 @@
   .cites-filters button.on { background: var(--edit); color: #fff; border-color: var(--edit); font-weight: 500; }
   .pdf-toggle-btn { font-size: 13px; font-weight: 500; padding: 3px 10px; border-radius: 6px; border: 1px solid var(--line); background: #fff; color: var(--edit); cursor: pointer; }
   .pdf-toggle-btn:hover { border-color: var(--edit); background: #eef6ff; }
-  .pdf-close { margin-left: auto; font-size: 13px; padding: 5px 10px; border-radius: 6px; border: 1px solid var(--line); background: #fff; color: var(--muted); cursor: pointer; }
-  .pdf-close:hover { border-color: #1f2328; color: #1f2328; }
+  .head-actions { margin-left: auto; display: inline-flex; align-items: center; gap: 8px; }
+  .pdf-pane > .tools { margin-top: 0; }
   .gridwrap { overflow-x: auto; background: #fff; border: 1px solid var(--line); padding: 6px; }
   .gridwrap table { border-collapse: collapse; font-size: 14px; }
   .gridwrap td { border: 1px solid #8c959f; padding: 3px 7px; vertical-align: top; }
@@ -123,7 +123,6 @@
   .gate-banner button { font-size: 13px; padding: 3px 8px; border-radius: 4px; border: 1px solid currentColor; background: transparent; color: inherit; cursor: pointer; }
   .discuss-banner { padding: 10px 14px; border-radius: 6px; margin-bottom: 12px; font-size: 14px; border: 1px solid var(--edit); background: #ddf4ff; color: #0550ae; }
   .pill.revision { color: var(--edit); border-color: var(--edit); background: #ddf4ff; }
-  .pill.bb { color: #116329; border-color: #1a7f37; background: #dafbe1; }
   .pill.oos { color: var(--muted); border-color: var(--muted); background: #eaeef2; }
   .spec-dl { background: #fff; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
   .spec-row { display: grid; grid-template-columns: 84px 1fr; gap: 10px; padding: 8px 12px; font-size: 14px; line-height: 1.45; }
@@ -134,7 +133,7 @@
   .spec-list li + li { margin-top: 2px; }
   .wb-sub { margin-top: 6px; padding-top: 6px; border-top: 1px dashed var(--line); }
   .wb-tag { display: inline-block; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); background: #eaeef2; padding: 1px 6px; border-radius: 4px; margin-right: 6px; vertical-align: middle; }
-  .scope-toggle { margin-left: auto; display: inline-flex; align-items: center; gap: 7px; font-size: 13px; font-weight: 500; padding: 3px 10px 3px 6px; border-radius: 6px; border: 1px solid var(--line); background: #fff; color: #1f2328; cursor: pointer; }
+  .scope-toggle { display: inline-flex; align-items: center; gap: 7px; font-size: 13px; font-weight: 500; padding: 3px 10px 3px 6px; border-radius: 6px; border: 1px solid var(--line); background: #fff; color: #1f2328; cursor: pointer; }
   .scope-toggle:hover { border-color: #1f2328; background: #f6f8fa; }
   .scope-toggle .track { position: relative; width: 28px; height: 16px; border-radius: 999px; background: var(--ok); transition: background .15s; }
   .scope-toggle .track::after { content: ""; position: absolute; top: 2px; left: 14px; width: 12px; height: 12px; border-radius: 50%; background: #fff; transition: left .15s; }
@@ -156,8 +155,8 @@
   .perm-cite:hover, .perm-cite.active { border-color: var(--edit); background: #eef6ff; }
   .cite-item.unverified { border-left-color: var(--warn); }
   .cite-item .pill { font-size: 11px; padding: 0 6px; margin-left: 4px; font-weight: 500; }
-  .source-panel { background: #fff; border: 1px solid var(--edit); border-radius: 8px; padding: 10px 12px; }
-  .source-tools { position: sticky; top: 64px; z-index: 2; background: #fff; padding: 6px 0; border-bottom: 1px solid var(--line); margin-bottom: 8px; }
+  .source-panel { background: #fff; border: 1px solid var(--edit); border-radius: 8px; padding: 0 12px 12px; }
+  .source-tools { position: sticky; top: 0; z-index: 2; background: #fff; padding: 8px 0; border-bottom: 1px solid var(--line); margin: 0 0 8px; }
   .source-tools .verify { background: var(--ok); color: #fff; border-color: var(--ok); font-weight: 600; }
   .box.cite { box-sizing: content-box; border: 2px solid var(--edit); border-radius: 3px; padding: 3px 4px 1px 4px; margin: -5px 0 0 -6px; background: rgba(9, 105, 218, .14); }
 </style>
@@ -970,7 +969,6 @@ function pdfPaneHtml() {
       <button type="button" id="pdf-prev" title="Previous page" ${p <= 1 ? "disabled" : ""}>◀</button>
       <span><b>Page ${p}</b>${totalLbl}</span>
       <button type="button" id="pdf-next" title="Next page" ${total && p >= total ? "disabled" : ""}>▶</button>
-      <button type="button" id="pdf-close" class="pdf-close" title="Close PDF pane">✕ Close</button>
     </div>
     <div class="pagewrap"><img id="pdf-img" src="api/page/${p}.png" alt="Page ${p}" onerror="this.onerror=null;this.src='pages/page-${p}.png'">${boxesHtml}</div>
   </div>`;
@@ -997,7 +995,6 @@ function rightPaneHtml(card) {
       <button type="button" id="src-next" title="Next page" ${total && source.page >= total ? "disabled" : ""}>▶</button>
       ${parts}
       <button type="button" id="src-verify" class="verify">✓ Verify source</button>
-      <button type="button" id="pdf-close" class="pdf-close" title="Close PDF pane">✕ Close</button>
     </div>
     ${t.kind.html(source, t.verdict(source), s, hint)
       .replaceAll("✓ Accept", "✓ Verify source").replaceAll("✗ Reject", "💬 Discuss with agent")}
@@ -1055,6 +1052,7 @@ function bindPdfPane(card, rerender) {
   const togglePdf = $("toggle-pdf");
   if (togglePdf) togglePdf.onclick = () => {
     pdfState.open = !pdfState.open;
+    if (!pdfState.open) editing = false;
     if (pdfState.open && pdfState.activeCite < 0 && card.citations && card.citations[0]) {
       const c = card.citations[0];
       pdfState.activeCite = 0;
@@ -1062,12 +1060,6 @@ function bindPdfPane(card, rerender) {
       pdfState.boxes = c.boxes || [];
       markHome();
     }
-    rerender();
-  };
-  const closePdf = $("pdf-close");
-  if (closePdf) closePdf.onclick = () => {
-    pdfState.open = false;
-    editing = false;
     rerender();
   };
   document.querySelectorAll("[data-cite]").forEach((btn) => {
@@ -1177,12 +1169,14 @@ const REQUIREMENTS = {
       <div class="head">
         <h2>${escapeHtml(card.id)}: ${escapeHtml(card.name)}</h2>
         <span class="pill">${escapeHtml(strengthLabel)}</span>
-        <span class="pill ${card.black_box ? "bb" : ""}">${card.black_box ? "Black box" : "White box"}</span>
+        <span class="pill">${card.black_box ? "Black box" : "White box"}</span>
         ${status !== "unreviewed" ? `<span class="pill ${status}">${escapeHtml(REQUIREMENTS.words[status] || status)}</span>` : ""}
         ${(card.stale_sources || []).length ? `<span class="pill wrong">Source changed</span>` : ""}
         ${(() => { const n = card.citations.filter((c) => !sourceVerified(c)).length; return n ? `<span class="pill unreviewed">${n} source${n > 1 ? "s" : ""} to verify</span>` : ""; })()}
-        <button type="button" id="toggle-pdf" class="pdf-toggle-btn">${pdfState.open ? "Hide PDF" : "Show PDF"}</button>
-        <button type="button" id="toggle-scope" class="scope-toggle ${isOut ? "oos" : ""}" role="switch" aria-checked="${!isOut}" title="Toggle verification scope"><span class="track"></span>${isOut ? "Out of scope" : "In scope"}</button>
+        <div class="head-actions">
+          <button type="button" id="toggle-pdf" class="pdf-toggle-btn">${pdfState.open ? "Hide PDF" : "Show PDF"}</button>
+          <button type="button" id="toggle-scope" class="scope-toggle ${isOut ? "oos" : ""}" role="switch" aria-checked="${!isOut}" title="Toggle verification scope"><span class="track"></span>${isOut ? "Out of scope" : "In scope"}</button>
+        </div>
       </div>
       ${(card.stale_sources || []).length ? `<div class="gate-banner">⚠ Cited source changed since this Requirement was derived: ${card.stale_sources.map(escapeHtml).join(", ")}. Check the cited passage and re-review.</div>` : ""}
       <div class="req-box">${formatRuleHtml(card.rule)}</div>
