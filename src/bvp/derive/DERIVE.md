@@ -51,12 +51,12 @@ For the door: monitor ["door position sensor", "door-close request input", "elap
 
 ## Plan before you write
 
-A Requirement once written is hard to extend, so settle the set first:
+Settle the Requirement set in your thinking before writing the JSON:
 
-1. `draft`: go through the chunk and note each behaviour in one line, with its strength and what it rests on.
-2. `plan`: go through the draft line by line. Could a checker already in the plan, perhaps said a little more generally, judge this line too by the same observable and pass/fail predicate, at the same strength, with only values, modes, formats, states, conditions, exceptions or parameters differing? Then add the line to it, however far apart the two stand in the chunk. Otherwise start a new checker. When all lines are placed, hold the checkers against each other once more and join those that have the same observable and predicate. Every draft line ends in exactly one checker or is a permission.
-3. Before writing, check the plan for over-splitting: two checkers that differ only in a value, mode, format, state, condition, exception, table row or parameter belong in one checker with those cases in `coverage`. If an existing checker already judges the same observable and predicate, extend its `rule`, `coverage` and citations instead of adding another. Check the other way too: every binding draft line must land in a checker or a permission; a binding line with no checker needs a new Requirement rather than being dropped.
-4. `requirements`: write one Requirement for each checker of the plan, in its order.
+1. Scan the chunk and note each binding behaviour, its strength, and what it rests on.
+2. Group behaviours that judge the same observable by the same pass/fail predicate at the same strength — even if far apart in the chunk — so only values, modes, formats, states, conditions, exceptions or parameters differ in `rule` and `coverage`.
+3. Check twice before writing: merge any over-split checkers that differ only in a case/parameter, and verify every binding sentence lands in a Requirement or standalone permission rather than being dropped.
+4. `requirements`: write one Requirement for each planned checker, in printed order.
 5. `uncited`: list every numbered sentence that no Requirement or permission cites, each with the reason in a few words. Include lead-ins, labels, list items and other fragments too; a short reason such as "list item" or "label" is enough for a fragment that states no obligation. A sentence that limits what a design does needs a Requirement, also when it has none of the binding words; cite it under the Requirement whose checker judges it rather than creating a new checker when it is a case of that checker's rule. A sentence with `may` that grants a bare permission belongs in `permissions`; if it grants nothing a design can fail, list it under `uncited` with the reason. Never leave a numbered sentence uncited without a reason.
 
 ## Open questions
@@ -75,9 +75,7 @@ Only this JSON, in this order:
 
 Requirements count from R1, in the order of the list.
 
-{"draft": [{"n": 1, "behaviour": "...", "strength": "...", "from": ["4.2-1"]}],
- "plan": [{"expected": "the one expected outcome", "draft": [1, 4]}],
- "requirements": [{"name": "...", "rule": "...", "strength": "...", "monitor": ["..."], "white_box_signals": ["..."], "trigger": "...", "coverage": ["..."], "from": ["4.2-1", "Table 2", "Figure 3"]}],
- "permissions": [{"draft": [3], "permission": "...", "applies_to": "...", "requirements": ["R2"], "from": ["4.2-3"]}],
+{"requirements": [{"name": "...", "rule": "...", "strength": "...", "monitor": ["..."], "white_box_signals": ["..."], "trigger": "...", "coverage": ["..."], "from": ["4.2-1", "Table 2", "Figure 3"]}],
+ "permissions": [{"permission": "...", "applies_to": "...", "requirements": ["R2"], "from": ["4.2-3"]}],
  "uncited": [{"sentence": "4.2-9", "why": "..."}],
  "questions": [{"question": "...", "context": "...", "from": ["4.2-2"]}]}
