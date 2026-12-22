@@ -421,3 +421,21 @@ def test_everything_in_an_informative_annex_is_informative(spec):
     marks = {b["clause"]["clause_id"]: b["clause"]["blocks"][0]["informative"] for b in spec.bundles()}
 
     assert marks == {"Annex C": True, "C.1": True, "Annex D": False}
+
+
+def test_informative_clauses_in_profile_mark_clause_and_subclauses_informative(spec):
+    spec.write(
+        clause("5", 100, text("Overview.", 120)),
+        clause("5.1", 100, text("More overview.", 140)),
+        clause("6", 200, text("It shall work.", 220)),
+    )
+    record_specification_profile(
+        ISO.model_copy(update={"informative_clauses": ["5"]}), spec.conversion
+    )
+    spec.bundle()
+
+    marks = {b["clause"]["clause_id"]: b["clause"]["informative"] for b in spec.bundles()}
+    block_marks = {b["clause"]["clause_id"]: b["clause"]["blocks"][0]["informative"] for b in spec.bundles()}
+
+    assert marks == {"5": True, "5.1": True, "6": False}
+    assert block_marks == {"5": True, "5.1": True, "6": False}

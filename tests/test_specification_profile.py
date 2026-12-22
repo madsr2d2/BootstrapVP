@@ -45,6 +45,7 @@ def test_a_recorded_profile_reads_back_the_same():
         {"figure_captions": "misspelt"},
         {"glossary_headings": ["Terms ("]},
         {"glossary_headings": ["  "]},
+        {"informative_clauses": ["  "]},
     ],
 )
 def test_a_profile_that_cannot_work_is_refused(change):
@@ -55,3 +56,12 @@ def test_a_profile_that_cannot_work_is_refused(change):
 def test_figures_are_ordered_as_they_are_numbered():
     assert sorted(["3-10", "3-5", "A-1", "1-2"], key=figure_order) == ["1-2", "3-5", "3-10", "A-1"]
     assert sorted([10, 9], key=figure_order) == [9, 10]
+
+
+def test_informative_clauses_match_exact_and_subclauses():
+    profile = ISO.model_copy(update={"informative_clauses": ["5", "6.1"]})
+    assert profile.is_informative_clause("5")
+    assert profile.is_informative_clause("5.7")
+    assert profile.is_informative_clause("6.1.2")
+    assert not profile.is_informative_clause("50")
+    assert not profile.is_informative_clause("6.2")

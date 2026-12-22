@@ -161,7 +161,9 @@ class _Specification:
         ]
 
     def is_informative(self, clause_id: str) -> bool:
-        """Whether the Clause is in an Annex that is marked informative."""
+        """Whether the Clause is listed in ``informative_clauses`` or in an informative Annex."""
+        if self.profile.is_informative_clause(clause_id):
+            return True
         top = clause_id
         while (parent := parent_clause(top)) is not None:
             top = parent

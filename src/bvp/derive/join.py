@@ -155,19 +155,18 @@ class Join(RequirementSet):
 
     # -- One match, and what follows from it ------------------------------------------------
 
+    def _summary(self, item_id: str, requirement: dict) -> dict:
+        sees = sorted(c for c in requirement.get("from", []) if c.startswith(("Clause ", "Annex ")))
+        extra = {"sees": sees} if sees else {}
+        return {
+            "id": item_id,
+            "clauses": sorted(self._clauses(requirement)),
+        } | extra | {k: v for k, v in requirement.items() if k not in ("id", "from")}
+
     def _match(self, so_far: set[str]) -> None:
         requirements = self._by_id()
-
-        def full(item_id: str, requirement: dict) -> dict:
-            sees = sorted(c for c in requirement.get("from", []) if c.startswith(("Clause ", "Annex ")))
-            extra = {"sees": sees} if sees else {}
-            return {
-                "id": item_id,
-                "clauses": sorted(self._clauses(requirement)),
-            } | extra | {k: v for k, v in requirement.items() if k not in ("id", "from")}
-
-        listed = [full(i, r) for i, r in requirements.items() if i in so_far]
-        new = [full(i, r) for i, r in requirements.items() if i not in so_far]
+        listed = [self._summary(i, r) for i, r in requirements.items() if i in so_far]
+        new = [self._summary(i, r) for i, r in requirements.items() if i not in so_far]
         asked = [
             "# Clause titles", *(f"{c.clause_id} {c.title}" for chunk in self.chunks for c in chunk.clauses),
             "\n# The list so far", *(json.dumps(r, ensure_ascii=False) for r in listed),
@@ -348,7 +347,7 @@ class Join(RequirementSet):
             for key in by:
                 # What it cited must still be said: the Comparison looks at them all.
                 cites = [*requirements[key]["from"], *requirements[name]["from"]]
-                requirements[key]["from"] = list(dict.fromkeys(cites))
+                requirements[key]["from"] = self.citable.without_needless_clauses(list(dict.fromkeys(cites)))
                 made, gone = self.made[key], self.made[name]
                 made.covers = list(dict.fromkeys([*made.covers, *gone.of, *gone.covers]))
                 made.was |= gone.was | ({name} - set(self.parts))

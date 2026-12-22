@@ -76,6 +76,20 @@ class SpecificationProfile(_Model):
     glossary_headings: list[str] = Field(default_factory=list)
     """Regexes matching Clause headings that hold terms, definitions or abbreviations.
     Empty uses the built-in common headings."""
+    informative_clauses: list[str] = Field(default_factory=list)
+    """Clause IDs (e.g. ``"5"`` or ``"5.1"``) whose text and subclauses are treated as
+    Informative (context only; no Requirements derived from them)."""
+
+    @field_validator("informative_clauses")
+    @classmethod
+    def _valid_informative_clauses(cls, clauses: list[str]) -> list[str]:
+        cleaned: list[str] = []
+        for clause in clauses:
+            stripped = clause.strip()
+            if not stripped:
+                raise ValueError("an informative_clauses entry must not be empty")
+            cleaned.append(stripped)
+        return cleaned
 
     @field_validator("glossary_headings")
     @classmethod
@@ -105,6 +119,10 @@ class SpecificationProfile(_Model):
             return None
         continued = match.groupdict().get("continued")
         return f"Table {match['number']}" + (" (continued)" if continued else "")
+
+    def is_informative_clause(self, clause_id: str) -> bool:
+        """Whether ``clause_id`` or one of its ancestor Clauses is listed in ``informative_clauses``."""
+        return any(clause_id == c or clause_id.startswith(f"{c}.") for c in self.informative_clauses)
 
     def opens_informative(self, text: str) -> bool:
         """Whether ``text`` opens with the label of an Informative block."""
