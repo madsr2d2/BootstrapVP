@@ -9,7 +9,7 @@ from bvp.conversion.export import record_stem
 from bvp.mining.bundles import BundleClause, BundleFigure, ClauseBundle
 from bvp.conversion.specification_profile import NormativeVocabulary
 from bvp.mining.chunks import Chunk
-from bvp.mining.glossary import Glossary
+from bvp.mining.glossary import Glossary, glossary_for_text
 from bvp.mining.references import clause_label
 
 _INFORMATIVE = "**[Informative: context, never mined]**"
@@ -92,7 +92,8 @@ def render_chunk(
         parts.append("# Referred to, but not available here")
         parts.append("\n".join(f"- {o.reference}: {o.reason}" for o in chunk.omitted))
     if glossary is not None and chunk.glossary_fingerprint:
-        parts.append(glossary.markdown.rstrip())
+        if relevant := glossary_for_text(glossary, "\n\n".join(parts)):
+            parts.append(relevant.rstrip())
     return "\n\n".join(parts) + "\n"
 
 

@@ -1,7 +1,7 @@
 """Glossary detection and rendering from verified Clause bundles."""
 
 from bvp.mining.bundles import BundleBlock, BundleClause, ClauseBundle
-from bvp.mining.glossary import build_glossary
+from bvp.mining.glossary import build_glossary, glossary_for_text
 from specification_profiles import ISO
 
 
@@ -69,3 +69,25 @@ def test_a_document_without_a_glossary_has_none():
     glossary = build_glossary(bundles, ISO)
 
     assert not glossary.available and glossary.markdown == ""
+
+
+def test_glossary_for_text_keeps_only_referenced_terms_and_abbreviation_rows():
+    bundles = {
+        "3": clause("3", "Terms and definitions", block("Boilerplate intro.")),
+        "3.1": clause("3.1", "data frame", block("DF"), block("A frame carrying data.")),
+        "3.2": clause("3.2", "remote frame", block("RF"), block("A frame requesting data.")),
+        "4": clause(
+            "4", "Symbols and abbreviated terms",
+            block("| ACK | acknowledgement |\n| --- | --- |\n| CRC | cyclic redundancy check |", kind="table"),
+        ),
+    }
+    glossary = build_glossary(bundles, ISO)
+
+    filtered = glossary_for_text(glossary, "The node sends a DF and checks ACK.")
+
+    assert "3.1 data frame" in filtered
+    assert "3.2 remote frame" not in filtered
+    assert "Boilerplate intro." not in filtered
+    assert "| ACK | acknowledgement |" in filtered
+    assert "| CRC |" not in filtered
+    assert glossary_for_text(glossary, "No matching terms here.") == ""
