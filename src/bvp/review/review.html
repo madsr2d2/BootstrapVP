@@ -87,6 +87,8 @@
   .seg button.on { background: #eef6ff; color: var(--edit); font-weight: 600; }
   .fcount { margin-left: auto; font-size: 12.5px; font-weight: 400; color: var(--muted); display: inline-flex; align-items: center; gap: 8px; }
   .freset { font-size: 12.5px; color: var(--edit); background: none; border: 0; padding: 8px 24px 8px 0; cursor: pointer; text-decoration: underline; flex: 0 0 auto; }
+  .fsearch { font: 12.5px/1.4 system-ui, sans-serif; padding: 3px 8px; width: 170px; border: 1px solid var(--line); border-radius: 6px; background: #fff; color: #1f2328; }
+  .fsearch:focus { outline: 1px solid var(--edit); border-color: var(--edit); }
   .pdf-pane > .tools { margin-top: 0; }
   .gridwrap { overflow-x: auto; background: #fff; border: 1px solid var(--line); padding: 6px; }
   .gridwrap table { border-collapse: collapse; font-size: 14px; }
@@ -1203,13 +1205,23 @@ function bindPdfPane(card, rerender) {
   if (pdfState.open) bindSourcePanel(card, rerender);
 }
 
-const reqFilters = { kind: "all", scope: "all", status: "all", box: "all", strength: "all", open: false };
+const reqFilters = { kind: "all", scope: "all", status: "all", box: "all", strength: "all", q: "", open: false };
 const drawerState = { req: true, ver: true };
 function reqFiltersActive() {
-  return ["kind", "scope", "status", "box", "strength"].some((k) => reqFilters[k] !== "all");
+  return ["kind", "scope", "status", "box", "strength"].some((k) => reqFilters[k] !== "all") || Boolean(reqFilters.q.trim());
 }
 function resetReqFilters() {
   reqFilters.kind = reqFilters.scope = reqFilters.status = reqFilters.box = reqFilters.strength = "all";
+  reqFilters.q = "";
+}
+function matchesQuery(it, q) {
+  if (!q) return true;
+  const c = it.card;
+  const id = it.t.kind.id === "questions" ? `q${c.index}` : String(it.t.kind.key(c)).toLowerCase();
+  if (id === q) return true;
+  const cites = (c.citations || []).map((x) => x.id).join(" ");
+  const hay = `${id} ${c.name || ""} ${c.rule || ""} ${c.question || ""} ${c.context || ""} ${c.text || ""} ${cites}`.toLowerCase();
+  return hay.includes(q);
 }
 
 function reqScope(card, t = tab) {
@@ -1488,7 +1500,8 @@ function activeDeck() {
   if (!reqOnly && textTab && textTab.cards.length && (reqFilters.kind === "all" || reqFilters.kind === "texts")) {
     for (const c of textTab.shown()) items.push({ t: textTab, card: c });
   }
-  return items;
+  const q = reqFilters.q.trim().toLowerCase();
+  return q ? items.filter((it) => matchesQuery(it, q)) : items;
 }
 
 function render() {
@@ -1532,10 +1545,13 @@ function render() {
   if (reqFilters.status !== "all") activeLabels.push(statusOpts.find(([v]) => v === reqFilters.status)?.[1] || reqFilters.status);
   if (reqFilters.box !== "all") activeLabels.push(reqFilters.box === "bb" ? "Black box" : "White box");
   if (reqFilters.strength !== "all") activeLabels.push(strengthOpts.find(([v]) => v === reqFilters.strength)?.[1] || reqFilters.strength);
+  if (reqFilters.q.trim()) activeLabels.push(`“${reqFilters.q.trim()}”`);
   const activeBadges = activeLabels.map((l) => `<span class="tag-chip">${escapeHtml(l)}</span>`).join("");
   const showReqFilters = reqFilters.kind !== "questions" && reqFilters.kind !== "texts" && reqTab.cards.length > 0;
+  const searchHtml = `<div class="fgroup"><span class="fgroup-lbl">Find</span><input id="fsearch" class="fsearch" type="search" placeholder="R42, Q3, or keyword" value="${escapeHtml(reqFilters.q)}"></div>`;
   const panelHtml = reqFilters.open
     ? `<div class="filterbar-panel">${
+        searchHtml +
         (kindOpts.length > 2 ? seg("kind", "Type", kindOpts) : "") +
         seg("status", "Status", statusOpts) +
         (showReqFilters ? seg("scope", "Scope", [["all", "All"], ["in_scope", "In scope"], ["out_of_scope", "Out of scope"]]) : "") +
@@ -1543,6 +1559,8 @@ function render() {
         (showReqFilters && strengthOpts.length > 2 ? seg("strength", "Strength", strengthOpts) : "")
       }</div>`
     : "";
+  const hadSearchFocus = document.activeElement && document.activeElement.id === "fsearch";
+  const searchSel = hadSearchFocus ? [document.activeElement.selectionStart, document.activeElement.selectionEnd] : null;
   fbar.innerHTML =
     `<div class="filterbar-row">` +
     `<button type="button" id="toggle-filters" class="filterbar-head ${reqFilters.open ? "open" : ""}" aria-expanded="${reqFilters.open}">` +
@@ -1559,6 +1577,18 @@ function render() {
     deckPos = 0;
     render();
   };
+  const fsearch = $("fsearch");
+  if (fsearch) {
+    if (hadSearchFocus) {
+      fsearch.focus();
+      if (searchSel) fsearch.setSelectionRange(searchSel[0], searchSel[1]);
+    }
+    fsearch.oninput = () => {
+      reqFilters.q = fsearch.value;
+      deckPos = 0;
+      render();
+    };
+  }
   fbar.querySelectorAll("button[data-fgroup]").forEach((b) => {
     b.onclick = () => {
       const curItem = deck[deckPos];
@@ -1707,9 +1737,12 @@ Promise.all(tabs.map((t) => t.start())).then(async () => {
       discussing = data.discussing || null;
     }
   }
+  const deck = activeDeck();
   if (_initialCardKey !== null) {
-    const deck = activeDeck();
     const idx = deck.findIndex((it) => it.t === tab && String(it.t.kind.key(it.card)) === _initialCardKey);
+    if (idx >= 0) deckPos = idx;
+  } else {
+    const idx = deck.findIndex((it) => !it.t.kind.settled.includes(it.t.status(it.card)));
     if (idx >= 0) deckPos = idx;
   }
   render();
