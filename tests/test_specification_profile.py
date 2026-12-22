@@ -65,3 +65,30 @@ def test_informative_clauses_match_exact_and_subclauses():
     assert profile.is_informative_clause("6.1.2")
     assert not profile.is_informative_clause("50")
     assert not profile.is_informative_clause("6.2")
+
+
+def test_profile_check_summarises_top_level_clauses_and_binding_counts():
+    from bvp.conversion.profile_tools import check_profile
+    from bvp.conversion.text_layer import TextLayer, TextLine
+
+    def line(page: int, text: str, y: float) -> TextLine:
+        return TextLine(page=page, bbox=(0.0, y, 100.0, y + 10.0), text=text, chars=(), scripts=(), prints=())
+
+    layer = TextLayer(
+        pages={
+            1: [
+                line(1, "1 Overview ...... 2", 100),
+                line(1, "2 Rules ...... 3", 120),
+                line(1, "Annex A (informative) Notes ...... 3", 140),
+            ],
+            2: [line(2, "1 Overview", 100), line(2, "This introduces the system.", 120)],
+            3: [line(3, "2 Rules", 100), line(3, "The node shall reply and shall not stall.", 120)],
+        },
+        sizes={1: (595.0, 842.0), 2: (595.0, 842.0), 3: (595.0, 842.0)},
+    )
+    report = check_profile(layer, ISO.model_copy(update={"informative_clauses": ["1"]}))
+    assert [(c.clause_id, c.binding, c.informative) for c in report.clauses] == [
+        ("1", 0, True),
+        ("2", 2, False),
+        ("Annex A", 2, True),
+    ]

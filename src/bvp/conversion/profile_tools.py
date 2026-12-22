@@ -19,6 +19,7 @@ from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from bvp.conversion.contents import contents_entries
 from bvp.conversion.specification_profile import (
     InformativeBlocks,
     NormativeLevel,
@@ -79,6 +80,18 @@ _INFORMATIVE_CANDIDATES = (
 _KNOWN_BULLETS = set("•▪◦●‣–—-*")
 
 
+@dataclass(frozen=True)
+class ClauseSummary:
+    """One top-level Clause's page span and explicit binding-word count."""
+
+    clause_id: str
+    title: str
+    page_start: int
+    page_end: int
+    binding: int
+    informative: bool
+
+
 @dataclass
 class ProfileReport:
     """What a Specification profile matched — and missed — in a PDF's text layer."""
@@ -88,6 +101,7 @@ class ProfileReport:
     informative: dict[str, int] = field(default_factory=dict)
     normative: dict[str, int] = field(default_factory=dict)
     list_glyphs: dict[str, int] = field(default_factory=dict)
+    clauses: list[ClauseSummary] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
 
 
@@ -180,7 +194,67 @@ def _caption_regex(stem: str, matches: list[tuple[str, str]], *, allow_continued
     return rf"^{re.escape(stem)} (?P<number>{num_re}){suffix}"
 
 
-def check_profile(layer: TextLayer, profile: SpecificationProfile) -> ProfileReport:
+def _clause_summaries(
+    layer: TextLayer,
+    profile: SpecificationProfile,
+    page_labels: list[str] | None = None,
+) -> list[ClauseSummary]:
+    """Top-level Clauses from the contents with their page span and explicit binding-word count."""
+    if not layer.pages:
+        return []
+    label_map = {lbl: n for n, lbl in enumerate(page_labels or [], start=1) if lbl}
+    raw = [
+        (cid, title, printed)
+        for page in sorted(layer.pages)
+        if layer.is_contents_page(page)
+        for cid, title, printed in contents_entries("\n".join(o.text for o in layer.lines(page)))
+        if "." not in cid
+    ]
+    top: list[tuple[str, str, int]] = []
+    for cid, title, printed in raw:
+        pdf_page = label_map.get(printed) or (int(printed) if printed.isdigit() else None)
+        if pdf_page is not None and pdf_page in layer.pages:
+            top.append((cid, title, pdf_page))
+    if not top:
+        return []
+    last_page = max(layer.pages)
+    running = layer.running_lines()
+    vocab = profile.normative_vocabulary
+    if vocab.marked_by == "label":
+        pat = re.compile(rf"^(?:{'|'.join(map(re.escape, vocab.levels))})(?:[:\s]|$)")
+        count_hits = lambda page_lines: sum(1 for line in page_lines if pat.match(line))
+    else:
+        words = sorted(vocab.levels, key=len, reverse=True)
+        pat = re.compile(rf"\b(?:{'|'.join(map(re.escape, words))})\b")
+        count_hits = lambda page_lines: len(pat.findall("\n".join(page_lines)))
+    summaries: list[ClauseSummary] = []
+    for idx, (cid, title, start) in enumerate(top):
+        next_start = top[idx + 1][2] if idx + 1 < len(top) else last_page + 1
+        end = max(start, next_start - 1) if next_start > start else start
+        body: list[str] = []
+        for p in range(start, min(end, last_page) + 1):
+            if layer.is_contents_page(p):
+                continue
+            body.extend(o.text.strip() for o in layer.lines(p) if o not in running)
+        summaries.append(
+            ClauseSummary(
+                clause_id=cid,
+                title=title,
+                page_start=start,
+                page_end=min(end, last_page),
+                binding=count_hits(body),
+                informative=profile.is_informative_clause(cid) or "(informative)" in title.lower(),
+            )
+        )
+    return summaries
+
+
+def check_profile(
+    layer: TextLayer,
+    profile: SpecificationProfile,
+    *,
+    page_labels: list[str] | None = None,
+) -> ProfileReport:
     """Validate ``profile`` against ``layer`` and report match counts and warnings."""
     lines = _body_lines(layer)
     report = ProfileReport()
@@ -249,6 +323,7 @@ def check_profile(layer: TextLayer, profile: SpecificationProfile) -> ProfileRep
         desc = ", ".join(f"{g!r} (U+{ord(g):04X}, {n}x)" for g, n in missing_glyphs[:5])
         report.warnings.append(f"list glyphs in PDF missing from list_glyphs: {desc}")
 
+    report.clauses = _clause_summaries(layer, profile, page_labels)
     return report
 
 
@@ -374,13 +449,28 @@ def main(argv: list[str] | None = None) -> int:
             print(f"Warning: {warning}", file=sys.stderr)
         return 0
 
+    import pymupdf
+
+    with pymupdf.open(args.pdf) as doc:
+        page_labels = [doc[i].get_label() for i in range(len(doc))]
     profile = load_specification_profile(args.profile)
-    report = check_profile(layer, profile)
+    report = check_profile(layer, profile, page_labels=page_labels)
     print(f"{profile.name} against {args.pdf.name}:")
     print(f"  Figures: {report.figures}")
     print(f"  Tables:  {report.tables}")
     print(f"  Informative: {report.informative}")
     print(f"  Normative:   {report.normative}")
+    if report.clauses:
+        print("  Top-level Clauses (explicit binding words):")
+        for c in report.clauses:
+            pages = f"p. {c.page_start}" if c.page_start == c.page_end else f"pp. {c.page_start}-{c.page_end}"
+            n_pages = max(1, c.page_end - c.page_start + 1)
+            tag = (
+                " [informative]"
+                if c.informative
+                else (" <-- candidate informative_clauses" if c.binding / n_pages < 1.0 else "")
+            )
+            print(f"    {c.clause_id:<8} {c.title[:44]:<44} {pages:<10} {c.binding:>4}x{tag}")
     if report.warnings:
         for warning in report.warnings:
             print(f"  WARNING: {warning}")
