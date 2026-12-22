@@ -327,7 +327,17 @@ def check_profile(
     return report
 
 
-def draft_profile(layer: TextLayer, name: str) -> tuple[SpecificationProfile, ProfileReport]:
+def _is_candidate_informative(clause: ClauseSummary) -> bool:
+    """Whether a top-level Clause has fewer than 1 explicit binding word per page."""
+    return not clause.informative and clause.binding / max(1, clause.page_end - clause.page_start + 1) < 1.0
+
+
+def draft_profile(
+    layer: TextLayer,
+    name: str,
+    *,
+    page_labels: list[str] | None = None,
+) -> tuple[SpecificationProfile, ProfileReport]:
     """Infer a starting ``SpecificationProfile`` deterministically from ``layer``."""
     lines = _body_lines(layer)
 
@@ -387,7 +397,12 @@ def draft_profile(layer: TextLayer, name: str) -> tuple[SpecificationProfile, Pr
         informative_blocks=informative,
         normative_vocabulary=vocab,
     )
-    return profile, check_profile(layer, profile)
+    report = check_profile(layer, profile, page_labels=page_labels)
+    candidates = [c.clause_id for c in report.clauses if _is_candidate_informative(c)]
+    if candidates:
+        profile = profile.model_copy(update={"informative_clauses": candidates})
+        report = check_profile(layer, profile, page_labels=page_labels)
+    return profile, report
 
 
 def render_profile_toml(profile: SpecificationProfile, report: ProfileReport) -> str:
@@ -395,6 +410,12 @@ def render_profile_toml(profile: SpecificationProfile, report: ProfileReport) ->
     levels = "\n".join(
         f"{json.dumps(k)} = {json.dumps(v)}  # {report.normative.get(k, 0)}x"
         for k, v in profile.normative_vocabulary.levels.items()
+    )
+    inf_clauses = (
+        f"# Clauses with <1 explicit binding word/page (review before use).\n"
+        f"informative_clauses = {json.dumps(profile.informative_clauses)}\n\n"
+        if profile.informative_clauses
+        else ""
     )
     return (
         f"# Draft Specification profile for {profile.name} (review before use).\n"
@@ -404,6 +425,7 @@ def render_profile_toml(profile: SpecificationProfile, report: ProfileReport) ->
         f"# Matched {report.tables} table caption(s).\n"
         f"table_caption = '{profile.table_caption.pattern}'\n\n"
         f"list_glyphs = {json.dumps(profile.list_glyphs, ensure_ascii=False)}\n\n"
+        f"{inf_clauses}"
         f"[informative_blocks]\n"
         f"labels = {json.dumps(profile.informative_blocks.labels)}\n"
         f"extent = {json.dumps(profile.informative_blocks.extent)}\n\n"
@@ -431,10 +453,15 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     layer = load_text_layer(args.pdf)
 
+    import pymupdf
+
+    with pymupdf.open(args.pdf) as doc:
+        page_labels = [doc[i].get_label() for i in range(len(doc))]
+
     if args.command == "draft":
         from bvp.paths import resolve_workspace
 
-        profile, report = draft_profile(layer, args.name or args.pdf.stem)
+        profile, report = draft_profile(layer, args.name or args.pdf.stem, page_labels=page_labels)
         toml_text = render_profile_toml(profile, report)
         if args.out:
             ws = resolve_workspace()
@@ -449,10 +476,6 @@ def main(argv: list[str] | None = None) -> int:
             print(f"Warning: {warning}", file=sys.stderr)
         return 0
 
-    import pymupdf
-
-    with pymupdf.open(args.pdf) as doc:
-        page_labels = [doc[i].get_label() for i in range(len(doc))]
     profile = load_specification_profile(args.profile)
     report = check_profile(layer, profile, page_labels=page_labels)
     print(f"{profile.name} against {args.pdf.name}:")
@@ -464,11 +487,10 @@ def main(argv: list[str] | None = None) -> int:
         print("  Top-level Clauses (explicit binding words):")
         for c in report.clauses:
             pages = f"p. {c.page_start}" if c.page_start == c.page_end else f"pp. {c.page_start}-{c.page_end}"
-            n_pages = max(1, c.page_end - c.page_start + 1)
             tag = (
                 " [informative]"
                 if c.informative
-                else (" <-- candidate informative_clauses" if c.binding / n_pages < 1.0 else "")
+                else (" <-- candidate informative_clauses" if _is_candidate_informative(c) else "")
             )
             print(f"    {c.clause_id:<8} {c.title[:44]:<44} {pages:<10} {c.binding:>4}x{tag}")
     if report.warnings:
