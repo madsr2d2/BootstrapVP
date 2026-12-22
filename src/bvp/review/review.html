@@ -9,7 +9,6 @@
   :root { --ok: #1a7f37; --bad: #cf222e; --warn: #9a6700; --edit: #0969da; --muted: #57606a; --line: #d0d7de; }
   * { box-sizing: border-box; }
   body { margin: 0; font: 16px/1.4 system-ui, sans-serif; color: #1f2328; background: #f6f8fa; }
-  header { display: none; }
   select, button { font: inherit; }
   main { padding: 12px; padding-bottom: 96px; max-width: 900px; margin: 0 auto; }
   main.full { max-width: none; padding: 0 0 96px; }
@@ -48,8 +47,6 @@
     .sides.split { grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr); }
     .pdf-pane { position: sticky; top: 38px; max-height: calc(100vh - 114px); overflow-y: auto; border-left: 1px solid var(--line); }
   }
-  .req-box { background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 16px 20px; margin-bottom: 12px; }
-  .req-rule { white-space: pre-wrap; margin: 0; font: 15px/1.6 system-ui, sans-serif; color: #1f2328; }
   .rule-body { font: 15px/1.65 system-ui, sans-serif; color: #1f2328; }
   .rule-p { margin: 0 0 10px; }
   .rule-p:last-child, .rule-list:last-child, .rule-table-wrap:last-child, .rule-pre:last-child { margin-bottom: 0; }
@@ -70,26 +67,13 @@
   .rule-table td code { background: transparent; padding: 0; font-size: 0.93em; color: #0a3069; }
   .rule-poly { display: block; margin-top: 2px; font-size: 12px; color: var(--muted); line-height: 1.4; }
   .rule-k { color: var(--muted); font-weight: 500; }
-  .cites-box { background: #fff; border: 1px solid var(--line); border-radius: 8px; margin-top: 14px; overflow: hidden; }
-  .cites-toggle { width: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 14px; border: 0; background: #fff; cursor: pointer; text-align: left; font: 600 14px/1.4 system-ui, sans-serif; color: #1f2328; }
-  .cites-toggle:hover { background: #f6f8fa; }
-  .cites-toggle .chev { display: inline-block; width: 14px; color: var(--muted); transition: transform .15s; }
-  .cites-toggle.open .chev { transform: rotate(90deg); }
-  .cites-toggle .cites-meta { font-weight: 400; font-size: 13px; color: var(--muted); }
   .cites-panel { border-top: 1px solid #eaeef2; padding: 10px 24px 14px; background: #f6f8fa; }
   .cites-filters { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
   .cites-filters button { font-size: 12.5px; padding: 3px 9px; border-radius: 999px; border: 1px solid var(--line); background: #fff; color: var(--muted); cursor: pointer; }
   .cites-filters button.on { background: var(--edit); color: #fff; border-color: var(--edit); font-weight: 500; }
-  .pdf-toggle { display: inline-flex; align-items: center; gap: 7px; font-size: 13px; font-weight: 500; padding: 3px 10px 3px 6px; border-radius: 6px; border: 1px solid var(--line); background: #f6f8fa; color: var(--muted); cursor: pointer; }
-  .pdf-toggle:hover { border-color: #1f2328; color: #1f2328; }
-  .pdf-toggle .track { position: relative; width: 28px; height: 16px; border-radius: 999px; background: #8c959f; transition: background .15s; }
-  .pdf-toggle .track::after { content: ""; position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 50%; background: #fff; transition: left .15s; }
-  .pdf-toggle.on { color: #1f2328; background: #fff; }
-  .pdf-toggle.on .track { background: var(--edit); }
-  .pdf-toggle.on .track::after { left: 14px; }
-  .head-actions { margin-left: auto; display: inline-flex; align-items: center; gap: 8px; }
   .filterbar { position: sticky; top: 0; z-index: 3; display: block; background: #fff; border-bottom: 1px solid var(--line); font-size: 13px; }
-  .filterbar-head { width: 100%; display: flex; flex-wrap: nowrap; align-items: center; gap: 8px; padding: 8px 24px; border: 0; background: #fff; cursor: pointer; text-align: left; font: 600 13px/1.4 system-ui, sans-serif; color: #1f2328; white-space: nowrap; }
+  .filterbar-row { display: flex; align-items: center; background: #fff; }
+  .filterbar-head { flex: 1 1 auto; min-width: 0; display: flex; flex-wrap: nowrap; align-items: center; gap: 8px; padding: 8px 24px; border: 0; background: #fff; cursor: pointer; text-align: left; font: 600 13px/1.4 system-ui, sans-serif; color: #1f2328; white-space: nowrap; }
   .filterbar-head:hover { background: #f6f8fa; }
   .filterbar-head .chev { display: inline-block; width: 12px; color: var(--muted); transition: transform .15s; }
   .filterbar-head.open .chev { transform: rotate(90deg); }
@@ -102,7 +86,7 @@
   .seg button:hover { color: #1f2328; background: #eef1f4; }
   .seg button.on { background: #eef6ff; color: var(--edit); font-weight: 600; }
   .fcount { margin-left: auto; font-size: 12.5px; font-weight: 400; color: var(--muted); display: inline-flex; align-items: center; gap: 8px; }
-  .freset { font-size: 12.5px; color: var(--edit); background: none; border: 0; padding: 0; cursor: pointer; text-decoration: underline; }
+  .freset { font-size: 12.5px; color: var(--edit); background: none; border: 0; padding: 8px 24px 8px 0; cursor: pointer; text-decoration: underline; flex: 0 0 auto; }
   .pdf-pane > .tools { margin-top: 0; }
   .gridwrap { overflow-x: auto; background: #fff; border: 1px solid var(--line); padding: 6px; }
   .gridwrap table { border-collapse: collapse; font-size: 14px; }
@@ -113,13 +97,11 @@
            display: grid; grid-template-columns: 1fr 2fr 1.2fr 1fr; gap: 8px; padding: 10px 12px calc(10px + env(safe-area-inset-bottom)); }
   footer button { padding: 14px 0; border-radius: 8px; border: 1px solid var(--line); background: #fff; font-size: 17px; cursor: pointer; }
   #wrong { background: var(--edit); color: #fff; border-color: var(--edit); }
-  #correct { display: none; }
   #save { display: none; }
   #finish { display: none; padding: 14px 0; border-radius: 8px; border: 1px solid var(--line); background: #fff; color: #1f2328; font-size: 17px; cursor: pointer; font-weight: 500; }
   #finish:hover { border-color: #1f2328; background: #f6f8fa; }
   #finish.ready { background: var(--ok); color: #fff; border-color: var(--ok); font-weight: 600; }
   #finish.ready:hover { background: var(--ok); border-color: var(--ok); filter: brightness(0.95); }
-  #mode { display: none; }
   #msg { position: fixed; left: 12px; right: 12px; bottom: 84px; z-index: 4; padding: 10px; border-radius: 6px;
          background: #1f2328; color: #fff; display: none; }
   .converted { white-space: pre-wrap; overflow-wrap: anywhere; background: #fff; border: 1px solid var(--line); padding: 8px; margin: 0; font: inherit; }
@@ -188,17 +170,12 @@
   .perm-cite:hover, .perm-cite.active { border-color: var(--edit); background: #eef6ff; }
   .cite-item.unverified { border-left-color: var(--warn); }
   .cite-item .pill { font-size: 11px; padding: 0 6px; margin-left: 4px; font-weight: 500; }
-  .source-panel { background: #fff; border: 1px solid var(--edit); border-radius: 8px; padding: 0 12px 12px; }
   .source-tools { position: sticky; top: 0; z-index: 2; background: #fff; padding: 8px 0; border-bottom: 1px solid var(--line); margin: 0 0 8px; }
-  .source-tools .verify { background: var(--ok); color: #fff; border-color: var(--ok); font-weight: 600; }
+  .tools .verify { background: var(--ok); color: #fff; border-color: var(--ok); font-weight: 600; }
   .box.cite { box-sizing: content-box; border: 2px solid var(--edit); border-radius: 3px; padding: 3px 4px 1px 4px; margin: -5px 0 0 -6px; background: rgba(9, 105, 218, .14); }
 </style>
 </head>
 <body>
-<header>
-  <nav id="tabs" aria-label="What to review"></nav>
-  <div id="mode"></div>
-</header>
 <div id="filterbar" class="filterbar" aria-label="Filter items"></div>
 <main id="card"></main>
 <div id="msg"></div>
@@ -207,7 +184,6 @@
   <button id="wrong" type="button">💬 Discuss with agent</button>
   <button id="save" type="button">Save verdicts</button>
   <button id="finish" type="button" title="Close the review server and return control to the terminal">Close</button>
-  <button id="correct" type="button">✓ Accept</button>
   <button id="next" type="button" aria-label="Next">▶</button>
 </footer>
 <script type="application/json" id="figures">/*FIGURES*/[]</script>
@@ -243,9 +219,9 @@ function textHtml(text) {
 }
 
 // ---------------------------------------------------------------------------
-// A tab holds its cards and verdicts. All tabs share one unified Accept / Reject UX:
-//   ✓ Accept saves the verdict and advances to the next item.
-//   ✗ Reject wakes the terminal agent so you can discuss and update the card live.
+// A tab holds its cards and verdicts.
+//   Accept saves the verdict on the card.
+//   Discuss with agent wakes the terminal agent so you can discuss and update the card live.
 class Tab {
   constructor(kind) {
     this.kind = kind;
@@ -282,10 +258,21 @@ class Tab {
       });
     }
     if (this.kind.id === "questions") {
+      if (reqFilters.status === "wrong" || reqFilters.status === "stale") return [];
       return this.cards.filter((c) => {
         const s = this.status(c);
         if (reqFilters.status === "todo" && s !== "unreviewed") return false;
         if (reqFilters.status === "verified" && s !== "verified") return false;
+        return true;
+      });
+    }
+    if (this.kind.id === "texts") {
+      if (reqFilters.status === "stale") return [];
+      return this.cards.filter((c) => {
+        const s = this.status(c);
+        if (reqFilters.status === "todo" && s !== "unreviewed") return false;
+        if (reqFilters.status === "verified" && s !== "verified") return false;
+        if (reqFilters.status === "wrong" && s !== "wrong") return false;
         return true;
       });
     }
@@ -409,11 +396,9 @@ function previewCrop() {
   const card = figureOnScreen;
   const canvas = $("preview");
   const image = document.querySelector(".pagewrap img");
-  const saved = $("savedcrop");
   if (!canvas || !image || !box) return;
   const changed = !same(box, card.region);
   canvas.style.display = changed ? "block" : "none";
-  if (saved) saved.style.display = changed ? "none" : "block";
   if (!changed || !image.complete || !image.naturalWidth) return;
   const [x0, y0, x1, y1] = box;
   const sx = x0 * image.naturalWidth, sy = y0 * image.naturalHeight;
@@ -459,11 +444,6 @@ function bindDragging() {
 const FIGURES = {
   id: "figures", title: "Figures", nouns: "Figures", file: "figure-review.json",
   words: { agreed: "auto-checked" }, settled: ["verified", "agreed"],
-  filters: [
-    ["todo", "Needs review", (card, status) => status !== "verified"],
-    ["flagged", "Flagged by docling", (card) => card.flagged],
-    ["all", "All Figures", () => true],
-  ],
   key: (card) => card.number,
   verdictKey: (verdict) => verdict.number,
   status(card, v) {
@@ -568,10 +548,6 @@ function gridHtml(grid) {
 const TABLES = {
   id: "tables", title: "Tables", nouns: "Tables", file: "table-review.json",
   words: { agreed: "auto-checked" }, settled: ["verified", "agreed"],
-  filters: [
-    ["todo", "Needs review", (card, status) => status !== "verified"],
-    ["all", "All Tables", () => true],
-  ],
   key: (card) => card.key,
   verdictKey: (verdict) => verdict.key,
   status(card, v) {
@@ -645,10 +621,6 @@ function fitFormulas() {
 const FORMULAS = {
   id: "formulas", title: "Formulas", nouns: "formulas", file: "formula-review.json",
   words: { agreed: "auto-checked" }, settled: ["verified", "agreed"],
-  filters: [
-    ["todo", "Needs review", (card, status) => status !== "verified"],
-    ["all", "All formulas", () => true],
-  ],
   key: (card) => card.key,
   verdictKey: (verdict) => verdict.key,
   status(card, v) {
@@ -721,11 +693,6 @@ const TEXTS = {
   id: "texts", title: "Text misses", nouns: "text misses", file: "text-explanations.json", hideEmpty: true,
   words: { verified: "explained", wrong: "must fix", unreviewed: "undecided" },
   settled: ["verified", "wrong"],
-  filters: [
-    ["todo", "Undecided", (card, status) => status === "unreviewed"],
-    ["mustfix", "Must fix", (card, status) => status === "wrong"],
-    ["all", "All text misses", () => true],
-  ],
   key: (card) => card.fingerprint,
   verdictKey: (verdict) => verdict.fingerprint,
   status: (card, v) => (v.must_fix ? "wrong" : "verified"),
@@ -753,10 +720,26 @@ const TEXTS = {
       ${closeUp}
       <h3>Acceptable miss reason (pick one, then ✓ Accept)</h3>
       <fieldset class="reasons" aria-label="Why this is acceptable">${reasons}</fieldset>
-      <p class="hint">Pick a reason and click ✓ Accept if harmless, or click ✗ Reject to discuss in your terminal.</p>
+      <div class="tools"><button type="button" id="text-accept" class="verify">✓ Accept</button></div>
+      <p class="hint">Pick a reason and click ✓ Accept if harmless, or click 💬 Discuss with agent to discuss in your terminal.</p>
       ${onPage}`;
   },
-  bind() {},
+  bind(card) {
+    const btn = $("text-accept");
+    if (btn) btn.onclick = async () => {
+      const verdict = TEXTS.accept(card);
+      if (!verdict) return;
+      if (await tab.store({ ...verdict, reviewed_at: new Date().toISOString() })) {
+        if (discussing && discussing.tab === "texts" && String(discussing.key) === String(card.fingerprint)) discussing = null;
+        const deck = activeDeck();
+        if (deck[deckPos] && deck[deckPos].t === tab && deck[deckPos].card.fingerprint === card.fingerprint && deckPos + 1 < deck.length) {
+          deckPos += 1;
+        }
+        render();
+        window.scrollTo(0, 0);
+      }
+    };
+  },
   accept(card) {
     const reason = pickedReason();
     if (!reason) {
@@ -773,7 +756,7 @@ const TEXTS = {
 // Hybrid PDF viewer (on-demand highlighted page image + raw /spec.pdf#page=N toggle)
 const GATE = JSON.parse($("gate").textContent || "{}");
 // source: index of the citation whose Figure, Table or formula is open for review, or null.
-let pdfState = { page: 1, boxes: [], mode: "page", activeCite: -1, source: null, sourceKey: 0, home: null, open: false, citesOpen: false, citeFilter: "all" };
+let pdfState = { page: 1, boxes: [], activeCite: -1, source: null, sourceKey: 0, home: null, open: false, citesOpen: false, citeFilter: "all" };
 
 function formatInlineRule(text, cellMode = false) {
   let s = escapeHtml(text);
@@ -1117,8 +1100,7 @@ function rightPaneHtml(card) {
         ${parts}
         <button type="button" id="src-verify" class="verify">✓ Verify source</button>
       </div>
-      ${t.kind.html(source, t.verdict(source), s, hint)
-        .replaceAll("✓ Accept", "✓ Verify source").replaceAll("✗ Reject", "💬 Discuss with agent")}
+      ${t.kind.html(source, t.verdict(source), s, hint).replaceAll("✓ Accept", "✓ Verify source")}
     </div>
   </div></div>`;
 }
@@ -1237,17 +1219,7 @@ function reqScope(card, t = tab) {
 
 const REQUIREMENTS = {
   id: "requirements", title: "Requirements", nouns: "requirements", file: "requirements-review.json",
-  wide: true, stage: 2, hideFooterAccept: true,
-  filters: [
-    ["todo", "To review", (c, s) => s === "unreviewed" || s === "revision"],
-    ["stale", "Source changed", (c) => (c.stale_sources || []).length > 0],
-    ["in_scope", "In scope", (c) => reqScope(c) === "in_scope"],
-    ["out_of_scope", "Out of scope", (c) => reqScope(c) === "out_of_scope"],
-    ["verified", "Accepted", (c, s) => s === "verified"],
-    ["wrong", "Rejected", (c, s) => s === "wrong"],
-    ["bb", "Black box only", (c) => c.black_box],
-    ["all", "All", () => true],
-  ],
+  wide: true,
   key: (c) => c.id,
   verdictKey: (v) => v.id,
   status: (c, v) => v.status === "accepted" ? "verified" : v.status === "rejected" ? "wrong" : v.status === "needs_revision" ? "revision" : "unreviewed",
@@ -1369,7 +1341,6 @@ const REQUIREMENTS = {
       if (existing.status) {
         payload.status = existing.status;
         payload.rejection_reason = existing.rejection_reason || "";
-        payload.review_note = existing.review_note || "";
       }
       if (await tab.store(payload)) render();
     };
@@ -1406,16 +1377,10 @@ const REQUIREMENTS = {
 
 const QUESTIONS = {
   id: "questions", title: "Questions", nouns: "questions", file: "questions-review.json",
-  wide: true, stage: 2,
-  filters: [
-    ["todo", "Unanswered", (c, s) => s === "unreviewed"],
-    ["verified", "Answered", (c, s) => s === "verified"],
-    ["all", "All", () => true],
-  ],
+  wide: true,
   key: (c) => c.question,
   verdictKey: (v) => v.question,
   status: (c, v) => (v.accepted && ((v.answer || c.answer || "").trim())) ? "verified" : "unreviewed",
-  canAccept: (c, v) => Boolean(((v && v.answer) || c.answer || "").trim()),
   words: { verified: "accepted", wrong: "unanswered", unreviewed: "open" },
   settled: ["verified"],
   enter(card) {
@@ -1506,27 +1471,21 @@ function _syncHash() {
   history.replaceState(null, "", `#${tab.kind.id}${suffix}`);
 }
 
-function show(next) {
-  tab = next;
-  tab.entered = null;
-  render();
-  window.scrollTo(0, 0);
-}
-
 let deckPos = 0;
 
 function activeDeck() {
   const reqTab = tabs.find((t) => t.kind.id === "requirements");
   const qTab = tabs.find((t) => t.kind.id === "questions");
   const textTab = tabs.find((t) => t.kind.id === "texts");
+  const reqOnly = reqFilters.scope !== "all" || reqFilters.box !== "all" || reqFilters.strength !== "all";
   const items = [];
   if (reqFilters.kind === "all" || reqFilters.kind === "requirements") {
     for (const c of reqTab.shown()) items.push({ t: reqTab, card: c });
   }
-  if (reqFilters.kind === "all" || reqFilters.kind === "questions") {
+  if (!reqOnly && (reqFilters.kind === "all" || reqFilters.kind === "questions")) {
     for (const c of qTab.shown()) items.push({ t: qTab, card: c });
   }
-  if (textTab && textTab.cards.length && (reqFilters.kind === "all" || reqFilters.kind === "texts")) {
+  if (!reqOnly && textTab && textTab.cards.length && (reqFilters.kind === "all" || reqFilters.kind === "texts")) {
     for (const c of textTab.shown()) items.push({ t: textTab, card: c });
   }
   return items;
@@ -1585,19 +1544,19 @@ function render() {
       }</div>`
     : "";
   fbar.innerHTML =
+    `<div class="filterbar-row">` +
     `<button type="button" id="toggle-filters" class="filterbar-head ${reqFilters.open ? "open" : ""}" aria-expanded="${reqFilters.open}">` +
     `<span class="chev">▸</span><span>Filters</span>${activeBadges}` +
-    `<span class="fcount"><span>${posLabel}${totalNote}</span>${reqFiltersActive() ? '<span id="freset" class="freset" role="button" tabindex="0">Reset</span>' : ""}</span>` +
-    `</button>${panelHtml}`;
-  $("toggle-filters").onclick = (ev) => {
-    if (ev.target && ev.target.id === "freset") {
-      ev.stopPropagation();
-      resetReqFilters();
-      deckPos = 0;
-      render();
-      return;
-    }
+    `<span class="fcount"><span>${posLabel}${totalNote}</span></span>` +
+    `</button>${reqFiltersActive() ? '<button type="button" id="freset" class="freset">Reset</button>' : ""}` +
+    `</div>${panelHtml}`;
+  $("toggle-filters").onclick = () => {
     reqFilters.open = !reqFilters.open;
+    render();
+  };
+  if ($("freset")) $("freset").onclick = () => {
+    resetReqFilters();
+    deckPos = 0;
     render();
   };
   fbar.querySelectorAll("button[data-fgroup]").forEach((b) => {
@@ -1642,17 +1601,6 @@ function render() {
   kind.bind(card);
 }
 
-// Store an acceptance verdict on the card on screen, then move on.
-async function commit(verdict) {
-  const from = tab;
-  if (!(await from.store({ ...verdict, reviewed_at: new Date().toISOString() }))) return;
-  if (discussing && discussing.tab === from.kind.id && String(discussing.key) === String(from.kind.verdictKey(verdict))) discussing = null;
-  const card = from.card();
-  from.go(from.position + (card && from.kind.key(card) === from.kind.verdictKey(verdict) ? 1 : 0));
-  render();
-  window.scrollTo(0, 0);
-}
-
 async function requestReject(card) {
   if (!tab.served) {
     flash("Start `bvp review --serve` to discuss rejections live with your agent.");
@@ -1676,7 +1624,7 @@ async function requestReject(card) {
   render();
 }
 
-async function refreshFromServer(silent = false) {
+async function refreshFromServer() {
   const response = await fetch("api/cards").catch(() => null);
   if (!response || !response.ok) return;
   const data = await response.json();
@@ -1690,12 +1638,16 @@ async function refreshFromServer(silent = false) {
     }
   }
   discussing = data.discussing || null;
+  let kept = false;
   if (currentKey !== null) {
     const deck = activeDeck();
     const idx = deck.findIndex((it) => it.t === tab && String(it.t.kind.key(it.card)) === currentKey);
-    if (idx >= 0) deckPos = idx;
+    if (idx >= 0) {
+      deckPos = idx;
+      kept = true;
+    }
   }
-  tab.entered = null;
+  if (!kept) tab.entered = null;
   render();
 }
 
@@ -1709,18 +1661,6 @@ function connectLiveEvents() {
   };
 }
 
-async function decide(accept) {
-  const card = tab.card();
-  if (!card) return;
-  if (!accept) { requestReject(card); return; }
-  if (tab.kind.unaccept && tab.status(card) === "verified") {
-    if (await tab.store({ ...tab.kind.unaccept(card), reviewed_at: new Date().toISOString() })) render();
-    return;
-  }
-  const verdict = tab.kind.accept(card);
-  if (verdict) commit(verdict);
-}
-
 function step(by) {
   const deck = activeDeck();
   if (!deck.length) return;
@@ -1729,8 +1669,7 @@ function step(by) {
   window.scrollTo(0, 0);
 }
 
-$("correct").onclick = () => decide(true);
-$("wrong").onclick = () => decide(false);
+$("wrong").onclick = () => { const card = tab.card(); if (card) requestReject(card); };
 $("prev").onclick = () => step(-1);
 $("next").onclick = () => step(1);
 $("save").onclick = () => { tab.save(); render(); };

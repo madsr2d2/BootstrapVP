@@ -244,6 +244,8 @@ def test_a_wrong_or_lapsed_verdict_changes_nothing():
     for judged in (lapsed, verdict(entry(), correct=False)):
         assert apply_table_review([record], registry, {judged.key: judged}, ISO) == [record]
         # Its grid still answers for the lines in its box, while it waits for review (ADR 0017).
+        box = entry().box
+        assert box is not None
         assert table_grid_regions(registry, {judged.key: judged}) == [
-            Span(page=entry().page, bbox=entry().box)
+            Span(page=entry().page, bbox=box)
         ]

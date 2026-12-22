@@ -193,3 +193,13 @@ def test_saved_files_are_imported_into_the_tab_they_came_from(tmp_path, capsys):
     assert list(load_miss_verdicts(tmp_path / "texts.json")) == [MISS.fingerprint]
     assert "changed" in capsys.readouterr().out
     assert not (tmp_path / "figures.json").exists() and not (tmp_path / "tables.json").exists()
+
+
+def test_malformed_content_length_returns_400(server):
+    url, _ = server
+    request = urllib.request.Request(
+        f"{url}/api/reject", data=b"{}", headers={"Content-Length": "abc"}, method="POST"
+    )
+    with pytest.raises(urllib.error.HTTPError) as raised:
+        urllib.request.urlopen(request)
+    assert raised.value.code == 400

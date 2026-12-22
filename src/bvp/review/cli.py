@@ -242,11 +242,17 @@ def main(argv: list[str] | None = None) -> int:
     converted = converted_misses(args.conversion)
     misses = converted or []
 
+    cites_index_cache: dict[str, dict] | None = None
+
     def load_cites_index() -> dict[str, dict]:
+        nonlocal cites_index_cache
         if not args.requirements.exists():
             return {}
-        index = _citation_index(args.pdf, args.chunks, args.conversion)
-        return attach_sources(index, registry, tables, formulas)
+        if cites_index_cache is None:
+            # shortcut: chunks and clauses.json are static during one review session; restart server if reconverted.
+            index = _citation_index(args.pdf, args.chunks, args.conversion)
+            cites_index_cache = attach_sources(index, registry, tables, formulas)
+        return cites_index_cache
 
     figures_by_number = {str(f.number): f for f in registry}
     tables_by_key = {t.key: t for t in tables}

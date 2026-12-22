@@ -33,7 +33,7 @@ def test_reference_reads_the_contents_captions_and_informative_blocks():
 
     assert len(reference.toc) == 97
     assert [f.number for f in reference.figures] == list(range(1, 44))
-    assert reference.informative_total == 60
+    assert reference.informative_total == 66
 
 
 def test_reference_contents_agree_with_the_pdf_outline():

@@ -485,16 +485,14 @@ def test_cited_figures_tables_and_formulas_map_to_their_review_cards():
     from bvp.review.page import attach_sources
 
     figures = [RegisteredFigure(number=4, page=3, caption="Figure 4 — X", region=None, docling_iou=None)]
-    table = dict(caption="", page=5, box=None, caption_box=None)
     tables = [
-        RegisteredTable(key="Table 1", clause_id="5", grid=[["a"]], **table | {"caption": "Table 1 - T"}),
-        RegisteredTable(key="4 #1", clause_id="4", grid=[["ACK", "ack"]], **table),
-        RegisteredTable(key="4 #2", clause_id="4", grid=[["BRS", "brs"]], **table),
+        RegisteredTable(key="Table 1", clause_id="5", caption="Table 1 - T", page=5, box=None, caption_box=None, grid=[["a"]]),
+        RegisteredTable(key="4 #1", clause_id="4", caption="", page=5, box=None, caption_box=None, grid=[["ACK", "ack"]]),
+        RegisteredTable(key="4 #2", clause_id="4", caption="", page=5, box=None, caption_box=None, grid=[["BRS", "brs"]]),
     ]
-    formula = dict(page=9, box=(0, 0, 1, 1))
     formulas = [
-        RegisteredFormula(key="Formula (1)", clause_id="7", latex="a = b \\tag{1}", **formula),
-        RegisteredFormula(key="7 #2", clause_id="7", latex="c = d", **formula),
+        RegisteredFormula(key="Formula (1)", clause_id="7", page=9, box=(0, 0, 1, 1), latex="a = b \\tag{1}"),
+        RegisteredFormula(key="7 #2", clause_id="7", page=9, box=(0, 0, 1, 1), latex="c = d"),
     ]
     index = {
         "Figure 4": {"id": "Figure 4", "kind": "figure", "clause_id": "5", "page": 3},

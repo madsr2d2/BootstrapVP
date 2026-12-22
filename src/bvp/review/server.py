@@ -245,13 +245,23 @@ class _ReviewHandler(SimpleHTTPRequestHandler):
         else:
             super().do_GET()
 
-    def _read_json_body(self) -> dict | None:
-        length = int(self.headers.get("Content-Length") or 0)
+    def _read_body(self) -> bytes | None:
+        try:
+            length = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            self._reply(400, "invalid Content-Length")
+            return None
         if not 0 < length <= _MAX_BODY:
             self._reply(400, "missing or oversized body")
             return None
+        return self.rfile.read(length)
+
+    def _read_json_body(self) -> dict | None:
+        raw = self._read_body()
+        if raw is None:
+            return None
         try:
-            data = json.loads(self.rfile.read(length))
+            data = json.loads(raw)
         except json.JSONDecodeError as error:
             self._reply(400, f"invalid json: {error}")
             return None
@@ -264,7 +274,8 @@ class _ReviewHandler(SimpleHTTPRequestHandler):
         path = self.path.split("?", 1)[0]
         if path == "/api/done":
             paused = False
-            if int(self.headers.get("Content-Length", "0") or 0) > 0:
+            raw_len = self.headers.get("Content-Length")
+            if raw_len and raw_len != "0":
                 payload = self._read_json_body()
                 if payload is None:
                     return
@@ -297,12 +308,11 @@ class _ReviewHandler(SimpleHTTPRequestHandler):
         if tab is None:
             self._reply(404, "not found")
             return
-        length = int(self.headers.get("Content-Length") or 0)
-        if not 0 < length <= _MAX_BODY:
-            self._reply(400, "missing or oversized body")
+        raw = self._read_body()
+        if raw is None:
             return
         try:
-            verdict = tab.parse(self.rfile.read(length))
+            verdict = tab.parse(raw)
         except ValidationError as error:
             problems = "; ".join(e["msg"] for e in error.errors())
             self._reply(400, f"not a verdict: {problems}")

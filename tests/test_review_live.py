@@ -338,7 +338,7 @@ def test_live_reject_wakes_waiter_and_refresh_updates_cards(tmp_path, capsys):
 def test_unified_review_html_has_no_textareas_and_uses_accept_reject():
     html = (Path(__file__).resolve().parents[1] / "src/bvp/review/review.html").read_text()
     assert "<textarea" not in html
-    assert "✗ Reject" in html
+    assert "💬 Discuss with agent" in html
     assert "✓ Accept" in html
     assert "api/reject" in html
     assert "api/events" in html
