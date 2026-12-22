@@ -235,7 +235,11 @@ def _clause_summaries(
         for p in range(start, min(end, last_page) + 1):
             if layer.is_contents_page(p):
                 continue
-            body.extend(o.text.strip() for o in layer.lines(p) if o not in running)
+            for o in layer.lines(p):
+                text = o.text.strip()
+                if not text or (layer.in_margin(o) and re.sub(r"\d+", "#", text) in running):
+                    continue
+                body.append(text)
         summaries.append(
             ClauseSummary(
                 clause_id=cid,
