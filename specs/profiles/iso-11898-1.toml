@@ -8,6 +8,9 @@ table_caption = '^Table (?P<number>(?:[A-Z]\.)?\d+)(?: (?P<continued>\(continued
 
 list_glyphs = "—•▪◦●‣–"
 
+# Clauses with <1 explicit binding word/page (review before use).
+informative_clauses = ["1", "2", "3", "4", "5"]
+
 [informative_blocks]
 labels = ["NOTE", "Note", "EXAMPLE"]
 extent = "block"
