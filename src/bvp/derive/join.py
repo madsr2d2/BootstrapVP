@@ -159,10 +159,12 @@ class Join(RequirementSet):
         requirements = self._by_id()
 
         def full(item_id: str, requirement: dict) -> dict:
+            sees = sorted(c for c in requirement.get("from", []) if c.startswith(("Clause ", "Annex ")))
+            extra = {"sees": sees} if sees else {}
             return {
                 "id": item_id,
                 "clauses": sorted(self._clauses(requirement)),
-            } | {k: v for k, v in requirement.items() if k not in ("id", "from")}
+            } | extra | {k: v for k, v in requirement.items() if k not in ("id", "from")}
 
         listed = [full(i, r) for i, r in requirements.items() if i in so_far]
         new = [full(i, r) for i, r in requirements.items() if i not in so_far]

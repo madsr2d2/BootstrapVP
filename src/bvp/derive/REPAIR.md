@@ -13,9 +13,7 @@ You get numbered sentences of a technical standard, the Requirements derived fro
 
 The rules of the other Requirements are given so that you do not repeat them or ask what they answer. Figures a finding rests on are attached: read them, not the reviewer's account of them.
 
-Keep the size: what one observable and pass/fail predicate judge, with cases that differ only in a parameter, mode, condition or exception, is one Requirement. Add a missing case to the Requirement that judges it.
-
-`rule` holds the whole rule and its fixed tables; `monitor` a list of the external interfaces/signals tapped; `white_box_signals` any hidden internal state needed; `trigger` one concise positive check statement on the monitored signals (firing event and pass condition); `coverage` only what a test varies, each with a short, closed list of values, since full coverage is every combination of them.
+Keep the size and field conventions in Shared rules: add a missing case to the Requirement that judges it rather than creating a new Requirement.
 
 Answer only this JSON. Give changed and new Requirements whole, in the form you received, a new one with the next free ID; leave the unchanged ones out. Give `permissions` only if one of them changes, and then all remaining permissions; omit the key when none changes (an empty list means no change).
 

@@ -398,3 +398,22 @@ def test_duplicate_open_questions_are_merged_before_review():
     merged = consolidate_questions(questions)
     assert [q["id"] for q in merged] == ["Q1", "Q3", "Q4"]
     assert merged[0]["from"] == ["1-1", "2-1"]
+
+
+def test_match_receives_sees_for_context_clause_citations(skill):
+    # Add Clause 2 as context in chunk 1 and cite it from 001/R1.
+    chunk_path = next((skill.root / "chunks").glob("001-*.json"))
+    chunk = json.loads(chunk_path.read_text())
+    chunk["context"] = [{
+        "clause_id": "2", "title": "Doors 2", "page_start": 1, "page_end": 1,
+        "subclauses": [], "blocks": [], "figures": [],
+    }]
+    chunk_path.write_text(json.dumps(chunk))
+    ans_path = next((skill.root / "derive").glob("001-*/answer.json"))
+    ans = json.loads(ans_path.read_text())
+    ans["requirements"][0]["from"].append("Clause 2")
+    ans_path.write_text(json.dumps(ans))
+
+    done = skill.run(match())
+    assert done.returncode == 0, done.stderr
+    assert '"sees": ["Clause 2"]' in skill.text(1)

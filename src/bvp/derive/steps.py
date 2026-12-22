@@ -54,6 +54,7 @@ CHARACTERS_PER_TOKEN = 2.15
 """The least seen in five derivations, where it was 2.16 to 2.55: an estimate must not be low."""
 ROOM = {"derive": 25_000, "compare": 6_000, "repair": 6_000, "match": 12_000, "write": 4_000}
 """Tokens a reply may take, reasoning included."""
+_SHARED_RULES_STEPS = frozenset({"derive", "compare", "repair"})
 
 
 class Stopped(Exception):
@@ -116,8 +117,14 @@ class Model:
             for step, (n, into, out, price) in ordered
         )
 
-    def ask(self, step: str, text: str, figures: Sequence[BundleFigure] = (), crops: Path = Path()) -> dict:
+    def ask(
+        self, step: str, text: str, figures: Sequence[BundleFigure] = (), crops: Path = Path(), *, needs: str = ""
+    ) -> dict:
+        """The model's answer to ``step``. ``needs`` names a list the answer must hold: a reply
+        that is not whole JSON can still hold an object, which is then not the answer."""
         prompt = (HERE / f"{step.upper()}.md").read_text()
+        if step in _SHARED_RULES_STEPS:
+            prompt = f"{prompt.rstrip()}\n\n{(HERE / 'RULES.md').read_text()}"
         images = [(f.caption, (crops / f.crop_path).read_bytes()) for f in figures]
         chosen = self.model_for(step)
         parts = [chosen, prompt, text]
@@ -152,7 +159,10 @@ class Model:
         reply = json.loads(kept.read_text())
         say(f"{self.label}{step}: {_tokens(reply)} tokens; {self.used()} of {self.cap} used")
         try:
-            return _extract_json(reply["result"])
+            answer = _extract_json(reply["result"])
+            if needs and not isinstance(answer.get(needs), list):
+                raise ValueError(f"no {needs!r} list in it")
+            return answer
         except ValueError as error:
             raise Stopped(f"the reply in {kept} is no JSON ({error}): delete it to ask again") from error
 

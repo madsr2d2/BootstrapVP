@@ -139,6 +139,14 @@ def test_the_cap_stops_before_the_call_and_a_later_run_pays_only_for_the_rest(sk
     assert not list(skill.root.glob("derive/*/unfinished.json"))
 
 
+def test_a_reply_that_is_only_a_piece_of_the_answer_stops_the_run(skill):
+    # Broken JSON can still hold an object, such as one open question: it is not the answer.
+    stopped = skill.run({"question": "Which?", "from": ["1-1"]})
+    assert stopped.returncode == 3
+    assert "(no 'requirements' list in it): delete it to ask again" in stopped.stderr
+    assert not list(skill.root.glob("derive/*/answer.json"))
+
+
 def test_what_code_still_finds_after_it_was_rejected_is_not_repaired_again(skill):
     limit = requirement("6.2-1", strength="MAY")
     changed = LOCK | {"id": "R2", "rule": "It locks at once."}

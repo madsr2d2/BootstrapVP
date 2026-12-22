@@ -48,7 +48,7 @@ class Derivation(RequirementSet):
 
     def run(self) -> None:
         [chunk] = self.chunks
-        self.answer = self.model.ask("derive", self.markdown, chunk.figures, self.crops)
+        self.answer = self.model.ask("derive", self.markdown, chunk.figures, self.crops, needs="requirements")
         for place, requirement in enumerate(self.answer["requirements"], start=1):
             requirement["id"] = f"R{place}"
         self.unchecked = {r["id"] for r in self.answer["requirements"]}
