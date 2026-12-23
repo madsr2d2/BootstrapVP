@@ -1223,7 +1223,12 @@ function bindPdfPane(card, rerender) {
   if (pdfState.open) bindSourcePanel(card, rerender);
 }
 
+const FILTER_STORE_KEY = `bvp-filters:${location.pathname}`;
 const reqFilters = { kind: "all", scope: "all", status: "all", box: "all", strength: "all", q: "", open: false };
+try { Object.assign(reqFilters, JSON.parse(sessionStorage.getItem(FILTER_STORE_KEY) || "{}")); } catch (_) {}
+function saveReqFilters() {
+  try { sessionStorage.setItem(FILTER_STORE_KEY, JSON.stringify(reqFilters)); } catch (_) {}
+}
 const drawerState = { req: true, ver: true };
 function reqFiltersActive() {
   return ["kind", "scope", "status", "box", "strength"].some((k) => reqFilters[k] !== "all") || Boolean(reqFilters.q.trim());
@@ -1231,6 +1236,7 @@ function reqFiltersActive() {
 function resetReqFilters() {
   reqFilters.kind = reqFilters.scope = reqFilters.status = reqFilters.box = reqFilters.strength = "all";
   reqFilters.q = "";
+  saveReqFilters();
 }
 function matchesQuery(it, q) {
   if (!q) return true;
@@ -1600,6 +1606,7 @@ function render() {
     `</button>${panelHtml}`;
   $("toggle-filters").onclick = () => {
     reqFilters.open = !reqFilters.open;
+    saveReqFilters();
     render();
   };
   if ($("freset")) $("freset").onclick = () => {
@@ -1615,6 +1622,7 @@ function render() {
     }
     fsearch.oninput = () => {
       reqFilters.q = fsearch.value;
+      saveReqFilters();
       deckPos = 0;
       render();
     };
@@ -1623,6 +1631,7 @@ function render() {
     b.onclick = () => {
       const curItem = deck[deckPos];
       reqFilters[b.dataset.fgroup] = b.dataset.fval;
+      saveReqFilters();
       const nextDeck = activeDeck();
       const keep = curItem
         ? nextDeck.findIndex((it) => it.t === curItem.t && it.t.kind.key(it.card) === curItem.t.kind.key(curItem.card))
