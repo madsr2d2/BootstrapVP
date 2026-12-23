@@ -200,7 +200,7 @@ def main(argv: list[str] | None = None) -> int:
     existing_questions = {q.question for q in req_file.question}
     for q in grounded.questions:
         if q.question not in existing_questions:
-            req_file.question.append(KeptQuestion(question=q.question, cites=q.cites))
+            req_file.question.append(KeptQuestion(question=q.question, context=q.context, cites=q.cites))
             existing_questions.add(q.question)
     write_requirements(args.requirements, req_file)
     revision.report(

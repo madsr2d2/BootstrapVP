@@ -273,9 +273,15 @@ class RequirementsFile(BaseModel):
             )
             for p in grounded.permissions
         ]  # fmt: skip
-        answers = {q.question: q.answer for q in self.question if q.answer.strip()}
+        answers = {q.question: (q.answer, q.accepted) for q in self.question if q.answer.strip() or q.accepted}
         self.question = [q for q in self.question if not any(map(lies_in, q.cites))] + [
-            KeptQuestion(question=q.question, cites=q.cites, answer=answers.get(q.question, ""))
+            KeptQuestion(
+                question=q.question,
+                context=q.context,
+                cites=q.cites,
+                answer=answers.get(q.question, ("", False))[0],
+                accepted=answers.get(q.question, ("", False))[1],
+            )
             for q in grounded.questions
         ]
         self.uncited = [u for u in self.uncited if not lies_in(u.sentence)] + [

@@ -666,17 +666,19 @@ def test_runs_at_the_same_time_lose_nothing(deriving):
 
 def test_regrounding_preserves_human_answers_to_open_questions(deriving):
     deriving.chunks(clause("6.2", "The door shall close."))
-    question = {"question": "How fast?", "from": ["6.2-1"]}
+    question = {"question": "How fast?", "context": "Clause 6.2 omits the limit.", "from": ["6.2-1"]}
     deriving.ground(requirement("6.2-1"), questions=[question])
 
     from bvp.mining.requirements import read_requirements, write_requirements
 
     req_file = read_requirements(deriving.requirements)
-    req_file.question[0] = req_file.question[0].model_copy(update={"answer": "Within 5 s."})
+    assert req_file.question[0].context == "Clause 6.2 omits the limit."
+    req_file.question[0] = req_file.question[0].model_copy(update={"answer": "Within 5 s.", "accepted": True})
     write_requirements(deriving.requirements, req_file)
 
     deriving.ground(requirement("6.2-1"), questions=[question])
-    assert read_requirements(deriving.requirements).question[0].answer == "Within 5 s."
+    kept = read_requirements(deriving.requirements).question[0]
+    assert kept.answer == "Within 5 s." and kept.accepted and kept.context == "Clause 6.2 omits the limit."
 
 
 def test_freeze_flag_alone_freezes_existing_requirements_file(deriving):
