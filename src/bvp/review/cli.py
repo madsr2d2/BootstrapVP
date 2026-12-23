@@ -104,8 +104,10 @@ def import_saved(saved: Path, tabs: list[ReviewTab]) -> None:
 def _format_reject_event(event: dict) -> str:
     tab = event.get("tab", "")
     key = event.get("key", "")
+    action = str(event.get("action") or "discuss")
     card = event.get("card") or {}
-    lines = [f"DISCUSS [{tab}] {key}"]
+    tag = "AUTO-ANSWER" if action == "auto_answer" else "DISCUSS"
+    lines = [f"{tag} [{tab}] {key}"]
     for field in (
         "index",
         "name",
@@ -134,7 +136,13 @@ def _format_reject_event(event: dict) -> str:
             label = f"[{c.get('id')}] (p.{c.get('page')})"
             body = str(c.get("text") or "").strip()
             lines.append(f"    {label}: {body}" if body else f"    {label}")
-    lines.append("Prompt the user for what is wrong, discuss until aligned, then apply edits with `bvp review update ...`.")
+    if action == "auto_answer":
+        lines.append(
+            "Draft the best grounded answer from the cited passages and apply it immediately with "
+            "`bvp review update question --index <N> --answer ...` (leave unaccepted for human review; no confirmation turn needed)."
+        )
+    else:
+        lines.append("Prompt the user for what is wrong, discuss until aligned, then apply edits with `bvp review update ...`.")
     return "\n".join(lines)
 
 

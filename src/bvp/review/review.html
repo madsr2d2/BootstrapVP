@@ -105,7 +105,8 @@
   footer.offline { grid-template-columns: 1fr 2fr 1.2fr 1fr; }
   footer button { padding: 14px 0; border-radius: 8px; border: 1px solid var(--line); background: #fff; font-size: 17px; cursor: pointer; }
   #wrong { background: var(--edit); color: #fff; border-color: var(--edit); }
-  #wrong.discussing { background: #fff8c5; color: #5c3d00; border-color: var(--warn); font-weight: 600; }
+  #wrong.discussing, #auto-answer.discussing { background: #fff8c5; color: #5c3d00; border-color: var(--warn); font-weight: 600; }
+  #auto-answer { background: #fff; color: var(--edit); border-color: var(--edit); }
   #save { display: none; }
   #msg { position: fixed; left: 12px; right: 12px; bottom: 112px; z-index: 4; padding: 10px; border-radius: 6px;
          background: #1f2328; color: #fff; display: none; }
@@ -190,6 +191,7 @@
   <footer id="footer">
     <button id="prev" type="button" aria-label="Previous">◀</button>
     <button id="wrong" type="button">💬 Discuss with agent</button>
+    <button id="auto-answer" type="button" hidden>✨ Auto-answer</button>
     <button id="save" type="button">Save verdicts</button>
     <button id="next" type="button" aria-label="Next">▶</button>
   </footer>
@@ -1645,6 +1647,9 @@ function render() {
   if (!deck.length) {
     $("wrong").className = "";
     $("wrong").textContent = "💬 Discuss with agent";
+    $("auto-answer").hidden = true;
+    $("auto-answer").className = "";
+    $("auto-answer").textContent = "✨ Auto-answer";
     main.className = "";
     main.innerHTML = totalAll
       ? `<div class="done"><h2>No items match these filters</h2><p><button type="button" id="empty-reset" class="freset" style="font-size:15px">Reset filters</button></p></div>`
@@ -1666,15 +1671,20 @@ function render() {
   }
   main.className = kind.wide ? (pdfState.open ? "wide" : "full") : "";
   const isDiscussing = Boolean(discussing && discussing.tab === kind.id && String(discussing.key) === cardKey);
+  const discussAction = isDiscussing ? (discussing.action || "discuss") : null;
   const discussBtn = $("wrong");
+  const autoBtn = $("auto-answer");
   const shortId = kind.id === "requirements" ? card.id : kind.id === "questions" ? `Q${card.index}` : "this item";
-  discussBtn.className = isDiscussing ? "discussing" : "";
-  discussBtn.textContent = isDiscussing ? `💬 Discussing ${shortId} in terminal…` : "💬 Discuss with agent";
+  discussBtn.className = discussAction === "discuss" ? "discussing" : "";
+  discussBtn.textContent = discussAction === "discuss" ? `💬 Discussing ${shortId} in terminal…` : "💬 Discuss with agent";
+  autoBtn.hidden = kind.id !== "questions";
+  autoBtn.className = discussAction === "auto_answer" ? "discussing" : "";
+  autoBtn.textContent = discussAction === "auto_answer" ? `✨ Auto-answering ${shortId}…` : "✨ Auto-answer";
   main.innerHTML = kind.html(card, tab.verdict(card), tab.status(card), `${deckPos + 1} of ${deck.length} shown`);
   kind.bind(card);
 }
 
-async function requestReject(card) {
+async function requestReject(card, action = "discuss") {
   if (!tab.served) {
     flash("Start `bvp review --serve` to discuss rejections live with your agent.");
     return;
@@ -1687,13 +1697,13 @@ async function requestReject(card) {
   const response = await fetch("api/reject", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ tab: tab.kind.id, key, card: sent }),
+    body: JSON.stringify({ tab: tab.kind.id, key, action, card: sent }),
   }).catch(() => null);
   if (!response || !response.ok) {
     flash("Could not reach the review server.");
     return;
   }
-  discussing = { tab: tab.kind.id, key };
+  discussing = { tab: tab.kind.id, key, action };
   render();
 }
 
@@ -1751,7 +1761,8 @@ function step(by) {
   window.scrollTo(0, 0);
 }
 
-$("wrong").onclick = () => { const card = tab.card(); if (card) requestReject(card); };
+$("wrong").onclick = () => { const card = tab.card(); if (card) requestReject(card, "discuss"); };
+$("auto-answer").onclick = () => { const card = tab.card(); if (card) requestReject(card, "auto_answer"); };
 $("prev").onclick = () => step(-1);
 $("next").onclick = () => step(1);
 $("save").onclick = () => { tab.save(); render(); };

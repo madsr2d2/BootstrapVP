@@ -260,7 +260,7 @@ def test_live_reject_wakes_waiter_and_refresh_updates_cards(tmp_path, capsys):
         # GET /api/cards reflects the active discussion state.
         with urllib.request.urlopen(f"{base}/api/cards") as resp:
             snapshot = json.loads(resp.read().decode())
-        assert snapshot["discussing"] == {"tab": "requirements", "key": "R1"}
+        assert snapshot["discussing"] == {"tab": "requirements", "key": "R1", "action": "discuss"}
 
         # Accepting a DIFFERENT requirement does not clear discussing state for R1.
         status, _ = _post_json(
@@ -270,7 +270,7 @@ def test_live_reject_wakes_waiter_and_refresh_updates_cards(tmp_path, capsys):
         assert status == 200
         with urllib.request.urlopen(f"{base}/api/cards") as resp:
             still_discussing = json.loads(resp.read().decode())
-        assert still_discussing["discussing"] == {"tab": "requirements", "key": "R1"}
+        assert still_discussing["discussing"] == {"tab": "requirements", "key": "R1", "action": "discuss"}
 
         # Run guarded CLI update -> updates TOML, refreshes server, and clears discussing state.
         rc = review_main([
@@ -444,12 +444,12 @@ def test_scope_is_orthogonal_to_status_in_cli_and_http(tmp_path):
     try:
         base = f"http://127.0.0.1:{port}"
         # Toggling scope on R1 while discussing R1 must NOT clear discussing state.
-        status, _ = _post_json(f"{base}/api/reject", {"tab": "requirements", "key": "R1"})
+        status, _ = _post_json(f"{base}/api/reject", {"tab": "requirements", "key": "R1", "action": "discuss"})
         assert status == 200
         status, _ = _post_json(f"{base}/api/verdicts/requirements", {"id": "R1", "scope": "out_of_scope"})
         assert status == 200
         with urllib.request.urlopen(f"{base}/api/cards") as resp:
-            assert json.loads(resp.read().decode())["discussing"] == {"tab": "requirements", "key": "R1"}
+            assert json.loads(resp.read().decode())["discussing"] == {"tab": "requirements", "key": "R1", "action": "discuss"}
         mid = read_requirements(req_path)
         assert mid.requirement[0].status == "needs_review"
         assert mid.requirement[0].scope == "out_of_scope"
@@ -488,5 +488,39 @@ def test_format_reject_event_includes_index_and_citation_text():
             },
         }
     )
+    assert "DISCUSS [questions] Is X required?" in out
     assert "index: 6" in out
     assert "[6.1-2] (p.12): The device shall do Y." in out
+
+    auto = _format_reject_event(
+        {
+            "tab": "questions",
+            "key": "Is X required?",
+            "action": "auto_answer",
+            "card": {"index": 6, "question": "Is X required?"},
+        }
+    )
+    assert "AUTO-ANSWER [questions] Is X required?" in auto
+    assert "no confirmation turn needed" in auto
+
+
+def test_update_question_accept_flag_and_requeue(tmp_path):
+    from bvp.review.server import _LiveState
+    from bvp.review.update import update_question
+
+    req_path, _, _ = _setup_workspace(tmp_path)
+    update_question(req_path, index=1, answer="Yes, within 5 ms.", accept=True)
+    saved = read_requirements(req_path)
+    assert saved.question[0].answer == "Yes, within 5 ms."
+    assert saved.question[0].accepted is True
+
+    # Empty answer never marks accepted even with accept=True.
+    update_question(req_path, index=1, answer="", accept=True)
+    assert read_requirements(req_path).question[0].accepted is False
+
+    state = _LiveState()
+    state.push_reject("questions", "Q1", {"index": 1}, action="auto_answer")
+    ev = state.next_agent_event(timeout=1)
+    assert ev is not None and ev["action"] == "auto_answer"
+    state.requeue_agent_event(ev)
+    assert state.next_agent_event(timeout=1) == ev

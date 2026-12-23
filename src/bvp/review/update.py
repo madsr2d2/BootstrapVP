@@ -410,6 +410,7 @@ def update_question(
     answer: str,
     index: int | None = None,
     question: str | None = None,
+    accept: bool = False,
 ) -> str:
     """Record a discussed answer for one Open Question in ``requirements.toml``."""
     if (index is None) == (question is None):
@@ -427,8 +428,9 @@ def update_question(
             if idx is None:
                 raise ValueError(f"Open Question not found: {question!r}")
 
+        cleaned = answer.strip()
         req_file.question[idx] = req_file.question[idx].model_copy(
-            update={"answer": answer.strip(), "accepted": False}
+            update={"answer": cleaned, "accepted": bool(accept and cleaned)}
         )
         _commit_requirements(req_path, req_file)
         return req_file.question[idx].question
@@ -577,6 +579,7 @@ def main(argv: list[str] | None = None) -> int:
     p_q.add_argument("--index", type=int, help="1-based question index")
     p_q.add_argument("--question", help="Exact question text")
     p_q.add_argument("--answer", required=True, help="Agreed answer (empty string clears)")
+    p_q.add_argument("--accept", action="store_true", help="Also mark the question accepted")
     p_q.add_argument("--requirements", type=Path, default=ws.requirements)
 
     p_tbl = sub.add_parser("table", help="Write a validated Table proposal for human acceptance")
@@ -658,7 +661,11 @@ def main(argv: list[str] | None = None) -> int:
             print(f"Set scope={target_scope} on {', '.join(r.id for r in changed)}.")
         elif args.kind == "question":
             q_text = update_question(
-                args.requirements, answer=args.answer, index=args.index, question=args.question
+                args.requirements,
+                answer=args.answer,
+                index=args.index,
+                question=args.question,
+                accept=args.accept,
             )
             print(f"Updated Open Question: {q_text[:80]}")
         elif args.kind == "table":

@@ -75,10 +75,14 @@ class _LiveState:
                 return True
             return False
 
-    def push_reject(self, tab_id: str, key: str, card: dict | None = None) -> None:
+    def push_reject(
+        self, tab_id: str, key: str, card: dict | None = None, *, action: str = "discuss"
+    ) -> None:
         with self.cond:
-            self.discussing = {"tab": tab_id, "key": key}
-            self.agent_events.append({"event": "reject", "tab": tab_id, "key": key, "card": card or {}})
+            self.discussing = {"tab": tab_id, "key": key, "action": action}
+            self.agent_events.append(
+                {"event": "reject", "tab": tab_id, "key": key, "action": action, "card": card or {}}
+            )
             self.version += 1
             self.cond.notify_all()
 
@@ -120,6 +124,12 @@ class _LiveState:
             if self.agent_events:
                 return self.agent_events.popleft()
             return None
+
+    def requeue_agent_event(self, event: dict) -> None:
+        """Put an undelivered event back at the front when a stale waiter disconnects."""
+        with self.cond:
+            self.agent_events.appendleft(event)
+            self.cond.notify_all()
 
     def close(self) -> None:
         with self.cond:
@@ -234,7 +244,10 @@ class _ReviewHandler(SimpleHTTPRequestHandler):
             if event is None:
                 self._reply(204, "")
             else:
-                self._reply(200, json.dumps(event), "application/json")
+                try:
+                    self._reply(200, json.dumps(event), "application/json")
+                except (BrokenPipeError, ConnectionResetError):
+                    self.state.requeue_agent_event(event)
         elif path == "/spec.pdf" and self.pdf is not None and self.pdf.exists():
             self._reply_bytes(200, self.pdf.read_bytes(), "application/pdf", cache="private, max-age=300")
         elif (match := _PAGE_API.match(path)) and self.pdf is not None and self.pdf.exists():
@@ -302,7 +315,8 @@ class _ReviewHandler(SimpleHTTPRequestHandler):
                 self._reply(400, "reject requires a valid tab and key")
                 return
             card = payload.get("card") if isinstance(payload.get("card"), dict) else {}
-            self.state.push_reject(tab_id, key, card)
+            action = str(payload.get("action") or "discuss").strip() or "discuss"
+            self.state.push_reject(tab_id, key, card, action=action)
             self._reply(200, "queued")
             return
         tab = self._tab()
