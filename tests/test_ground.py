@@ -682,3 +682,5 @@ def test_freeze_flag_alone_freezes_existing_requirements_file(deriving):
 
     assert main(["--freeze", "--requirements", str(deriving.requirements)]) == 0
     assert deriving.file()["frozen"] is True
+    bak = deriving.requirements.with_suffix(".toml.bak")
+    assert bak.exists() and "frozen = false" in bak.read_text()

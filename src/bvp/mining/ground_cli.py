@@ -12,12 +12,9 @@ licensed text and stay local (ADR 0001); the metrics are counts only.
 from __future__ import annotations
 
 import argparse
-import fcntl
 import json
-import os
 import sys
-from collections.abc import Iterable, Iterator
-from contextlib import contextmanager
+from collections.abc import Iterable
 from pathlib import Path
 from typing import get_args
 
@@ -31,6 +28,7 @@ from bvp.mining.requirements import (
     RequirementsFile,
     Status,
     read_requirements,
+    requirements_lock,
     write_requirements,
 )
 from bvp.mining.sources import (
@@ -71,7 +69,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.answer is None:
         if args.freeze and not args.check and not args.of:
             try:
-                with _alone(args.requirements.parent):
+                with requirements_lock(args.requirements):
                     if not args.requirements.exists():
                         raise ValueError(f"no requirements file at {args.requirements}")
                     requirements = read_requirements(args.requirements)
@@ -102,7 +100,7 @@ def main(argv: list[str] | None = None) -> int:
             _report(grounded, findings, args.findings)
             return 0
         ws.ensure_gitignore_for(args.requirements, args.findings, args.metrics)
-        with _alone(args.requirements.parent):
+        with requirements_lock(args.requirements):
             requirements = read_requirements(args.requirements)
             everything = Citable(list(chunks.values()), vocabulary)
             ids, notes = requirements.replace(
@@ -177,18 +175,6 @@ def _read_answer(path: Path) -> dict[str, object]:
         raise ValueError(f"{path} is not a JSON object with requirements")
     json.dumps(answer, ensure_ascii=False).encode()  # half a surrogate pair fits no file
     return answer
-
-
-@contextmanager
-def _alone(directory: Path) -> Iterator[None]:
-    """Wait for any other run on the files in ``directory``: each run rewrites them whole."""
-    directory.mkdir(parents=True, exist_ok=True)
-    descriptor = os.open(directory, os.O_RDONLY)
-    try:
-        fcntl.flock(descriptor, fcntl.LOCK_EX)
-        yield
-    finally:
-        os.close(descriptor)
 
 
 def _report(grounded: GroundedSet, findings: list[Finding], path: Path) -> None:

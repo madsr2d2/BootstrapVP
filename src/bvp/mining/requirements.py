@@ -7,6 +7,7 @@ Requirements it keeps the bare Permissions, the open questions, and why a senten
 
 from __future__ import annotations
 
+import fcntl
 import json
 import math
 import os
@@ -14,7 +15,8 @@ import re
 import threading
 import tomllib
 from collections import Counter
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from difflib import SequenceMatcher
 from itertools import product
 from pathlib import Path
@@ -378,6 +380,18 @@ def _update(old: Requirement, new: GroundedRequirement, notes: list[tuple[str, s
     )
 
 
+@contextmanager
+def requirements_lock(path: Path) -> Iterator[None]:
+    """Serialize read-modify-write access to ``path`` across processes and threads."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    descriptor = os.open(path.parent, os.O_RDONLY)
+    try:
+        fcntl.flock(descriptor, fcntl.LOCK_EX)
+        yield
+    finally:
+        os.close(descriptor)
+
+
 def read_requirements(path: Path) -> RequirementsFile:
     """The file's Requirements, none if there is no file; ``ValueError`` if an edit broke it."""
     if not path.exists():
@@ -424,6 +438,10 @@ def write_requirements(path: Path, requirements: RequirementsFile) -> None:
         for item in items:
             parts.append(_table(heading, item.model_dump(by_alias=True)))
     path.parent.mkdir(parents=True, exist_ok=True)
+    if path.exists():
+        bak_tmp = path.with_name(f".{path.name}.{os.getpid()}.{threading.get_ident()}.bak.tmp")
+        bak_tmp.write_bytes(path.read_bytes())
+        bak_tmp.replace(path.with_suffix(path.suffix + ".bak"))
     whole = path.with_name(f".{path.name}.{os.getpid()}.{threading.get_ident()}.tmp")
     whole.write_text("\n".join(parts), encoding="utf-8")
     whole.replace(path)

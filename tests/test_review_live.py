@@ -262,17 +262,6 @@ def test_live_reject_wakes_waiter_and_refresh_updates_cards(tmp_path, capsys):
             snapshot = json.loads(resp.read().decode())
         assert snapshot["discussing"] == {"tab": "requirements", "key": "R1"}
 
-        # Run guarded CLI update -> updates TOML + notifies server refresh.
-        rc = review_main([
-            "update", "--port", str(port), "requirement", "R1",
-            "--requirements", str(req_path), "--chunks", str(chunks), "--conversion", str(conv),
-            "--json", json.dumps({"rule": "The door closes in 4 s."}),
-        ])
-        assert rc == 0
-        with urllib.request.urlopen(f"{base}/api/cards") as resp:
-            updated = json.loads(resp.read().decode())
-        assert updated["cards"]["requirements"][0]["rule"] == "The door closes in 4 s."
-
         # Accepting a DIFFERENT requirement does not clear discussing state for R1.
         status, _ = _post_json(
             f"{base}/api/verdicts/requirements",
@@ -282,6 +271,18 @@ def test_live_reject_wakes_waiter_and_refresh_updates_cards(tmp_path, capsys):
         with urllib.request.urlopen(f"{base}/api/cards") as resp:
             still_discussing = json.loads(resp.read().decode())
         assert still_discussing["discussing"] == {"tab": "requirements", "key": "R1"}
+
+        # Run guarded CLI update -> updates TOML, refreshes server, and clears discussing state.
+        rc = review_main([
+            "update", "--port", str(port), "requirement", "R1",
+            "--requirements", str(req_path), "--chunks", str(chunks), "--conversion", str(conv),
+            "--json", json.dumps({"rule": "The door closes in 4 s."}),
+        ])
+        assert rc == 0
+        with urllib.request.urlopen(f"{base}/api/cards") as resp:
+            updated = json.loads(resp.read().decode())
+        assert updated["cards"]["requirements"][0]["rule"] == "The door closes in 4 s."
+        assert updated["discussing"] is None
 
         # SSE /api/events receives a refresh push when POST /api/refresh is called.
         sse_lines: list[str] = []
@@ -459,6 +460,14 @@ def test_scope_is_orthogonal_to_status_in_cli_and_http(tmp_path):
         final = read_requirements(req_path)
         assert final.requirement[0].status == "accepted"
         assert final.requirement[0].scope == "out_of_scope"
+
+        # Agent-driven /api/refresh clears active discussing state.
+        status, _ = _post_json(f"{base}/api/reject", {"tab": "requirements", "key": "R2"})
+        assert status == 200
+        status, _ = _post_json(f"{base}/api/refresh", {})
+        assert status == 200
+        with urllib.request.urlopen(f"{base}/api/cards") as resp:
+            assert json.loads(resp.read().decode())["discussing"] is None
     finally:
         server.shutdown()
         server.server_close()

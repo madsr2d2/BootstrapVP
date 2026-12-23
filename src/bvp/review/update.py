@@ -51,6 +51,7 @@ from bvp.mining.requirements import (
     Scope,
     describe,
     read_requirements,
+    requirements_lock,
     write_requirements,
 )
 from bvp.mining.sources import sync_sources
@@ -182,71 +183,72 @@ def update_requirement(
     """Apply a guarded update or permanent rejection to one Requirement."""
     if (patch is None) == (reject_reason is None):
         raise ValueError("Provide either a field patch or a rejection reason, not both.")
-    req_file = _read_existing(req_path)
-    idx = next((i for i, r in enumerate(req_file.requirement) if r.id == req_id), None)
-    if idx is None:
-        raise ValueError(f"Requirement {req_id!r} not found in {req_path}")
-    existing = req_file.requirement[idx]
+    with requirements_lock(req_path):
+        req_file = _read_existing(req_path)
+        idx = next((i for i, r in enumerate(req_file.requirement) if r.id == req_id), None)
+        if idx is None:
+            raise ValueError(f"Requirement {req_id!r} not found in {req_path}")
+        existing = req_file.requirement[idx]
 
-    if reject_reason is not None:
-        reason = reject_reason.strip()
-        if not reason:
-            raise ValueError("Rejection reason must not be empty.")
-        updated = existing.model_copy(
-            update={
-                "status": "rejected",
-                "rejection_reason": reason,
-                "review_note": "",
-                "stale_sources": [],
-            }
-        )
-        stale: dict[str, list[str]] = {}
-        try:
-            citable = _load_citable(chunks_dir, conversion_dir)
-        except ValueError:
-            citable = None
-        if citable is not None:
-            stale = sync_sources(req_file, citable.fingerprints)
-            stale.pop(existing.id, None)
-            updated = updated.model_copy(
+        if reject_reason is not None:
+            reason = reject_reason.strip()
+            if not reason:
+                raise ValueError("Rejection reason must not be empty.")
+            updated = existing.model_copy(
                 update={
-                    "source_fingerprints": {
-                        cited: citable.fingerprints.get(cited, "")
-                        for cited in existing.cites
-                    }
+                    "status": "rejected",
+                    "rejection_reason": reason,
+                    "review_note": "",
+                    "stale_sources": [],
                 }
             )
+            stale: dict[str, list[str]] = {}
+            try:
+                citable = _load_citable(chunks_dir, conversion_dir)
+            except ValueError:
+                citable = None
+            if citable is not None:
+                stale = sync_sources(req_file, citable.fingerprints)
+                stale.pop(existing.id, None)
+                updated = updated.model_copy(
+                    update={
+                        "source_fingerprints": {
+                            cited: citable.fingerprints.get(cited, "")
+                            for cited in existing.cites
+                        }
+                    }
+                )
+            req_file.requirement[idx] = updated
+            _commit_requirements(req_path, req_file)
+            return updated, _stale_warnings(stale)
+
+        assert patch is not None
+        clean_patch = _normalize_patch(patch)
+        if not clean_patch:
+            raise ValueError("Patch must contain at least one field to update.")
+        base = existing.model_dump(
+            by_alias=True, exclude=set(_PROTECTED_REQ_FIELDS)
+        )
+        citable = _load_citable(chunks_dir, conversion_dir)
+        gr, warnings = _ground_one(req_id, base | clean_patch, citable)
+
+        stale = sync_sources(req_file, citable.fingerprints)
+        stale.pop(existing.id, None)
+        warnings += _stale_warnings(stale)
+        updated = Requirement(
+            id=existing.id,
+            pages=gr.pages,
+            status="needs_review",
+            rejection_reason="",
+            review_note="",
+            scope=existing.scope,
+            scope_reason=existing.scope_reason,
+            source_fingerprints=gr.source_fingerprints,
+            **gr.requirement.model_dump(),
+        )
         req_file.requirement[idx] = updated
         _commit_requirements(req_path, req_file)
-        return updated, _stale_warnings(stale)
-
-    assert patch is not None
-    clean_patch = _normalize_patch(patch)
-    if not clean_patch:
-        raise ValueError("Patch must contain at least one field to update.")
-    base = existing.model_dump(
-        by_alias=True, exclude=set(_PROTECTED_REQ_FIELDS)
-    )
-    citable = _load_citable(chunks_dir, conversion_dir)
-    gr, warnings = _ground_one(req_id, base | clean_patch, citable)
-
-    stale = sync_sources(req_file, citable.fingerprints)
-    stale.pop(existing.id, None)
-    warnings += _stale_warnings(stale)
-    updated = Requirement(
-        id=existing.id,
-        pages=gr.pages,
-        status="needs_review",
-        rejection_reason="",
-        review_note="",
-        scope=existing.scope,
-        scope_reason=existing.scope_reason,
-        source_fingerprints=gr.source_fingerprints,
-        **gr.requirement.model_dump(),
-    )
-    req_file.requirement[idx] = updated
-    _commit_requirements(req_path, req_file)
-    return updated, warnings
+        return updated, warnings
 
 
 def add_requirement(
@@ -257,29 +259,30 @@ def add_requirement(
     conversion_dir: Path = DEFAULT_CONVERSION,
 ) -> tuple[Requirement, list[str]]:
     """Add one newly authored Requirement, grounded and numbered per ``frozen``."""
-    req_file = _read_existing(req_path)
-    clean = _normalize_patch(data)
-    citable = _load_citable(chunks_dir, conversion_dir)
-    temp_id = f"R{req_file.last_number + 1}"
-    gr, warnings = _ground_one(temp_id, clean, citable)
+    with requirements_lock(req_path):
+        req_file = _read_existing(req_path)
+        clean = _normalize_patch(data)
+        citable = _load_citable(chunks_dir, conversion_dir)
+        temp_id = f"R{req_file.last_number + 1}"
+        gr, warnings = _ground_one(temp_id, clean, citable)
 
-    stale = sync_sources(req_file, citable.fingerprints)
-    req_file.last_number += 1
-    added = Requirement(
-        id=temp_id,
-        pages=gr.pages,
-        status="needs_review",
-        rejection_reason="",
-        review_note="",
-        source_fingerprints=gr.source_fingerprints,
-        **gr.requirement.model_dump(),
-    )
-    req_file.requirement.append(added)
-    renamed = _commit_requirements(req_path, req_file, clause_of=citable.clause_of, renumber=True)
-    final_id = renamed.get(temp_id, temp_id)
-    final = next(r for r in req_file.requirement if r.id == final_id)
-    warnings += _stale_warnings(stale, renamed)
-    return final, warnings
+        stale = sync_sources(req_file, citable.fingerprints)
+        req_file.last_number += 1
+        added = Requirement(
+            id=temp_id,
+            pages=gr.pages,
+            status="needs_review",
+            rejection_reason="",
+            review_note="",
+            source_fingerprints=gr.source_fingerprints,
+            **gr.requirement.model_dump(),
+        )
+        req_file.requirement.append(added)
+        renamed = _commit_requirements(req_path, req_file, clause_of=citable.clause_of, renumber=True)
+        final_id = renamed.get(temp_id, temp_id)
+        final = next(r for r in req_file.requirement if r.id == final_id)
+        warnings += _stale_warnings(stale, renamed)
+        return final, warnings
 
 
 def merge_requirements(
@@ -298,52 +301,53 @@ def merge_requirements(
     if keep_id in unique_drops:
         raise ValueError(f"Cannot merge {keep_id} into itself.")
 
-    req_file = _read_existing(req_path)
-    by_id = {r.id: r for r in req_file.requirement}
-    for rid in [keep_id, *unique_drops]:
-        if rid not in by_id:
-            raise ValueError(f"Requirement {rid!r} not found in {req_path}")
+    with requirements_lock(req_path):
+        req_file = _read_existing(req_path)
+        by_id = {r.id: r for r in req_file.requirement}
+        for rid in [keep_id, *unique_drops]:
+            if rid not in by_id:
+                raise ValueError(f"Requirement {rid!r} not found in {req_path}")
 
-    clean_patch = _normalize_patch(patch)
-    kept = by_id[keep_id]
-    base = kept.model_dump(by_alias=True, exclude=set(_PROTECTED_REQ_FIELDS))
-    if "from" not in clean_patch:
-        merged_cites = list(dict.fromkeys([*kept.cites, *(c for d in unique_drops for c in by_id[d].cites)]))
-        base["from"] = merged_cites
+        clean_patch = _normalize_patch(patch)
+        kept = by_id[keep_id]
+        base = kept.model_dump(by_alias=True, exclude=set(_PROTECTED_REQ_FIELDS))
+        if "from" not in clean_patch:
+            merged_cites = list(dict.fromkeys([*kept.cites, *(c for d in unique_drops for c in by_id[d].cites)]))
+            base["from"] = merged_cites
 
-    citable = _load_citable(chunks_dir, conversion_dir)
-    gr, warnings = _ground_one(keep_id, base | clean_patch, citable)
+        citable = _load_citable(chunks_dir, conversion_dir)
+        gr, warnings = _ground_one(keep_id, base | clean_patch, citable)
 
-    stale = sync_sources(req_file, citable.fingerprints)
-    stale.pop(keep_id, None)
-    merged = Requirement(
-        id=keep_id,
-        pages=gr.pages,
-        status="needs_review",
-        rejection_reason="",
-        review_note="",
-        scope=kept.scope,
-        scope_reason=kept.scope_reason,
-        source_fingerprints=gr.source_fingerprints,
-        **gr.requirement.model_dump(),
-    )
-    drop_set = set(unique_drops)
-    req_file.requirement = [
-        merged if r.id == keep_id else r
-        for r in req_file.requirement
-        if r.id not in drop_set
-    ]
-    req_file.permission = [
-        p.model_copy(
-            update={"requirements": list(dict.fromkeys(keep_id if i in drop_set else i for i in p.requirements))}
+        stale = sync_sources(req_file, citable.fingerprints)
+        stale.pop(keep_id, None)
+        merged = Requirement(
+            id=keep_id,
+            pages=gr.pages,
+            status="needs_review",
+            rejection_reason="",
+            review_note="",
+            scope=kept.scope,
+            scope_reason=kept.scope_reason,
+            source_fingerprints=gr.source_fingerprints,
+            **gr.requirement.model_dump(),
         )
-        for p in req_file.permission
-    ]
-    renamed = _commit_requirements(req_path, req_file, clause_of=citable.clause_of, renumber=True)
-    final_id = renamed.get(keep_id, keep_id)
-    final = next(r for r in req_file.requirement if r.id == final_id)
-    warnings += _stale_warnings(stale, renamed)
-    return final, warnings
+        drop_set = set(unique_drops)
+        req_file.requirement = [
+            merged if r.id == keep_id else r
+            for r in req_file.requirement
+            if r.id not in drop_set
+        ]
+        req_file.permission = [
+            p.model_copy(
+                update={"requirements": list(dict.fromkeys(keep_id if i in drop_set else i for i in p.requirements))}
+            )
+            for p in req_file.permission
+        ]
+        renamed = _commit_requirements(req_path, req_file, clause_of=citable.clause_of, renumber=True)
+        final_id = renamed.get(keep_id, keep_id)
+        final = next(r for r in req_file.requirement if r.id == final_id)
+        warnings += _stale_warnings(stale, renamed)
+        return final, warnings
 
 
 def delete_requirement(
@@ -354,19 +358,20 @@ def delete_requirement(
     conversion_dir: Path = DEFAULT_CONVERSION,
 ) -> dict[str, str]:
     """Delete one Requirement, pruning Permission refs and renumbering per ``frozen``."""
-    req_file = _read_existing(req_path)
-    if not any(r.id == req_id for r in req_file.requirement):
-        raise ValueError(f"Requirement {req_id!r} not found in {req_path}")
+    with requirements_lock(req_path):
+        req_file = _read_existing(req_path)
+        if not any(r.id == req_id for r in req_file.requirement):
+            raise ValueError(f"Requirement {req_id!r} not found in {req_path}")
 
-    req_file.requirement = [r for r in req_file.requirement if r.id != req_id]
-    req_file.permission = [
-        p.model_copy(update={"requirements": [i for i in p.requirements if i != req_id]})
-        for p in req_file.permission
-    ]
-    clause_of: ClauseOf | None = None
-    if not req_file.frozen:
-        clause_of = _load_citable(chunks_dir, conversion_dir).clause_of
-    return _commit_requirements(req_path, req_file, clause_of=clause_of, renumber=True)
+        req_file.requirement = [r for r in req_file.requirement if r.id != req_id]
+        req_file.permission = [
+            p.model_copy(update={"requirements": [i for i in p.requirements if i != req_id]})
+            for p in req_file.permission
+        ]
+        clause_of: ClauseOf | None = None
+        if not req_file.frozen:
+            clause_of = _load_citable(chunks_dir, conversion_dir).clause_of
+        return _commit_requirements(req_path, req_file, clause_of=clause_of, renumber=True)
 
 
 def set_requirement_scope(
@@ -379,23 +384,24 @@ def set_requirement_scope(
     """Mark one or more Requirements as ``in_scope`` or ``out_of_scope`` without touching ``status``."""
     if not req_ids:
         raise ValueError("Provide at least one Requirement ID.")
-    req_file = _read_existing(req_path)
-    by_id = {r.id: i for i, r in enumerate(req_file.requirement)}
-    for rid in req_ids:
-        if rid not in by_id:
-            raise ValueError(f"Requirement {rid!r} not found in {req_path}")
+    with requirements_lock(req_path):
+        req_file = _read_existing(req_path)
+        by_id = {r.id: i for i, r in enumerate(req_file.requirement)}
+        for rid in req_ids:
+            if rid not in by_id:
+                raise ValueError(f"Requirement {rid!r} not found in {req_path}")
 
-    cleaned_reason = reason.strip()
-    updated: list[Requirement] = []
-    for rid in dict.fromkeys(req_ids):
-        idx = by_id[rid]
-        req = req_file.requirement[idx].model_copy(
-            update={"scope": scope, "scope_reason": cleaned_reason}
-        )
-        req_file.requirement[idx] = req
-        updated.append(req)
-    _commit_requirements(req_path, req_file)
-    return updated
+        cleaned_reason = reason.strip()
+        updated: list[Requirement] = []
+        for rid in dict.fromkeys(req_ids):
+            idx = by_id[rid]
+            req = req_file.requirement[idx].model_copy(
+                update={"scope": scope, "scope_reason": cleaned_reason}
+            )
+            req_file.requirement[idx] = req
+            updated.append(req)
+        _commit_requirements(req_path, req_file)
+        return updated
 
 
 def update_question(
@@ -406,25 +412,26 @@ def update_question(
     question: str | None = None,
 ) -> str:
     """Record a discussed answer for one Open Question in ``requirements.toml``."""
-    req_file = _read_existing(req_path)
     if (index is None) == (question is None):
         raise ValueError("Provide either --index (1-based) or --question.")
+    with requirements_lock(req_path):
+        req_file = _read_existing(req_path)
 
-    if index is not None:
-        if not 1 <= index <= len(req_file.question):
-            raise ValueError(f"Question index {index} out of range (1..{len(req_file.question)}).")
-        idx = index - 1
-    else:
-        assert question is not None
-        idx = next((i for i, q in enumerate(req_file.question) if q.question == question), None)
-        if idx is None:
-            raise ValueError(f"Open Question not found: {question!r}")
+        if index is not None:
+            if not 1 <= index <= len(req_file.question):
+                raise ValueError(f"Question index {index} out of range (1..{len(req_file.question)}).")
+            idx = index - 1
+        else:
+            assert question is not None
+            idx = next((i for i, q in enumerate(req_file.question) if q.question == question), None)
+            if idx is None:
+                raise ValueError(f"Open Question not found: {question!r}")
 
-    req_file.question[idx] = req_file.question[idx].model_copy(
-        update={"answer": answer.strip(), "accepted": False}
-    )
-    _commit_requirements(req_path, req_file)
-    return req_file.question[idx].question
+        req_file.question[idx] = req_file.question[idx].model_copy(
+            update={"answer": answer.strip(), "accepted": False}
+        )
+        _commit_requirements(req_path, req_file)
+        return req_file.question[idx].question
 
 
 def propose_table(

@@ -103,6 +103,7 @@ class _LiveState:
 
     def bump_refresh(self) -> int:
         with self.cond:
+            self.discussing = None
             self._mtimes = self._snapshot_mtimes()
             self.version += 1
             self.cond.notify_all()

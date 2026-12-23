@@ -18,7 +18,7 @@ from bvp.conversion.formula_review import RegisteredFormula
 from bvp.conversion.specification_profile import figure_order
 from bvp.conversion.table_registry import RegisteredTable
 from bvp.conversion.traceability import Miss
-from bvp.mining.requirements import Scope, Status, read_requirements, write_requirements
+from bvp.mining.requirements import Scope, Status, read_requirements, requirements_lock, write_requirements
 
 
 class RefusedVerdict(Exception):
@@ -170,48 +170,49 @@ def requirement_tab(
         return any(r.id == verdict.id for r in read_requirements(path).requirement)
 
     def record(verdict: RequirementVerdict) -> None:
-        file = read_requirements(path)
-        for index, requirement in enumerate(file.requirement):
-            if requirement.id == verdict.id:
-                updates: dict[str, object] = {}
-                accepting = verdict.status == "accepted" and requirement.status != "accepted"
-                if accepting and unverified_sources and (left := unverified_sources(requirement.cites)):
-                    raise RefusedVerdict(
-                        f"{requirement.id} cites sources not verified yet: {', '.join(left)}. "
-                        "Verify them on its card first."
-                    )
-                if verdict.status is not None:
-                    updates |= {
-                        "status": verdict.status,
-                        "rejection_reason": verdict.rejection_reason.strip(),
-                        "review_note": verdict.review_note.strip(),
-                    }
-                    # A scope toggle resends the current status; only a new final decision
-                    # (accept or reject) clears the stale-source warning.
-                    if verdict.status in ("accepted", "rejected") and verdict.status != requirement.status:
-                        current_map = current()
-                        if current_map is not None:
-                            updates["source_fingerprints"] = {
-                                cited: current_map.get(cited, "") for cited in requirement.cites
-                            }
-                            if verdict.status == "rejected":
+        with requirements_lock(path):
+            file = read_requirements(path)
+            for index, requirement in enumerate(file.requirement):
+                if requirement.id == verdict.id:
+                    updates: dict[str, object] = {}
+                    accepting = verdict.status == "accepted" and requirement.status != "accepted"
+                    if accepting and unverified_sources and (left := unverified_sources(requirement.cites)):
+                        raise RefusedVerdict(
+                            f"{requirement.id} cites sources not verified yet: {', '.join(left)}. "
+                            "Verify them on its card first."
+                        )
+                    if verdict.status is not None:
+                        updates |= {
+                            "status": verdict.status,
+                            "rejection_reason": verdict.rejection_reason.strip(),
+                            "review_note": verdict.review_note.strip(),
+                        }
+                        # A scope toggle resends the current status; only a new final decision
+                        # (accept or reject) clears the stale-source warning.
+                        if verdict.status in ("accepted", "rejected") and verdict.status != requirement.status:
+                            current_map = current()
+                            if current_map is not None:
+                                updates["source_fingerprints"] = {
+                                    cited: current_map.get(cited, "") for cited in requirement.cites
+                                }
+                                if verdict.status == "rejected":
+                                    updates["stale_sources"] = []
+                                else:
+                                    missing = [
+                                        cited for cited in requirement.cites if cited not in current_map
+                                    ]
+                                    updates["stale_sources"] = missing
+                            elif verdict.status == "rejected":
                                 updates["stale_sources"] = []
-                            else:
-                                missing = [
-                                    cited for cited in requirement.cites if cited not in current_map
-                                ]
-                                updates["stale_sources"] = missing
-                        elif verdict.status == "rejected":
-                            updates["stale_sources"] = []
-                if verdict.scope is not None:
-                    updates["scope"] = verdict.scope
-                    if verdict.scope_reason is not None:
-                        updates["scope_reason"] = verdict.scope_reason.strip()
-                    elif verdict.scope == "in_scope":
-                        updates["scope_reason"] = ""
-                file.requirement[index] = requirement.model_copy(update=updates)
-                break
-        write_requirements(path, file)
+                    if verdict.scope is not None:
+                        updates["scope"] = verdict.scope
+                        if verdict.scope_reason is not None:
+                            updates["scope_reason"] = verdict.scope_reason.strip()
+                        elif verdict.scope == "in_scope":
+                            updates["scope_reason"] = ""
+                    file.requirement[index] = requirement.model_copy(update=updates)
+                    break
+            write_requirements(path, file)
 
     def import_saved(entries: list[dict]) -> tuple[list[str], list[str]]:
         imported, skipped = [], []
@@ -255,21 +256,22 @@ def question_tab(
         return any(q.question == verdict.question for q in read_requirements(path).question)
 
     def record(verdict: QuestionVerdict) -> None:
-        file = read_requirements(path)
-        for index, question in enumerate(file.question):
-            if question.question == verdict.question:
-                ans = verdict.answer.strip()
-                accepting = bool(verdict.accepted and ans) and not question.accepted
-                if accepting and unverified_sources and (left := unverified_sources(question.cites)):
-                    raise RefusedVerdict(
-                        f"This question cites sources not verified yet: {', '.join(left)}. "
-                        "Verify them on its card first."
+        with requirements_lock(path):
+            file = read_requirements(path)
+            for index, question in enumerate(file.question):
+                if question.question == verdict.question:
+                    ans = verdict.answer.strip()
+                    accepting = bool(verdict.accepted and ans) and not question.accepted
+                    if accepting and unverified_sources and (left := unverified_sources(question.cites)):
+                        raise RefusedVerdict(
+                            f"This question cites sources not verified yet: {', '.join(left)}. "
+                            "Verify them on its card first."
+                        )
+                    file.question[index] = question.model_copy(
+                        update={"answer": ans, "accepted": bool(verdict.accepted and ans)}
                     )
-                file.question[index] = question.model_copy(
-                    update={"answer": ans, "accepted": bool(verdict.accepted and ans)}
-                )
-                break
-        write_requirements(path, file)
+                    break
+            write_requirements(path, file)
 
     def import_saved(entries: list[dict]) -> tuple[list[str], list[str]]:
         imported, skipped = [], []
