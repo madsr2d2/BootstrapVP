@@ -107,7 +107,8 @@ def figure_cards(
             crop_image = None
             if shown is not None:
                 crop_image = f"crops/figure-{figure.number}.png"
-                render_crop(page, shown, out_dir / crop_image)
+                if drawn is not None or not (out_dir / crop_image).exists():
+                    render_crop(page, shown, out_dir / crop_image)
             cards.append(
                 {
                     "number": figure.number,
@@ -170,7 +171,8 @@ def table_cards(
                 proposal = None
             page = document[table.page - 1]
             crop_image = f"crops/{re.sub(r'[^A-Za-z0-9.]+', '-', table.key).strip('-')}.png"
-            render_crop(page, _printed_area(table, page.rect), out_dir / crop_image)
+            if not (out_dir / crop_image).exists():
+                render_crop(page, _printed_area(table, page.rect), out_dir / crop_image)
             verdict = verdicts.get(table.key)
             cards.append(
                 {
@@ -236,7 +238,8 @@ def formula_cards(
                 proposal = None
             page = document[formula.page - 1]
             crop_image = f"crops/{re.sub(r'[^A-Za-z0-9.]+', '-', formula.key).strip('-')}.png"
-            render_crop(page, _formula_area(page, formula.box), out_dir / crop_image)
+            if not (out_dir / crop_image).exists():
+                render_crop(page, _formula_area(page, formula.box), out_dir / crop_image)
             verdict = verdicts.get(formula.key)
             cards.append(
                 {

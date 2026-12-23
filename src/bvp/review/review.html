@@ -1716,12 +1716,21 @@ async function refreshFromServer() {
 }
 
 function connectLiveEvents() {
-  if (!tabs.some((t) => t.served) || typeof EventSource === "undefined") return;
-  let initial = true;
+  if (!tabs.some((t) => t.served)) return;
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) refreshFromServer();
+  });
+  if (typeof EventSource === "undefined") return;
+  let lastVersion = null;
   const es = new EventSource("api/events");
-  es.onmessage = () => {
-    if (initial) { initial = false; return; }
-    refreshFromServer();
+  es.onmessage = (ev) => {
+    let ver = ev.data;
+    try { ver = JSON.parse(ev.data).version; } catch (_) {}
+    if (lastVersion === null) { lastVersion = ver; return; }
+    if (ver !== lastVersion) {
+      lastVersion = ver;
+      refreshFromServer();
+    }
   };
 }
 
