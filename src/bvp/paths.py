@@ -78,10 +78,6 @@ class Workspace:
         return self.root / "out"
 
     @property
-    def held_back(self) -> Path:
-        return self.root / ("specs/held-back.toml" if self.legacy else "held-back.toml")
-
-    @property
     def metrics(self) -> Path:
         return self.root / ("metrics/requirements.json" if self.legacy else "local/metrics.json")
 

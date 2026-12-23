@@ -64,11 +64,10 @@ def _setup_workspace(tmp_path: Path) -> tuple[Path, Path, Path]:
     conv = tmp_path / "conv"
     conv.mkdir()
     record_specification_profile(ISO, conv)
-    (tmp_path / "held-back.toml").write_text("clauses = []\n")
     chunks = tmp_path / "chunks"
     write_chunks([
         "--bundles", str(tmp_path / "bundles"), "--conversion", str(conv),
-        "--held-back", str(tmp_path / "held-back.toml"), "--out", str(chunks),
+        "--out", str(chunks),
     ])
     req_path = tmp_path / "requirements.toml"
     write_requirements(
@@ -157,7 +156,7 @@ def _rebuild_chunks_with_changed_text(tmp_path: Path, changed: str) -> None:
     write_bundles({0: ClauseBundle(clause=clause)}, tmp_path / "bundles")
     write_chunks([
         "--bundles", str(tmp_path / "bundles"), "--conversion", str(tmp_path / "conv"),
-        "--held-back", str(tmp_path / "held-back.toml"), "--out", str(tmp_path / "chunks"),
+        "--out", str(tmp_path / "chunks"),
     ])
 
 

@@ -142,10 +142,9 @@ def test_unified_review_page_renders_requirements_questions_and_gate(tmp_path):
     write_bundles({0: ClauseBundle(clause=clause)}, tmp_path / "bundles")
     (tmp_path / "conv").mkdir()
     record_specification_profile(ISO, tmp_path / "conv")
-    (tmp_path / "held-back.toml").write_text("clauses = []\n")
     write_chunks([
         "--bundles", str(tmp_path / "bundles"), "--conversion", str(tmp_path / "conv"),
-        "--held-back", str(tmp_path / "held-back.toml"), "--out", str(tmp_path / "chunks"),
+        "--out", str(tmp_path / "chunks"),
     ])
     req_cards = requirement_cards(req_path, SAMPLE_PDF, tmp_path / "chunks", tmp_path / "conv")
     q_cards = question_cards(req_path, SAMPLE_PDF, tmp_path / "chunks", tmp_path / "conv")
@@ -177,10 +176,9 @@ def test_requirement_cards_mark_changed_sources_and_accepting_refreshes_them(tmp
     write_bundles({0: ClauseBundle(clause=clause)}, tmp_path / "bundles")
     (tmp_path / "conv").mkdir()
     record_specification_profile(ISO, tmp_path / "conv")
-    (tmp_path / "held-back.toml").write_text("clauses = []\n")
     write_chunks([
         "--bundles", str(tmp_path / "bundles"), "--conversion", str(tmp_path / "conv"),
-        "--held-back", str(tmp_path / "held-back.toml"), "--out", str(tmp_path / "chunks"),
+        "--out", str(tmp_path / "chunks"),
     ])
     current = {
         e["id"]: e["fingerprint"]
@@ -299,10 +297,9 @@ def test_revise_script_processes_human_notes_and_preserves_accepted_requirements
     write_bundles({0: ClauseBundle(clause=clause)}, tmp_path / "bundles")
     (tmp_path / "conv").mkdir()
     record_specification_profile(ISO, tmp_path / "conv")
-    (tmp_path / "held-back.toml").write_text("clauses = []\n")
     write_chunks([
         "--bundles", str(tmp_path / "bundles"), "--conversion", str(tmp_path / "conv"),
-        "--held-back", str(tmp_path / "held-back.toml"), "--out", str(tmp_path / "chunks"),
+        "--out", str(tmp_path / "chunks"),
     ])
     req_path = _sample_requirements(tmp_path / "requirements.toml")
     # Flag R1 as needs_revision with a human note; R2 stays accepted.
@@ -412,10 +409,9 @@ def test_revise_cannot_delete_hidden_requirement_and_keeps_permission_and_questi
     write_bundles({0: ClauseBundle(clause=c1), 1: ClauseBundle(clause=c2)}, tmp_path / "bundles")
     (tmp_path / "conv").mkdir()
     record_specification_profile(ISO, tmp_path / "conv")
-    (tmp_path / "held-back.toml").write_text("clauses = []\n")
     write_chunks([
         "--bundles", str(tmp_path / "bundles"), "--conversion", str(tmp_path / "conv"),
-        "--held-back", str(tmp_path / "held-back.toml"), "--out", str(tmp_path / "chunks"),
+        "--out", str(tmp_path / "chunks"),
     ])
     req_path = tmp_path / "requirements.toml"
     write_requirements(

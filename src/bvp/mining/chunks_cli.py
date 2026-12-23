@@ -1,8 +1,7 @@
 """``bvp-chunks``: assemble the Chunks a model derives Requirements from (ADR 0012).
 
 Reads the Clause bundles and writes ``out/chunks/``: each Chunk as Markdown for the model,
-and as JSON with the text behind every ID a Requirement may cite. Held-back Clauses are in none,
-nor are the Tables and Figures printed in them.
+and as JSON with the text behind every ID a Requirement may cite.
 """
 
 from __future__ import annotations
@@ -20,7 +19,6 @@ from bvp.mining.chunks import build_chunks
 from bvp.mining.cli import DEFAULT_OUT as DEFAULT_BUNDLES
 from bvp.mining.glossary import build_glossary, uses_glossary
 from bvp.mining.grounding import Citable
-from bvp.mining.held_back import DEFAULT_HELD_BACK, read_held_back
 from bvp.mining.render import clear_bundles, write_chunks
 from bvp.mining.sources import CHUNK_DEPENDENCIES_JSON, build_source_map
 from bvp.paths import resolve_workspace
@@ -40,17 +38,12 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("--bundles", type=Path, default=ws.bundles)
     parser.add_argument("--conversion", type=Path, default=ws.conversion)
-    parser.add_argument("--held-back", type=Path, default=ws.held_back)
     parser.add_argument("--out", type=Path, default=ws.chunks)
     args = parser.parse_args(argv)
     ws.ensure_gitignore_for(args.out)
     clear_bundles(args.out)  # first, so that none outlives the bundles it came from
     (args.out / "glossary.md").unlink(missing_ok=True)
     try:
-        if not ws.legacy and args.held_back == ws.held_back and not args.held_back.exists():
-            held_back: frozenset[str] = frozenset()
-        else:
-            held_back = read_held_back(args.held_back)
         bundles = load_bundles(args.bundles)
         profile = recorded_specification_profile(args.conversion)
         if not bundles:
@@ -61,9 +54,8 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Nothing written: {error}", file=sys.stderr)
         return 2
 
-    chunks = build_chunks(bundles, held_back, profile, args.characters)
-    shown = {clause_id: bundle for clause_id, bundle in bundles.items() if clause_id not in held_back}
-    glossary = build_glossary(shown, profile)
+    chunks = build_chunks(bundles, profile, args.characters)
+    glossary = build_glossary(bundles, profile)
     for chunk in chunks:
         chunk.figures = [_relative(f, args.bundles, args.out) for f in chunk.figures]
         for clause in chunk.clauses:
@@ -91,7 +83,6 @@ def main(argv: list[str] | None = None) -> int:
             f"{path.name}: {len(chunk.clauses)} Clauses, {len(chunk.evidence)} citable, "
             f"{len(chunk.figures)} Figures, {len(path.read_text())} characters{empty}"
         )
-    held = [i for i in bundles if i in held_back]
     print(f"{sum(len(c.clauses) for c in chunks)} of {len(bundles)} Clauses in {len(chunks)} Chunks.")
     if glossary.available:
         headings = ", ".join(glossary.headings)
@@ -99,7 +90,6 @@ def main(argv: list[str] | None = None) -> int:
             f"Glossary: {len(glossary.clauses)} clauses ({headings}), "
             f"{len(glossary.markdown)} characters; wrote {glossary_path}"
         )
-    print(f"Held back: {', '.join(held) or 'none'}")
     print(f"Wrote {args.out}")
     return 0
 

@@ -17,7 +17,7 @@ bvp bundle
 bvp chunks
 ```
 
-`bvp chunks` prints each Chunk with its number, and leaves out any Clauses held back in `held-back.toml` (if present). If the document has a glossary Clause, it writes `glossary.md` and appends it to each Chunk Markdown as context only, never as citable evidence.
+`bvp chunks` prints each Chunk with its number. If the document has a glossary Clause, it writes `glossary.md` and appends the relevant entries to each Chunk Markdown as context only, never as citable evidence.
 
 Done when you know the numbers of the Chunks to derive.
 

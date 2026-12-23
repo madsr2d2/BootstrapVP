@@ -62,10 +62,9 @@ class Skill(FakeClaude):
         }  # fmt: skip
         write_bundles(bundles, root / "bundles")
         record_specification_profile(ISO, root)
-        (root / "held-back.toml").write_text("clauses = []\n")
         write_chunks([
             "--bundles", str(root / "bundles"), "--conversion", str(root),
-            "--held-back", str(root / "held-back.toml"), "--out", str(root / "chunks"),
+            "--out", str(root / "chunks"),
         ])  # fmt: skip
         for path in (root / "chunks").glob("*.json"):
             out = root / "derive" / path.stem

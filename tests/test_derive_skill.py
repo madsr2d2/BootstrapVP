@@ -33,10 +33,9 @@ class Skill(FakeClaude):
             (root / f"{n}.png").write_bytes(b"png%d" % n)
         write_bundles({0: ClauseBundle(clause=clause)}, root / "bundles")
         record_specification_profile(ISO, root)
-        (root / "held-back.toml").write_text("clauses = []\n")
         write_chunks([
             "--bundles", str(root / "bundles"), "--conversion", str(root),
-            "--held-back", str(root / "held-back.toml"), "--out", str(root / "chunks"),
+            "--out", str(root / "chunks"),
         ])  # fmt: skip
 
     def run(self, *replies: dict, cap: int = 100_000, more: tuple[str, ...] = ()) -> subprocess.CompletedProcess[str]:
@@ -268,10 +267,9 @@ def test_several_chunks_run_in_parallel_with_prefixed_output(tmp_path):
     ]  # fmt: skip
     write_bundles({i: ClauseBundle(clause=c) for i, c in enumerate(clauses)}, root / "bundles")
     record_specification_profile(ISO, root)
-    (root / "held-back.toml").write_text("clauses = []\n")
     write_chunks([
         "--bundles", str(root / "bundles"), "--conversion", str(root),
-        "--held-back", str(root / "held-back.toml"), "--out", str(root / "chunks"),
+        "--out", str(root / "chunks"),
         "--characters", "1",
     ])  # fmt: skip
     harness = root / "bin" / "parallel-harness"

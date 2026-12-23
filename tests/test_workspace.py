@@ -88,7 +88,7 @@ def test_status_in_user_repo_reports_workspace_and_drafted_profile(
     assert "review bvp/profiles/std.toml" in out
 
 
-def test_chunks_works_without_held_back_file_in_user_repo(
+def test_chunks_works_in_user_repo(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.delenv("BVP_WORKSPACE", raising=False)

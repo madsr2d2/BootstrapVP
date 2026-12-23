@@ -52,7 +52,6 @@ class Deriving:
         self.root = root
         self.requirements = root / "requirements.toml"
         self.metrics = root / "metrics.json"
-        self.held_back: list[str] = []
         self.profile = ISO
 
     def chunks(
@@ -61,12 +60,10 @@ class Deriving:
         bundles = [ClauseBundle(clause=c, clauses=list(context)) for c in clauses]
         write_bundles(dict(enumerate(bundles)), self.root / "bundles")
         record_specification_profile(self.profile, self.root)
-        (self.root / "held-back.toml").write_text(f"clauses = {json.dumps(self.held_back)}\n")
         code = write_chunks(
             [
                 "--bundles", str(self.root / "bundles"), "--conversion", str(self.root),
-                "--held-back", str(self.root / "held-back.toml"), "--out", str(self.root / "chunks"),
-                "--characters", str(characters),
+                "--out", str(self.root / "chunks"), "--characters", str(characters),
             ]
         )  # fmt: skip
         assert code == 0
@@ -153,16 +150,13 @@ def test_the_id_a_model_writes_into_a_name_is_taken_out(deriving, written, kept)
         ("6.2-9", "no such sentence"),
         ("6.2-N1", "Informative"),
         ("6.2-N1 informative", "Informative"),
-        ("Clause 6.4", "held back"),
         ("Table 8", "no such"),
     ],
 )
 def test_what_cannot_be_cited_is_taken_off_and_the_rest_is_kept(deriving, cited, reason):
-    deriving.held_back = ["6.4"]
     note = block("NOTE Doors creak.", informative=True)
     deriving.chunks(
-        clause("6.2", "The door shall close.", note), clause("6.4", "Secret."), clause("6.5", "Hinges."),
-        context=(clause("6.4", "Secret."),),
+        clause("6.2", "The door shall close.", note), clause("6.5", "Hinges."),
     )  # fmt: skip
     deriving.ground(requirement("6.2-1", cited, "6.2-1"))
 

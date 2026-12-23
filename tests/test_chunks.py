@@ -43,22 +43,19 @@ class Chunks:
     def __init__(self, root: Path):
         self.root = root
         self.out = root / "out" / "chunks"
-        self.held_back: list[str] = []
         self.profile = ISO
 
     def run(self, *clauses: BundleClause | ClauseBundle, characters: int = 100) -> int:
         bundles = [c if isinstance(c, ClauseBundle) else ClauseBundle(clause=c) for c in clauses]
         write_bundles(dict(enumerate(bundles)), self.root / "bundles")
         record_specification_profile(self.profile, self.root)
-        (self.root / "held-back.toml").write_text(f"clauses = {json.dumps(self.held_back)}\n")
         return self.main(characters)
 
     def main(self, characters: int = 100) -> int:
         return main(
             [
                 "--bundles", str(self.root / "bundles"), "--conversion", str(self.root),
-                "--held-back", str(self.root / "held-back.toml"), "--out", str(self.out),
-                "--characters", str(characters),
+                "--out", str(self.out), "--characters", str(characters),
             ]
         )  # fmt: skip
 
@@ -243,19 +240,6 @@ def test_a_glossary_change_changes_the_chunk_fingerprint_and_removing_it_removes
     assert "# Glossary (context only, never cite)" not in chunks.markdown()
 
 
-def test_a_held_back_glossary_clause_never_reaches_the_glossary_or_a_chunk(chunks):
-    chunks.held_back = ["3.2"]
-    chunks.run(
-        clause("3", "Introduction.", title="Terms and definitions"),
-        clause("3.1", "A movable barrier.", title="door"),
-        clause("3.2", "SECRET_DEFINITION.", title="secret"),
-        clause("6.1", "The door shall close.", title="Rules"),
-    )
-
-    assert "SECRET_DEFINITION" not in (chunks.out / "glossary.md").read_text()
-    assert "SECRET_DEFINITION" not in chunks.markdown()
-
-
 def test_a_figure_crop_fingerprint_is_carried_into_chunk_evidence(chunks):
     fig = figure(3).model_copy(update={"source_fingerprint": "crop-a"})
     chunks.run(clause("6.1", "It shall close.", figures=[fig]))
@@ -304,40 +288,6 @@ def test_the_profile_says_what_binds(chunks):
     chunks.profile = WISHBONE
     chunks.run(clause("6.1", "It shall close."))
     assert "RULE" in chunks.markdown() and "A plain statement" not in chunks.markdown()
-
-
-# -- held back -------------------------------------------------------------------------
-
-
-def test_nothing_of_a_held_back_clause_gets_into_any_chunk(chunks):
-    secret = clause("6.2", "SECRET text.", table("Table 8 - SECRET\n\n| A |"), figures=[figure(8)])
-    referred = BundleTable(
-        key="Table 8", caption="Table 8 - SECRET", clause_id="6.2", page=5, markdown="Table 8 - SECRET", grid=GRID
-    )
-    chunks.held_back = ["6.2"]
-    chunks.run(
-        clause("6"),
-        ClauseBundle(
-            clause=clause("6.1", "See 6.2, Table 8 and Figure 8."), clauses=[secret], tables=[referred],
-            figures=[figure(8)],
-        ),
-        secret,
-        clause("6.2.1", "It shall ring."),
-    )  # fmt: skip
-    assert chunks.cut() == [["6", "6.1", "6.2.1"]]
-    [chunk] = chunks.read()
-    assert "SECRET" not in json.dumps(chunk) + chunks.markdown()
-    assert chunk["figures"] == []
-    held = {o["reference"] for o in chunk["omitted"] if "held back" in o["reason"]}
-    assert held == {"Clause 6.2", "Table 8", "Figure 8"}
-
-
-def test_without_the_list_of_held_back_clauses_nothing_is_written(chunks, capsys):
-    chunks.run(clause("6.1", "It shall close."))
-    (chunks.root / "held-back.toml").unlink()
-    assert chunks.main() == 2
-    assert chunks.read() == []
-    assert "held-back.toml" in capsys.readouterr().err
 
 
 # -- sentences -------------------------------------------------------------------------

@@ -21,8 +21,6 @@ from bvp.mining.bundles import BundleBlock, BundleClause, BundleFigure, ClauseBu
 from bvp.mining.references import clause_label
 from bvp.mining.sources import clause_fingerprint, evidence_fingerprint
 
-HELD_BACK = "held back on purpose: ask no question about it"
-
 
 class Evidence(BaseModel):
     """What a Requirement may cite: it stands in Normative text, or is referred to from there."""
@@ -80,18 +78,17 @@ class Chunk(BaseModel):
 
 def build_chunks(
     bundles: dict[str, ClauseBundle],
-    held_back: frozenset[str],
     profile: SpecificationProfile,
     characters: int,
 ) -> list[Chunk]:
-    """Every bundled Clause that is not held back, in exactly one Chunk, in printed order.
+    """Every bundled Clause, in exactly one Chunk, in printed order.
 
     A Chunk has at most ``characters`` of text of its own, unless one Clause alone has more.
     ``bundles`` are in printed order.
     """
     return [
-        _Assembler(bundles, held_back, profile, piece).chunk()
-        for piece in _cut(bundles, held_back, characters)
+        _Assembler(bundles, profile, piece).chunk()
+        for piece in _cut(bundles, characters)
     ]
 
 
@@ -126,25 +123,17 @@ class _Piece:
     """Made of whole sections of one level, so that it may take in the next one."""
 
 
-def _cut(
-    bundles: dict[str, ClauseBundle], held_back: frozenset[str], characters: int
-) -> list[_Piece]:
+def _cut(bundles: dict[str, ClauseBundle], characters: int) -> list[_Piece]:
     sections: dict[str, _Section] = {}
     top: list[_Section] = []
     for clause_id, bundle in bundles.items():
-        size = 0 if clause_id in held_back else sum(len(b.markdown) for b in bundle.clause.blocks)
+        size = sum(len(b.markdown) for b in bundle.clause.blocks)
         section = sections[clause_id] = _Section(clause_id, size)
         above = parent_clause(clause_id)
         while above is not None and above not in sections:  # the gate refused it
             above = parent_clause(above)
         (top if above is None else sections[above].sections).append(section)
-    pieces = []
-    for section in top:  # the Specification's main sections are never read together
-        for piece in _pieces(section, characters):
-            piece.clause_ids = [i for i in piece.clause_ids if i not in held_back]
-            if piece.clause_ids:
-                pieces.append(piece)
-    return pieces
+    return [piece for section in top for piece in _pieces(section, characters) if piece.clause_ids]
 
 
 def _pieces(section: _Section, characters: int) -> list[_Piece]:
@@ -179,12 +168,10 @@ class _Assembler:
     def __init__(
         self,
         bundles: dict[str, ClauseBundle],
-        held_back: frozenset[str],
         profile: SpecificationProfile,
         piece: _Piece,
     ) -> None:
         self.bundles = bundles
-        self.held_back = held_back
         self.profile = profile
         self.piece = piece
         self.printed_in = {
@@ -201,17 +188,13 @@ class _Assembler:
         context: dict[str, BundleClause] = {}
         for bundle in own:
             for clause in bundle.clauses:
-                if clause.clause_id in self.held_back:
-                    self._omit(clause_label(clause.clause_id), HELD_BACK)
-                elif clause.clause_id not in self.piece.clause_ids:
+                if clause.clause_id not in self.piece.clause_ids:
                     context.setdefault(clause.clause_id, clause)
             self._tables_elsewhere(bundle)
             for figure in self._figures_elsewhere(bundle):
                 figures.setdefault(str(figure.number), figure)
             for omission in bundle.omitted:
                 self._omit(omission.reference, omission.reason)
-        for clause_id in self._held_back_here():
-            self._omit(clause_label(clause_id), HELD_BACK)
         order = list(self.bundles)
         return Chunk(
             first=self.piece.sections[0],
@@ -226,12 +209,6 @@ class _Assembler:
             evidence=list(self.evidence.values()),
             figures=list(figures.values()),
         )
-
-    def _held_back_here(self) -> list[str]:
-        """The held-back Clauses printed between this Chunk's first and last Clause."""
-        order = list(self.bundles)
-        own = [order.index(i) for i in self.piece.clause_ids]
-        return [i for i in order[min(own) : max(own) + 1] if i in self.held_back]
 
     def _omit(self, reference: str, reason: str) -> None:
         self.omitted.setdefault((reference, reason), Omission(reference=reference, reason=reason))
@@ -301,9 +278,7 @@ class _Assembler:
 
     def _tables_elsewhere(self, bundle: ClauseBundle) -> None:
         for table in bundle.tables:
-            if table.clause_id in self.held_back:
-                self._omit(table.key, HELD_BACK)
-            elif table.clause_id not in self.piece.clause_ids and self._binds(table.clause_id):
+            if table.clause_id not in self.piece.clause_ids and self._binds(table.clause_id):
                 self._add(table.key, "table", table.clause_id, table.page, table.markdown)
 
     def _figures_elsewhere(self, bundle: ClauseBundle) -> Iterator[BundleFigure]:
@@ -312,8 +287,6 @@ class _Assembler:
             owner = self.printed_in.get(str(figure.number))
             if owner is None:
                 self._omit(name, "its Clause has no bundle")
-            elif owner.clause_id in self.held_back:
-                self._omit(name, HELD_BACK)
             else:
                 if not owner.informative:
                     self._add(
