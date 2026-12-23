@@ -22,7 +22,7 @@ Keep Requirements of a normative Annex or a distinct conformance profile separat
 
 ## Questions
 
-Answer an open question only where a Requirement given here cites the sentences the question rests on and settles it, and name that Requirement. Do not answer from a Requirement that does not cite them; leave the question open if the answer would need a new citation. Use a name only for what its Clause title covers. Answer no further than the Requirement goes; a question half settled stays open. Report where two Requirements contradict each other, without deciding which is right, unless an open question asks it already.
+Answer an open question whenever one or more Requirements in the set settle it (even if they come from a different Clause or chunk than the question), and name every Requirement that gives the answer in `by`. Answer no further than those Requirements go; a question only half settled stays open. Report where two Requirements contradict each other, without deciding which is right, unless an open question asks it already.
 
 ## Answer
 
