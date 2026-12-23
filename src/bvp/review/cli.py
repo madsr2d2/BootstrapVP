@@ -107,6 +107,7 @@ def _format_reject_event(event: dict) -> str:
     card = event.get("card") or {}
     lines = [f"DISCUSS [{tab}] {key}"]
     for field in (
+        "index",
         "name",
         "caption",
         "page",
@@ -120,16 +121,19 @@ def _format_reject_event(event: dict) -> str:
         "latex",
         "question",
         "context",
+        "answer",
         "text",
         "stale_sources",
     ):
         value = card.get(field)
         if value not in (None, "", []):
             lines.append(f"  {field}: {value}")
-    if cites := card.get("citations"):
-        cite_ids = ", ".join(f"{c.get('id')} (p.{c.get('page')})" for c in cites if isinstance(c, dict))
-        if cite_ids:
-            lines.append(f"  citations: {cite_ids}")
+    if cites := [c for c in card.get("citations") or () if isinstance(c, dict)]:
+        lines.append("  citations:")
+        for c in cites:
+            label = f"[{c.get('id')}] (p.{c.get('page')})"
+            body = str(c.get("text") or "").strip()
+            lines.append(f"    {label}: {body}" if body else f"    {label}")
     lines.append("Prompt the user for what is wrong, discuss until aligned, then apply edits with `bvp review update ...`.")
     return "\n".join(lines)
 

@@ -471,3 +471,22 @@ def test_scope_is_orthogonal_to_status_in_cli_and_http(tmp_path):
     finally:
         server.shutdown()
         server.server_close()
+
+
+def test_format_reject_event_includes_index_and_citation_text():
+    from bvp.review.cli import _format_reject_event
+
+    out = _format_reject_event(
+        {
+            "tab": "questions",
+            "key": "Is X required?",
+            "card": {
+                "index": 6,
+                "question": "Is X required?",
+                "context": "Clause 6.1 omits X.",
+                "citations": [{"id": "6.1-2", "page": 12, "text": "The device shall do Y."}],
+            },
+        }
+    )
+    assert "index: 6" in out
+    assert "[6.1-2] (p.12): The device shall do Y." in out
