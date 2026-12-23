@@ -10,8 +10,8 @@
   * { box-sizing: border-box; }
   body { margin: 0; font: 16px/1.4 system-ui, sans-serif; color: #1f2328; background: #f6f8fa; }
   select, button { font: inherit; }
-  main { padding: 12px; padding-bottom: 96px; max-width: 900px; margin: 0 auto; }
-  main.full { max-width: none; padding: 0 0 96px; }
+  main { padding: 12px; padding-bottom: 120px; max-width: 900px; margin: 0 auto; }
+  main.full { max-width: none; padding: 0 0 120px; }
   .head { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 6px; }
   .head h2 { font-size: 20px; margin: 0 8px 0 0; }
   .pill { font-size: 13px; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line); background: #fff; }
@@ -43,9 +43,9 @@
   .sides { display: grid; gap: 0; align-items: start; }
   .sides > div { min-width: 0; }
   @media (min-width: 1100px) {
-    main.wide { max-width: none; padding: 0 0 96px; }
+    main.wide { max-width: none; padding: 0 0 120px; }
     .sides.split { grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr); }
-    .pdf-pane { position: sticky; top: 38px; max-height: calc(100vh - 114px); overflow-y: auto; border-left: 1px solid var(--line); }
+    .pdf-pane { position: sticky; top: 38px; max-height: calc(100vh - 140px); overflow-y: auto; border-left: 1px solid var(--line); }
   }
   .rule-body { font: 15px/1.65 system-ui, sans-serif; color: #1f2328; }
   .rule-p { margin: 0 0 10px; }
@@ -72,8 +72,7 @@
   .cites-filters button { font-size: 12.5px; padding: 3px 9px; border-radius: 999px; border: 1px solid var(--line); background: #fff; color: var(--muted); cursor: pointer; }
   .cites-filters button.on { background: var(--edit); color: #fff; border-color: var(--edit); font-weight: 500; }
   .filterbar { position: sticky; top: 0; z-index: 3; display: block; background: #fff; border-bottom: 1px solid var(--line); font-size: 13px; }
-  .filterbar-row { display: flex; align-items: center; background: #fff; }
-  .filterbar-head { flex: 1 1 auto; min-width: 0; display: flex; flex-wrap: nowrap; align-items: center; gap: 8px; padding: 8px 24px; border: 0; background: #fff; cursor: pointer; text-align: left; font: 600 13px/1.4 system-ui, sans-serif; color: #1f2328; white-space: nowrap; }
+  .filterbar-head { width: 100%; display: flex; flex-wrap: nowrap; align-items: center; gap: 8px; padding: 8px 24px; border: 0; background: #fff; cursor: pointer; text-align: left; font: 600 13px/1.4 system-ui, sans-serif; color: #1f2328; white-space: nowrap; }
   .filterbar-head:hover { background: #f6f8fa; }
   .filterbar-head .chev { display: inline-block; width: 12px; color: var(--muted); transition: transform .15s; }
   .filterbar-head.open .chev { transform: rotate(90deg); }
@@ -86,25 +85,28 @@
   .seg button:hover { color: #1f2328; background: #eef1f4; }
   .seg button.on { background: #eef6ff; color: var(--edit); font-weight: 600; }
   .fcount { margin-left: auto; font-size: 12.5px; font-weight: 400; color: var(--muted); display: inline-flex; align-items: center; gap: 8px; }
-  .freset { font-size: 12.5px; color: var(--edit); background: none; border: 0; padding: 8px 24px 8px 0; cursor: pointer; text-decoration: underline; flex: 0 0 auto; }
+  .freset { font-size: 12.5px; color: var(--edit); background: none; border: 0; padding: 3px 0; cursor: pointer; text-decoration: underline; }
   .fsearch { font: 12.5px/1.4 system-ui, sans-serif; padding: 3px 8px; width: 170px; border: 1px solid var(--line); border-radius: 6px; background: #fff; color: #1f2328; }
   .fsearch:focus { outline: 1px solid var(--edit); border-color: var(--edit); }
+  .pdf-jump { display: inline-flex; align-items: center; gap: 5px; font-size: 14px; }
+  .pdf-jump input { width: 58px; padding: 4px 6px; border: 1px solid var(--line); border-radius: 6px; font: 600 14px/1.2 system-ui, sans-serif; text-align: center; color: #1f2328; background: #fff; }
+  .pdf-jump input:focus { outline: 1px solid var(--edit); border-color: var(--edit); }
   .pdf-pane > .tools { margin-top: 0; }
   .gridwrap { overflow-x: auto; background: #fff; border: 1px solid var(--line); padding: 6px; }
   .gridwrap table { border-collapse: collapse; font-size: 14px; }
   .gridwrap td { border: 1px solid #8c959f; padding: 3px 7px; vertical-align: top; }
   .gridwrap td.blank { background: #f6f8fa; }
   .gridwrap td.badmark { color: var(--bad); font-weight: 700; }
-  footer { position: fixed; bottom: 0; left: 0; right: 0; z-index: 3; background: #fff; border-top: 1px solid var(--line);
-           display: grid; grid-template-columns: 1fr 2fr 1.2fr 1fr; gap: 8px; padding: 10px 12px calc(10px + env(safe-area-inset-bottom)); }
+  .dock { position: fixed; bottom: 0; left: 0; right: 0; z-index: 3; background: #fff; border-top: 1px solid var(--line); }
+  .statusbar { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 5px 16px; font-size: 12.5px; color: var(--muted); background: #f6f8fa; border-bottom: 1px solid #eaeef2; }
+  .statusbar.done-all { color: var(--ok); font-weight: 600; background: #dafbe1; }
+  footer { display: grid; grid-template-columns: 1fr 3fr 1fr; gap: 8px; padding: 10px 12px calc(10px + env(safe-area-inset-bottom)); }
+  footer.offline { grid-template-columns: 1fr 2fr 1.2fr 1fr; }
   footer button { padding: 14px 0; border-radius: 8px; border: 1px solid var(--line); background: #fff; font-size: 17px; cursor: pointer; }
   #wrong { background: var(--edit); color: #fff; border-color: var(--edit); }
+  #wrong.discussing { background: #fff8c5; color: #5c3d00; border-color: var(--warn); font-weight: 600; }
   #save { display: none; }
-  #finish { display: none; padding: 14px 0; border-radius: 8px; border: 1px solid var(--line); background: #fff; color: #1f2328; font-size: 17px; cursor: pointer; font-weight: 500; }
-  #finish:hover { border-color: #1f2328; background: #f6f8fa; }
-  #finish.ready { background: var(--ok); color: #fff; border-color: var(--ok); font-weight: 600; }
-  #finish.ready:hover { background: var(--ok); border-color: var(--ok); filter: brightness(0.95); }
-  #msg { position: fixed; left: 12px; right: 12px; bottom: 84px; z-index: 4; padding: 10px; border-radius: 6px;
+  #msg { position: fixed; left: 12px; right: 12px; bottom: 112px; z-index: 4; padding: 10px; border-radius: 6px;
          background: #1f2328; color: #fff; display: none; }
   .converted { white-space: pre-wrap; overflow-wrap: anywhere; background: #fff; border: 1px solid var(--line); padding: 8px; margin: 0; font: inherit; }
   .reasons { border: 0; padding: 0; margin: 0; display: grid; gap: 8px; }
@@ -118,7 +120,6 @@
   .done { text-align: center; padding: 48px 12px; }
   .gate-banner { padding: 8px 12px; border-radius: 6px; margin-bottom: 12px; font-size: 14px; border: 1px solid var(--warn); background: #fff8c5; color: #5c3d00; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
   .gate-banner button { font-size: 13px; padding: 3px 8px; border-radius: 4px; border: 1px solid currentColor; background: transparent; color: inherit; cursor: pointer; }
-  .discuss-banner { padding: 10px 14px; border-radius: 6px; margin-bottom: 12px; font-size: 14px; border: 1px solid var(--edit); background: #ddf4ff; color: #0550ae; }
   .pill.revision { color: var(--edit); border-color: var(--edit); background: #ddf4ff; }
   .pill.oos { color: var(--muted); border-color: var(--muted); background: #eaeef2; }
   .spec-dl { margin: 0; background: #fff; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
@@ -181,13 +182,15 @@
 <div id="filterbar" class="filterbar" aria-label="Filter items"></div>
 <main id="card"></main>
 <div id="msg"></div>
-<footer>
-  <button id="prev" type="button" aria-label="Previous">◀</button>
-  <button id="wrong" type="button">💬 Discuss with agent</button>
-  <button id="save" type="button">Save verdicts</button>
-  <button id="finish" type="button" title="Close the review server and return control to the terminal">Close</button>
-  <button id="next" type="button" aria-label="Next">▶</button>
-</footer>
+<div class="dock">
+  <div id="statusbar" class="statusbar" aria-live="polite"></div>
+  <footer id="footer">
+    <button id="prev" type="button" aria-label="Previous">◀</button>
+    <button id="wrong" type="button">💬 Discuss with agent</button>
+    <button id="save" type="button">Save verdicts</button>
+    <button id="next" type="button" aria-label="Next">▶</button>
+  </footer>
+</div>
 <script type="application/json" id="figures">/*FIGURES*/[]</script>
 <script type="application/json" id="tables">/*TABLES*/[]</script>
 <script type="application/json" id="formulas">/*FORMULAS*/[]</script>
@@ -1066,7 +1069,7 @@ function pdfPaneHtml() {
     <div class="drawer-body" style="padding:8px 16px 14px">
       <div class="tools" style="margin-top:0">
         <button type="button" id="pdf-prev" title="Previous page" ${p <= 1 ? "disabled" : ""}>◀</button>
-        <span><b>Page ${p}</b>${totalLbl}</span>
+        <span class="pdf-jump">Page <input id="pdf-page-input" type="number" min="1"${total ? ` max="${total}"` : ""} value="${p}" aria-label="Page number">${totalLbl}</span>
         <button type="button" id="pdf-next" title="Next page" ${total && p >= total ? "disabled" : ""}>▶</button>
       </div>
       <div class="pagewrap"><img id="pdf-img" src="api/page/${p}.png" alt="Page ${p}" onerror="this.onerror=null;this.src='pages/page-${p}.png'">${boxesHtml}</div>
@@ -1097,7 +1100,7 @@ function rightPaneHtml(card) {
     <div class="drawer-body" style="padding:0 16px 14px">
       <div class="tools source-tools">
         <button type="button" id="src-prev" title="Previous page" ${source.page <= 1 ? "disabled" : ""}>◀</button>
-        <span><b>Page ${source.page}</b>${total ? ` of ${total}` : ""}</span>
+        <span class="pdf-jump">Page <input id="pdf-page-input" type="number" min="1"${total ? ` max="${total}"` : ""} value="${source.page}" aria-label="Page number">${total ? ` of ${total}` : ""}</span>
         <button type="button" id="src-next" title="Next page" ${total && source.page >= total ? "disabled" : ""}>▶</button>
         ${parts}
         <button type="button" id="src-verify" class="verify">✓ Verify source</button>
@@ -1202,6 +1205,21 @@ function bindPdfPane(card, rerender) {
   const prev = $("pdf-prev"), next = $("pdf-next");
   if (prev) prev.onclick = () => { stepPage(pdfState.page - 1); rerender(); };
   if (next) next.onclick = () => { stepPage(pdfState.page + 1); rerender(); };
+  const pageInput = $("pdf-page-input");
+  if (pageInput) {
+    const jump = () => {
+      const n = parseInt(pageInput.value, 10);
+      if (!Number.isFinite(n)) return;
+      const maxP = GATE.total_pages || n;
+      const target = Math.max(1, Math.min(n, maxP));
+      if (target !== pdfState.page || pdfState.source !== null) {
+        stepPage(target);
+        rerender();
+      }
+    };
+    pageInput.onchange = jump;
+    pageInput.onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); jump(); } };
+  }
   if (pdfState.open) bindSourcePanel(card, rerender);
 }
 
@@ -1303,10 +1321,10 @@ const REQUIREMENTS = {
       }).join("")}</ul>`;
       reqRows.push(row("Allowed", permsHtml));
     }
-    const reqRight = `<span class="drawer-right"><span class="truncate">${escapeHtml(card.id)}: ${escapeHtml(card.name)}</span></span>`;
+    const reqRight = `<span class="drawer-right"><span class="truncate">${escapeHtml(card.name)}</span></span>`;
     const reqDrawer = `<div class="drawer">
       <button type="button" id="toggle-req" class="drawer-head ${drawerState.req ? "open" : ""}" aria-expanded="${drawerState.req}">
-        <span class="chev">▸</span><span>Requirement</span>${reqRight}
+        <span class="chev">▸</span><span>Requirement ${escapeHtml(card.id)}</span>${reqRight}
       </button>
       ${drawerState.req ? `<div class="drawer-body"><dl class="spec-dl">${reqRows.join("")}</dl></div>` : ""}
     </div>`;
@@ -1425,7 +1443,7 @@ const QUESTIONS = {
     if (answer) qRows.push(row("Answer", formatRuleHtml(answer)));
     const qDrawer = `<div class="drawer">
       <button type="button" id="toggle-req" class="drawer-head ${drawerState.req ? "open" : ""}" aria-expanded="${drawerState.req}">
-        <span class="chev">▸</span><span>Question</span><span class="drawer-right"><span class="truncate">Q${card.index}: ${escapeHtml(card.question)}</span></span>
+        <span class="chev">▸</span><span>Question Q${card.index}</span><span class="drawer-right"><span class="truncate">${escapeHtml(card.question)}</span></span>
       </button>
       ${drawerState.req ? `<div class="drawer-body"><dl class="spec-dl">${qRows.join("")}</dl></div>` : ""}
     </div>`;
@@ -1511,13 +1529,26 @@ function render() {
   const deck = activeDeck();
   const totalAll = reqTab.cards.length + qTab.cards.length + (textTab ? textTab.cards.length : 0);
   const served = tabs.some((t) => t.served);
-  const needsReview = navTabs().filter((t) => t.cards.length > 0 && t.settled() < t.cards.length);
-  const reviewed = navTabs().filter((t) => t.cards.length > 0 && t.settled() === t.cards.length);
-  const allDone = needsReview.length === 0 && reviewed.length > 0;
   $("save").style.display = served ? "none" : "block";
-  $("finish").style.display = served ? "block" : "none";
-  $("finish").textContent = allDone ? "Close · Done" : "Close";
-  $("finish").className = allDone ? "ready" : "";
+  $("footer").className = served ? "" : "offline";
+  const leftParts = [];
+  let leftTotal = 0;
+  for (const t of navTabs()) {
+    const rem = t.cards.length - t.settled();
+    leftTotal += rem;
+    if (rem > 0) leftParts.push(`${rem} ${t.kind.nouns}`);
+  }
+  const sbar = $("statusbar");
+  if (totalAll === 0) {
+    sbar.textContent = "";
+    sbar.className = "statusbar";
+  } else if (leftTotal === 0) {
+    sbar.textContent = `All ${totalAll} items reviewed ✓`;
+    sbar.className = "statusbar done-all";
+  } else {
+    sbar.textContent = `${leftTotal} to review (${leftParts.join(" · ")})`;
+    sbar.className = "statusbar";
+  }
 
   const fbar = $("filterbar");
   const seg = (group, label, opts) => `<div class="fgroup"><span class="fgroup-lbl">${label}</span><div class="seg">${opts.map(([val, text]) =>
@@ -1556,18 +1587,17 @@ function render() {
         seg("status", "Status", statusOpts) +
         (showReqFilters ? seg("scope", "Scope", [["all", "All"], ["in_scope", "In scope"], ["out_of_scope", "Out of scope"]]) : "") +
         (showReqFilters ? seg("box", "Box", [["all", "All"], ["bb", "Black box"], ["wb", "White box"]]) : "") +
-        (showReqFilters && strengthOpts.length > 2 ? seg("strength", "Strength", strengthOpts) : "")
+        (showReqFilters && strengthOpts.length > 2 ? seg("strength", "Strength", strengthOpts) : "") +
+        (reqFiltersActive() ? '<button type="button" id="freset" class="freset">Reset filters</button>' : "")
       }</div>`
     : "";
   const hadSearchFocus = document.activeElement && document.activeElement.id === "fsearch";
   const searchSel = hadSearchFocus ? [document.activeElement.selectionStart, document.activeElement.selectionEnd] : null;
   fbar.innerHTML =
-    `<div class="filterbar-row">` +
     `<button type="button" id="toggle-filters" class="filterbar-head ${reqFilters.open ? "open" : ""}" aria-expanded="${reqFilters.open}">` +
     `<span class="chev">▸</span><span>Filters</span>${activeBadges}` +
     `<span class="fcount"><span>${posLabel}${totalNote}</span></span>` +
-    `</button>${reqFiltersActive() ? '<button type="button" id="freset" class="freset">Reset</button>' : ""}` +
-    `</div>${panelHtml}`;
+    `</button>${panelHtml}`;
   $("toggle-filters").onclick = () => {
     reqFilters.open = !reqFilters.open;
     render();
@@ -1604,6 +1634,8 @@ function render() {
 
   const main = $("card");
   if (!deck.length) {
+    $("wrong").className = "";
+    $("wrong").textContent = "💬 Discuss with agent";
     main.className = "";
     main.innerHTML = totalAll
       ? `<div class="done"><h2>No items match these filters</h2><p><button type="button" id="empty-reset" class="freset" style="font-size:15px">Reset filters</button></p></div>`
@@ -1624,10 +1656,12 @@ function render() {
     tab.entered = cardKey;
   }
   main.className = kind.wide ? (pdfState.open ? "wide" : "full") : "";
-  const activeDiscuss = discussing && discussing.tab === kind.id && String(discussing.key) === cardKey
-    ? `<div class="discuss-banner">💬 <b>Discussing in your terminal</b> — tell the agent what looks wrong. This card updates live as edits are applied.</div>`
-    : "";
-  main.innerHTML = activeDiscuss + kind.html(card, tab.verdict(card), tab.status(card), `${deckPos + 1} of ${deck.length} shown`);
+  const isDiscussing = Boolean(discussing && discussing.tab === kind.id && String(discussing.key) === cardKey);
+  const discussBtn = $("wrong");
+  const shortId = kind.id === "requirements" ? card.id : kind.id === "questions" ? `Q${card.index}` : "this item";
+  discussBtn.className = isDiscussing ? "discussing" : "";
+  discussBtn.textContent = isDiscussing ? `💬 Discussing ${shortId} in terminal…` : "💬 Discuss with agent";
+  main.innerHTML = kind.html(card, tab.verdict(card), tab.status(card), `${deckPos + 1} of ${deck.length} shown`);
   kind.bind(card);
 }
 
@@ -1703,22 +1737,6 @@ $("wrong").onclick = () => { const card = tab.card(); if (card) requestReject(ca
 $("prev").onclick = () => step(-1);
 $("next").onclick = () => step(1);
 $("save").onclick = () => { tab.save(); render(); };
-$("finish").onclick = async () => {
-  const paused = navTabs().some((t) => t.cards.length > 0 && t.settled() < t.cards.length);
-  try {
-    await fetch("api/done", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ paused }),
-    });
-    $("card").innerHTML = paused
-      ? `<div class="done"><h2>Review paused</h2><p>Your progress is saved. You can close this tab and resume anytime.</p></div>`
-      : `<div class="done"><h2>Review finished</h2><p>All verdicts were saved. You can close this tab and return to your terminal.</p></div>`;
-    $("finish").disabled = true;
-  } catch (_) {
-    flash("Could not reach the review server.");
-  }
-};
 window.addEventListener("beforeunload", (e) => { if (tabs.some((t) => t.unsaved)) e.preventDefault(); });
 
 Promise.all(tabs.map((t) => t.start())).then(async () => {
