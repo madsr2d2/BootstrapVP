@@ -102,8 +102,10 @@
   .statusbar { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 5px 16px; font-size: 12.5px; color: var(--muted); background: #eaeef2; border-bottom: 1px solid var(--line); }
   .statusbar.done-all { color: var(--ok); font-weight: 600; background: #dafbe1; }
   footer { display: grid; grid-template-columns: 1fr 3fr 1fr; gap: 8px; padding: 10px 12px calc(10px + env(safe-area-inset-bottom)); }
+  footer.has-auto { grid-template-columns: 1fr 1.6fr 1.4fr 1fr; }
   footer.offline { grid-template-columns: 1fr 2fr 1.2fr 1fr; }
-  footer button { padding: 14px 0; border-radius: 8px; border: 1px solid var(--line); background: #fff; font-size: 17px; cursor: pointer; }
+  footer.offline.has-auto { grid-template-columns: 1fr 1.4fr 1.2fr 1fr 1fr; }
+  footer button { padding: 14px 8px; border-radius: 8px; border: 1px solid var(--line); background: #fff; font-size: 16px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   #wrong { background: var(--edit); color: #fff; border-color: var(--edit); }
   #wrong.discussing, #auto-answer.discussing { background: #fff8c5; color: #5c3d00; border-color: var(--warn); font-weight: 600; }
   #auto-answer { background: #fff; color: var(--edit); border-color: var(--edit); }
@@ -1645,6 +1647,7 @@ function render() {
 
   const main = $("card");
   if (!deck.length) {
+    $("footer").classList.remove("has-auto");
     $("wrong").className = "";
     $("wrong").textContent = "💬 Discuss with agent";
     $("auto-answer").hidden = true;
@@ -1677,7 +1680,9 @@ function render() {
   const shortId = kind.id === "requirements" ? card.id : kind.id === "questions" ? `Q${card.index}` : "this item";
   discussBtn.className = discussAction === "discuss" ? "discussing" : "";
   discussBtn.textContent = discussAction === "discuss" ? `💬 Discussing ${shortId} in terminal…` : "💬 Discuss with agent";
-  autoBtn.hidden = kind.id !== "questions";
+  const showAuto = kind.id === "questions";
+  $("footer").classList.toggle("has-auto", showAuto);
+  autoBtn.hidden = !showAuto;
   autoBtn.className = discussAction === "auto_answer" ? "discussing" : "";
   autoBtn.textContent = discussAction === "auto_answer" ? `✨ Auto-answering ${shortId}…` : "✨ Auto-answer";
   main.innerHTML = kind.html(card, tab.verdict(card), tab.status(card), `${deckPos + 1} of ${deck.length} shown`);
