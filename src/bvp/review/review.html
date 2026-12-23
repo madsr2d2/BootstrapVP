@@ -496,7 +496,6 @@ const FIGURES = {
       <div class="pagewrap${editing ? " editing" : ""}" id="pagewrap">
         <img src="${card.page_image}" alt="Page ${card.page}">
         ${box ? `<div class="box" data-edge="move"></div>${handles}` : ""}</div>
-      <p class="hint">✓ Accept means: the box holds the whole drawing (labels and Key included), nothing from a neighbour, and the caption is this Figure's.</p>
       ${noRegion}${livePreview}
       ${noteShown}`;
   },
@@ -584,8 +583,7 @@ const TABLES = {
       <a class="crop" href="${card.crop_image}" target="_blank"><img src="${card.crop_image}" alt="${escapeHtml(name)} as printed"></a>
       <h3>${mine ? "Corrected cells" : proposal ? "Proposed cells" : "Converted grid"}</h3>
       ${proposal && !mine ? `<div class="proposal">${escapeHtml(proposal.note)}</div>` : ""}${converted}${note}
-      ${proposal && !mine ? `<details><summary>The converted grid they replace</summary>${card.grid.length ? gridHtml(card.grid) : "none"}</details>` : ""}
-      <p class="hint">✓ Accept means: rows, columns and cell text match the print${card.caption ? ", and the caption is this Table's" : ""}.</p>`;
+      ${proposal && !mine ? `<details><summary>The converted grid they replace</summary>${card.grid.length ? gridHtml(card.grid) : "none"}</details>` : ""}`;
   },
   bind() {},
   accept(card) {
@@ -657,8 +655,7 @@ const FORMULAS = {
       <h3>${mine ? "Corrected formula" : proposal ? "Proposed formula" : "Converted formula"}</h3>
       ${formulaHtml(latex)}
       ${proposal ? `<div class="proposal">${escapeHtml(proposal.note)}</div>` : ""}${note}
-      ${source(latex)}${replaced}
-      <p class="hint">✓ Accept means: symbols, subscripts, brackets and fractions match the print.</p>`;
+      ${source(latex)}${replaced}`;
   },
   bind() {
     fitFormulas();
