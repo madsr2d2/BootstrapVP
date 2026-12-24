@@ -22,7 +22,8 @@ This installs `uv` (if needed), installs the `bvp` CLI on your `PATH` with Pytho
 ```sh
 git clone https://github.com/madsr2d2/BootstrapVP.git
 cd BootstrapVP
-uv sync
+uv sync                    # lightweight install (review, derive, join, ground)
+uv sync --extra convert    # adds local CPU Docling/PyTorch models for `bvp convert`
 uv run pytest
 ```
 

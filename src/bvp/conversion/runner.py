@@ -99,10 +99,16 @@ def run_docling(pdf: Path, workdir: Path, profile: ConversionProfile) -> Path:
         return out
 
     def convert() -> None:
-        from docling.datamodel.base_models import InputFormat
-        from docling.datamodel.settings import settings
-        from docling.document_converter import DocumentConverter, PdfFormatOption
-        from docling.utils.profiling import ProfilingItem
+        try:
+            from docling.datamodel.base_models import InputFormat
+            from docling.datamodel.settings import settings
+            from docling.document_converter import DocumentConverter, PdfFormatOption
+            from docling.utils.profiling import ProfilingItem
+        except ModuleNotFoundError as exc:
+            raise RuntimeError(
+                "Docling conversion requires the optional `convert` extra. "
+                "Install it with `uv sync --extra convert` (or `uv tool install --python 3.12 --force --editable \".[convert]\"`)."
+            ) from exc
         from docling_core.types.doc.base import ImageRefMode
         from pydantic import TypeAdapter
 

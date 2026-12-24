@@ -24,13 +24,19 @@ CLEARLY_BETTER = 1.5
 
 def upright_turn(crop: Path) -> int:
     """The clockwise degrees that turn the image at ``crop`` upright; 0 if it is, or if unclear."""
-    from PIL import Image
+    try:
+        from PIL import Image
+    except ModuleNotFoundError:
+        return 0
 
     with Image.open(crop) as opened:
         image = opened.convert("RGB")
     if image.width >= image.height:
         return 0
-    lying, upright = _read(image)
+    try:
+        lying, upright = _read(image)
+    except ModuleNotFoundError:
+        return 0
     if upright <= SIDEWAYS_SHARE * lying:
         return 0
     read = {turn: _read(image.rotate(-turn, expand=True))[0] for turn in TURNS if turn}
