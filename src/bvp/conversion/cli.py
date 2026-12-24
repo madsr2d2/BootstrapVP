@@ -22,7 +22,7 @@ from collections import Counter
 from pathlib import Path
 
 from bvp.conversion.runner import CONVERSION_CACHE, PROFILE_JSON, run_docling
-from bvp.conversion.adapters import docling
+from bvp.conversion.adapters import docling, pymupdf as pymupdf_adapter
 from bvp.conversion.clause_gate import (
     NUMBERING_JSON,
     TRACEABILITY_JSON,
@@ -85,7 +85,13 @@ def main(argv: list[str] | None = None) -> int:
         "--specification-profile", type=Path, default=ws.active_profile(),
         help="the Specification's house style",
     )
-    parser.add_argument("--docling", type=Path, default=ws.docling, help="conversion cache")
+    parser.add_argument(
+        "--backend",
+        choices=("pymupdf", "docling"),
+        default="pymupdf",
+        help="PDF layout backend: pymupdf (fast, zero-ML default) or docling (requires --extra convert)",
+    )
+    parser.add_argument("--docling", type=Path, default=ws.docling, help="docling conversion cache")
     parser.add_argument("--verdicts", type=Path, default=ws.figure_verdicts)
     parser.add_argument("--table-verdicts", type=Path, default=ws.table_verdicts)
     parser.add_argument("--formula-verdicts", type=Path, default=ws.formula_verdicts)
@@ -117,9 +123,13 @@ def main(argv: list[str] | None = None) -> int:
     layer = load_text_layer(args.pdf)
     for warning in check_profile(layer, profile).warnings:
         print(f"Profile warning: {warning}")
-    run_docling(args.pdf, args.docling, profile_named(DEFAULT_PROFILE).profile)
+    if args.backend == "docling":
+        run_docling(args.pdf, args.docling, profile_named(DEFAULT_PROFILE).profile)
+        elements = docling.load_elements(args.docling, profile)
+    else:
+        elements = pymupdf_adapter.load_elements(args.pdf, layer, profile)
     records = attach_table_captions(
-        rebuilt_records(docling.load_elements(args.docling, profile), layer, profile),
+        rebuilt_records(elements, layer, profile),
         layer,
         profile,
     )
@@ -158,7 +168,8 @@ def main(argv: list[str] | None = None) -> int:
     )
     write_numbering(faults, args.out / NUMBERING_JSON, args.out / "records")
     write_figure_crops(crops, args.out / FIGURE_CROPS_JSON)
-    shutil.copy(args.docling / PROFILE_JSON, args.out / PROFILE_JSON)
+    if args.backend == "docling" and (args.docling / PROFILE_JSON).exists():
+        shutil.copy(args.docling / PROFILE_JSON, args.out / PROFILE_JSON)
     record_specification_profile(profile, args.out)
 
     numbered = sum(r.clause_id != FRONT_MATTER for r in pinned)

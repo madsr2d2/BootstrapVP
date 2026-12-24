@@ -1,0 +1,136 @@
+"""Tests for the pure-PyMuPDF PDF -> Elements adapter (zero Docling/ML dependency)."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pymupdf
+import pytest
+
+from bvp.conversion.adapters import pymupdf as pymupdf_adapter
+from bvp.conversion.clause_numbering import check_numbering
+from bvp.conversion.cli import main as convert_main
+from bvp.conversion.figure_registry import build_registry
+from bvp.conversion.figure_regions import load_figure_regions
+from bvp.conversion.formula_review import build_formula_registry
+from bvp.conversion.rebuild import rebuild_counts, rebuilt_records
+from bvp.conversion.repairs import repair_misses, without_running_lines
+from bvp.conversion.specification_profile import load_specification_profile
+from bvp.conversion.table_registry import attach_table_captions, build_table_registry
+from bvp.conversion.text_layer import load_text_layer
+from bvp.conversion.traceability import check_traceability, printed_captions, with_formula_text
+
+ISO = load_specification_profile(Path("specs/profiles/iso-11898-1.toml"))
+
+
+def _make_synthetic_spec(path: Path) -> Path:
+    doc = pymupdf.open()
+    page = doc.new_page(width=595, height=842)
+    # Clause 1 heading + prose
+    page.insert_text((42, 80), "1 Scope", fontsize=12, fontname="hebo")
+    page.insert_text((42, 105), "The controller shall support frames as specified in Table 1.", fontsize=10, fontname="helv")
+
+    # Clause 2 heading + ruled Table 1
+    page.insert_text((42, 145), "2 Frame fields", fontsize=12, fontname="hebo")
+    page.insert_text((42, 170), "Table 1 - Field sizes", fontsize=10, fontname="hebo")
+    xs = [42, 200, 360]
+    ys = [180, 202, 224, 246]
+    shape = page.new_shape()
+    for y in ys:
+        shape.draw_line((xs[0], y), (xs[-1], y))
+    for x in xs:
+        shape.draw_line((x, ys[0]), (x, ys[-1]))
+    shape.finish(color=(0, 0, 0), width=0.8)
+    shape.commit()
+    rows = [("Field", "Bits"), ("ID", "11"), ("DLC", "4")]
+    for r_idx, row in enumerate(rows):
+        for c_idx, val in enumerate(row):
+            page.insert_text((xs[c_idx] + 6, ys[r_idx] + 15), val, fontsize=10, fontname="helv")
+
+    # Numbered display formula (1)
+    page.insert_text((62, 290), "t = a + b", fontsize=10, fontname="helv")
+    page.insert_text((515, 290), "(1)", fontsize=10, fontname="helv")
+
+    doc.save(path)
+    doc.close()
+    return path
+
+
+def test_pymupdf_adapter_converts_synthetic_spec_without_docling(tmp_path: Path):
+    pdf = _make_synthetic_spec(tmp_path / "spec.pdf")
+    layer = load_text_layer(pdf)
+    els = pymupdf_adapter.load_elements(pdf, layer, ISO)
+    records = attach_table_captions(rebuilt_records(els, layer, ISO), layer, ISO)
+    tables = build_table_registry(records, layer, ISO)
+    formulas = build_formula_registry(with_formula_text(records, layer), layer)
+
+    clause_ids = [r.clause_id for r in records]
+    assert "1" in clause_ids and "2" in clause_ids
+    assert len(tables) == 1
+    assert tables[0].key == "Table 1"
+    assert tables[0].grid == [["Field", "Bits"], ["ID", "11"], ["DLC", "4"]]
+    assert tables[0].agreed is False
+    assert len(formulas) == 1
+    assert "a+b" in formulas[0].latex.replace(" ", "")
+    assert formulas[0].agreed is False
+
+
+def test_bvp_convert_default_pymupdf_backend_runs_end_to_end(tmp_path: Path):
+    pdf = _make_synthetic_spec(tmp_path / "spec.pdf")
+    out = tmp_path / "conversion"
+    profile_path = Path("specs/profiles/iso-11898-1.toml")
+    rc = convert_main(
+        [
+            "--pdf",
+            str(pdf),
+            "--specification-profile",
+            str(profile_path),
+            "--out",
+            str(out),
+            "--verdicts",
+            str(tmp_path / "fig.json"),
+            "--table-verdicts",
+            str(tmp_path / "tbl.json"),
+            "--formula-verdicts",
+            str(tmp_path / "frm.json"),
+            "--explanations",
+            str(tmp_path / "txt.json"),
+        ]
+    )
+    assert rc == 0
+    assert (out / "records" / "clauses.json").exists()
+    assert (out / "tables.json").exists()
+    assert (out / "formulas.json").exists()
+
+
+ISO_PDF = Path("specs/local/ISO_11898_1_CAN_bus_link.pdf")
+
+
+@pytest.mark.skipif(not ISO_PDF.exists(), reason="Local ISO 11898-1 PDF not present (ADR 0001)")
+def test_pymupdf_adapter_matches_iso_11898_1_structure():
+    prof = load_specification_profile(Path("specs/profiles/iso-11898-1.toml"))
+    layer = load_text_layer(ISO_PDF)
+    els = pymupdf_adapter.load_elements(ISO_PDF, layer, prof)
+    records = attach_table_captions(rebuilt_records(els, layer, prof), layer, prof)
+    regions = load_figure_regions(ISO_PDF, prof)
+    registry = build_registry(regions, records)
+    captions = printed_captions(regions)
+    own, _ = without_running_lines(records, layer, prof)
+    repaired = repair_misses(own, layer, captions, prof)
+    tables = build_table_registry(repaired, layer, prof)
+    repaired = with_formula_text(repaired, layer)
+    formulas = build_formula_registry(repaired, layer)
+    report = check_traceability(repaired, layer, prof, figure_captions=captions)
+    faults = check_numbering(repaired, layer)
+
+    assert len(repaired) == 312
+    assert len(registry) == 43
+    assert len(tables) == 27
+    assert len(formulas) == 14
+    assert len(faults) == 0
+    assert sum(m.kind == "lost" for m in report.misses) == 0
+    rebuilt = rebuild_counts(records)
+    assert rebuilt["tables_rebuilt"] == rebuilt["tables"]
+    assert rebuilt["formulas_rebuilt"] == 14
+    assert all(not t.agreed for t in tables)
+    assert all(not f.agreed for f in formulas)

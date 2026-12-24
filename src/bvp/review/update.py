@@ -493,7 +493,7 @@ def _load_records(pdf: Path, docling_dir: Path, spec_profile: Path):
         raise ValueError(f"Specification PDF not found: {pdf}")
     layer = load_text_layer(pdf)
     profile = load_specification_profile(spec_profile)
-    return cached_records(docling_dir, layer, profile), layer, profile
+    return cached_records(docling_dir, layer, profile, pdf=pdf), layer, profile
 
 
 def _table_fingerprint_for(

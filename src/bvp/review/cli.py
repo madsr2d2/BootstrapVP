@@ -14,7 +14,7 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-from bvp.conversion.adapters import docling
+from bvp.conversion.adapters import docling, pymupdf as pymupdf_adapter
 from bvp.conversion.runner import CONVERSION_CACHE
 from bvp.conversion.clause_gate import converted_misses
 from bvp.conversion.rebuild import rebuilt_records
@@ -34,7 +34,7 @@ from bvp.conversion.specification_profile import (
     SpecificationProfile,
     load_specification_profile,
 )
-from bvp.conversion.table_registry import RegisteredTable, build_table_registry
+from bvp.conversion.table_registry import RegisteredTable, attach_table_captions, build_table_registry
 from bvp.conversion.table_review import load_table_proposals, load_table_verdicts, table_status
 from bvp.conversion.text_layer import TextLayer, load_text_layer
 from bvp.conversion.text_review import load_miss_verdicts, miss_status
@@ -75,12 +75,22 @@ DEFAULT_CHUNKS = Path("out/chunks")
 
 
 def cached_records(
-    docling_workdir: Path, layer: TextLayer, profile: SpecificationProfile
+    docling_workdir: Path,
+    layer: TextLayer,
+    profile: SpecificationProfile,
+    *,
+    pdf: Path | None = None,
 ) -> list[ClauseRecord]:
-    """The clause records to review, or none if the Specification is not converted yet."""
-    if not (docling_workdir / docling.DOCLING_JSON).exists():
-        return []
-    return rebuilt_records(docling.load_elements(docling_workdir, profile), layer, profile)
+    """The clause records to review, from Docling cache if present else PyMuPDF."""
+    if (docling_workdir / docling.DOCLING_JSON).exists():
+        return rebuilt_records(docling.load_elements(docling_workdir, profile), layer, profile)
+    if pdf is not None and pdf.exists():
+        return attach_table_captions(
+            rebuilt_records(pymupdf_adapter.load_elements(pdf, layer, profile), layer, profile),
+            layer,
+            profile,
+        )
+    return []
 
 
 def table_registry_for(
@@ -247,7 +257,7 @@ def main(argv: list[str] | None = None) -> int:
 
     layer = load_text_layer(args.pdf)
     profile = load_specification_profile(args.specification_profile)
-    records = cached_records(args.docling, layer, profile)
+    records = cached_records(args.docling, layer, profile, pdf=args.pdf)
     registry = build_registry(load_figure_regions(args.pdf, profile), records)
     tables = table_registry_for(records, layer, profile)
     formulas = build_formula_registry(records, layer)
