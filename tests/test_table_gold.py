@@ -4,12 +4,9 @@ import json
 
 import pytest
 
-from bvp.conversion.records import ClauseRecord
 from bvp.conversion.table_registry import RegisteredTable
 from bvp.conversion.table_review import TableVerdict, fingerprint
-from bvp.evaluation.cli import table_scores
 from bvp.evaluation.gold import load_or_create_gold, table_gold
-from table_fixtures import table
 
 
 def part(key: str, page: int, grid) -> RegisteredTable:
@@ -48,24 +45,6 @@ def test_gold_is_the_confirmed_grid_or_the_reviewers_cells():
         ("Table 3", 3, None),
         ("Table 4", 4, None),
     ]
-
-
-def test_cell_accuracy_is_computed_from_the_review_gold():
-    # The grids as converted: Table 1 right, Table 2 with its columns joined.
-    converted = ClauseRecord(
-        clause_id="1", title="", page_start=1, page_end=4,
-        blocks=[table(t.grid, 100, page=t.page) for t in REGISTRY],
-    )
-
-    scores = table_scores([converted], table_gold(REGISTRY, VERDICTS))
-
-    assert scores == {
-        "cell_accuracy": {
-            "Table 1, p. 1": 1.0, "Table 2, p. 2": 0.0, "Table 3, p. 3": None, "Table 4, p. 4": None
-        },
-        "mean_cell_accuracy": 0.5,
-    }
-    assert table_scores([converted], table_gold(REGISTRY, {}))["mean_cell_accuracy"] is None
 
 
 def test_the_gold_file_holds_no_tables_and_keeps_the_figure_crop_verdicts(tmp_path):

@@ -15,9 +15,10 @@ from pathlib import Path
 
 from bvp.conversion.clauses import clause_heading
 from bvp.conversion.figure_regions import FigureRegion, load_figure_regions
+from bvp.conversion.grid import Grid, literal, pipe_table
 from bvp.conversion.rebuild_formulas import FORMULA_NUMBER, rebuilt_latex
 from bvp.conversion.rebuild_tables import rebuilt_grid
-from bvp.conversion.records import BBox, Element, Span, centre_in
+from bvp.conversion.records import BBox, Cell, Element, Span, centre_in
 from bvp.conversion.specification_profile import SpecificationProfile
 from bvp.conversion.text_layer import Rule, TextLayer, TextLine
 
@@ -135,6 +136,79 @@ def _ruled_table_boxes(rules: list[Rule], claimed: list[BBox]) -> list[BBox]:
             continue
         found.append(box)
     return sorted(found, key=lambda b: (b[1], b[0]))
+
+
+def _horizontal_table_boxes(
+    rules: list[Rule], claimed: list[BBox]
+) -> list[BBox]:
+    """Locate horizontal-only (booktabs-style) Tables framed by >=2 matching wide rules."""
+    h_rules = sorted(
+        (
+            r
+            for r in rules
+            if r.across
+            and (r.x1 - r.x0) >= 80.0
+            and not _box_in_any((r.x0, r.y0, r.x1, r.y1), claimed, tolerance=3.0)
+        ),
+        key=lambda r: (r.y0, r.x0),
+    )
+    if len(h_rules) < 2:
+        return []
+    used = [False] * len(h_rules)
+    boxes: list[BBox] = []
+    for i, first in enumerate(h_rules):
+        if used[i]:
+            continue
+        group = [first]
+        used[i] = True
+        for j in range(i + 1, len(h_rules)):
+            if used[j]:
+                continue
+            cand = h_rules[j]
+            if (
+                abs(cand.x0 - first.x0) <= 15.0
+                and abs(cand.x1 - first.x1) <= 15.0
+                and 4.0 <= (cand.y0 - group[-1].y0) <= 160.0
+            ):
+                group.append(cand)
+                used[j] = True
+        if len(group) >= 2:
+            box = (
+                min(r.x0 for r in group),
+                min(r.y0 for r in group),
+                max(r.x1 for r in group),
+                max(r.y1 for r in group),
+            )
+            if (box[3] - box[1]) >= 20.0:
+                boxes.append(box)
+    return boxes
+
+
+def _pymupdf_table_grid(page, page_no: int, box: BBox) -> tuple[Grid, list[Cell]] | None:
+    """Fallback table grid extraction via PyMuPDF's ``Page.find_tables`` for horizontal-only tables."""
+    import pymupdf
+
+    pad = (box[0] - 2.0, box[1] - 2.0, box[2] + 2.0, box[3] + 2.0)
+    finder = page.find_tables(clip=pymupdf.Rect(pad))
+    if not finder or not finder.tables:
+        return None
+    table = finder.tables[0]
+    raw = table.extract()
+    if not raw or len(raw) < 2 or max(len(row) for row in raw) < 2:
+        return None
+    grid: Grid = [[literal(" ".join((cell or "").split())) for cell in row] for row in raw]
+    cells: list[Cell] = []
+    for row_vals, row_boxes in zip(raw, table.rows, strict=False):
+        for val, cbox in zip(row_vals, row_boxes.cells, strict=False):
+            cleaned = " ".join((val or "").split())
+            if cleaned and cbox is not None:
+                cells.append(
+                    Cell(
+                        text=cleaned,
+                        provenance=[Span(page=page_no, bbox=(cbox[0], cbox[1], cbox[2], cbox[3]))],
+                    )
+                )
+    return grid, cells
 
 
 def _group_visual_rows(lines: list[TextLine]) -> list[list[tuple[TextLine, BBox, float]]]:
@@ -373,6 +447,9 @@ def _text_elements(
     lines: list[TextLine],
     claimed: list[BBox],
     profile: SpecificationProfile,
+    *,
+    body_size: float,
+    has_bold_headings: bool,
 ) -> list[Element]:
     """Group remaining non-claimed TextLines into heading and paragraph Elements."""
     free = [
@@ -397,8 +474,11 @@ def _text_elements(
         if is_toc:
             return False
         txt = ln.text.strip()
-        if bold and _is_clause_heading(txt):
-            return True
+        if _is_clause_heading(txt):
+            if bold or size >= body_size + 0.5:
+                return True
+            if not has_bold_headings and len(txt) <= 90 and not txt.endswith("."):
+                return True
         if bold and len(txt) <= 100 and not txt.endswith(".") and not _is_list_open(txt) and size >= 10.5:
             return True
         return False
@@ -467,58 +547,108 @@ def _text_elements(
     return elements
 
 
+def _document_typography(layer: TextLayer) -> tuple[float, bool]:
+    """Modal body font size and whether the PDF prints numbered Clause headings in bold."""
+    sizes: Counter[float] = Counter()
+    bold_headings = 0
+    for page, page_lines in layer.pages.items():
+        if layer.is_contents_page(page):
+            continue
+        for ln in page_lines:
+            if not ln.text.strip() or layer.in_margin(ln):
+                continue
+            sizes[round(_line_size(ln), 1)] += 1
+            if _line_bold(ln) and _is_clause_heading(ln.text):
+                bold_headings += 1
+    body_size = sizes.most_common(1)[0][0] if sizes else 10.0
+    return body_size, bold_headings > 0
+
+
 def load_elements(
     pdf: Path, layer: TextLayer, profile: SpecificationProfile
 ) -> list[Element]:
     """Extract ordered Elements from ``pdf`` using only PyMuPDF and ``TextLayer``."""
+    import pymupdf
+
     regions_by_page: dict[int, list[FigureRegion]] = {}
     for region in load_figure_regions(pdf, profile).values():
         regions_by_page.setdefault(region.page, []).append(region)
 
+    body_size, has_bold_headings = _document_typography(layer)
     all_elements: list[Element] = []
-    for page in sorted(layer.pages):
-        page_lines = layer.lines(page)
-        page_elements: list[Element] = []
-        claimed: list[BBox] = []
+    with pymupdf.open(pdf) as doc:
+        for page in sorted(layer.pages):
+            page_lines = layer.lines(page)
+            page_elements: list[Element] = []
+            claimed: list[BBox] = []
 
-        # 1. Figures (from caption + vector cluster analysis).
-        # Keep any "Key" legend block above the caption as readable text (only claim the drawing above Key).
-        for region in regions_by_page.get(page, []):
-            box = region.bbox or region.caption_bbox
-            page_elements.append(
-                Element(
-                    kind="picture",
-                    text=region.caption,
-                    page=page,
-                    provenance=[Span(page=page, bbox=box)],
-                    caption_provenance=[Span(page=page, bbox=region.caption_bbox)],
+            # 1. Figures (from caption + vector cluster analysis).
+            # Keep any "Key" legend block above the caption as readable text (only claim the drawing above Key).
+            for region in regions_by_page.get(page, []):
+                box = region.bbox or region.caption_bbox
+                page_elements.append(
+                    Element(
+                        kind="picture",
+                        text=region.caption,
+                        page=page,
+                        provenance=[Span(page=page, bbox=box)],
+                        caption_provenance=[Span(page=page, bbox=region.caption_bbox)],
+                    )
                 )
-            )
-            claim_box = box
-            if region.bbox is not None:
-                key_heads = [
-                    _visual_box(ln)[1]
-                    for ln in page_lines
-                    if ln.text.strip() == "Key"
-                    and region.bbox[1] <= _visual_box(ln)[1] < region.caption_bbox[1]
-                ]
-                if key_heads:
-                    key_y = max(key_heads)
-                    if key_y > region.bbox[1] + 5.0:
-                        claim_box = (region.bbox[0], region.bbox[1], region.bbox[2], key_y - 2.0)
-            claimed.append(claim_box)
-            claimed.append(region.caption_bbox)
+                claim_box = box
+                if region.bbox is not None:
+                    key_heads = [
+                        _visual_box(ln)[1]
+                        for ln in page_lines
+                        if ln.text.strip() == "Key"
+                        and region.bbox[1] <= _visual_box(ln)[1] < region.caption_bbox[1]
+                    ]
+                    if key_heads:
+                        key_y = max(key_heads)
+                        if key_y > region.bbox[1] + 5.0:
+                            claim_box = (region.bbox[0], region.bbox[1], region.bbox[2], key_y - 2.0)
+                claimed.append(claim_box)
+                claimed.append(region.caption_bbox)
 
-        # 2. Ruled Tables (from horizontal+vertical PDF rules).
-        # Leave text/grid empty so rebuild.rebuilt_records fills them with source="pdf", agreed=False (ADR 0017).
-        for tbox in _ruled_table_boxes(layer.rules.get(page, []), claimed):
-            found = rebuilt_grid(layer, page, tbox)
-            if found is not None:
-                grid, _ = found
-                if len(grid) < 2 and (not grid or len(grid[0]) < 2):
-                    continue
-                if all(len(row) < 2 for row in grid):
-                    continue
+            # 2. Ruled Tables (from horizontal+vertical PDF rules).
+            # Leave text/grid empty so rebuild.rebuilt_records fills them with source="pdf", agreed=False (ADR 0017).
+            for tbox in _ruled_table_boxes(layer.rules.get(page, []), claimed):
+                found = rebuilt_grid(layer, page, tbox)
+                if found is not None:
+                    grid, _ = found
+                    if len(grid) < 2 and (not grid or len(grid[0]) < 2):
+                        continue
+                    if all(len(row) < 2 for row in grid):
+                        continue
+                    page_elements.append(
+                        Element(
+                            kind="table",
+                            text="",
+                            page=page,
+                            provenance=[Span(page=page, bbox=tbox)],
+                        )
+                    )
+                    claimed.append(tbox)
+
+            # 2b. Horizontal-only (booktabs) Tables via PyMuPDF's Page.find_tables.
+            for tbox in _horizontal_table_boxes(layer.rules.get(page, []), claimed):
+                found = _pymupdf_table_grid(doc[page - 1], page, tbox)
+                if found is not None:
+                    grid, cells = found
+                    page_elements.append(
+                        Element(
+                            kind="table",
+                            text=pipe_table(grid),
+                            page=page,
+                            provenance=[Span(page=page, bbox=tbox)],
+                            cells=cells,
+                            grid=grid,
+                        )
+                    )
+                    claimed.append(tbox)
+
+            # 3. Unruled Tables (multi-column text runs that pass rebuilt_grid).
+            for tbox in _unruled_table_boxes(layer, page, page_lines, claimed, profile):
                 page_elements.append(
                     Element(
                         kind="table",
@@ -529,35 +659,33 @@ def load_elements(
                 )
                 claimed.append(tbox)
 
-        # 3. Unruled Tables (multi-column text runs that pass rebuilt_grid).
-        for tbox in _unruled_table_boxes(layer, page, page_lines, claimed, profile):
-            page_elements.append(
-                Element(
-                    kind="table",
-                    text="",
-                    page=page,
-                    provenance=[Span(page=page, bbox=tbox)],
+            # 4. Display Formulas (numbered formulas + fraction bars).
+            for fbox, _ in _formula_boxes(layer, page, page_lines, claimed):
+                page_elements.append(
+                    Element(
+                        kind="formula",
+                        text="",
+                        page=page,
+                        provenance=[Span(page=page, bbox=fbox)],
+                    )
+                )
+                claimed.append(fbox)
+
+            # 5. Headings and body paragraphs from all remaining lines.
+            page_elements.extend(
+                _text_elements(
+                    layer,
+                    page,
+                    page_lines,
+                    claimed,
+                    profile,
+                    body_size=body_size,
+                    has_bold_headings=has_bold_headings,
                 )
             )
-            claimed.append(tbox)
 
-        # 4. Display Formulas (numbered formulas + fraction bars).
-        for fbox, _ in _formula_boxes(layer, page, page_lines, claimed):
-            page_elements.append(
-                Element(
-                    kind="formula",
-                    text="",
-                    page=page,
-                    provenance=[Span(page=page, bbox=fbox)],
-                )
-            )
-            claimed.append(fbox)
-
-        # 5. Headings and body paragraphs from all remaining lines.
-        page_elements.extend(_text_elements(layer, page, page_lines, claimed, profile))
-
-        # Order all elements on this page top-to-bottom.
-        page_elements.sort(key=lambda e: (e.provenance[0].bbox[1], e.provenance[0].bbox[0]))
-        all_elements.extend(page_elements)
+            # Order all elements on this page top-to-bottom.
+            page_elements.sort(key=lambda e: (e.provenance[0].bbox[1], e.provenance[0].bbox[0]))
+            all_elements.extend(page_elements)
 
     return all_elements

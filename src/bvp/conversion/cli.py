@@ -16,13 +16,11 @@ written derives from the licensed Specification and stays under ``out/`` (ADR 00
 from __future__ import annotations
 
 import argparse
-import shutil
 import sys
 from collections import Counter
 from pathlib import Path
 
-from bvp.conversion.runner import CONVERSION_CACHE, PROFILE_JSON, run_docling
-from bvp.conversion.adapters import docling, pymupdf as pymupdf_adapter
+from bvp.conversion.adapters import pymupdf as pymupdf_adapter
 from bvp.conversion.clause_gate import (
     NUMBERING_JSON,
     TRACEABILITY_JSON,
@@ -44,7 +42,6 @@ from bvp.conversion.formula_review import (
     load_formula_verdicts,
 )
 from bvp.conversion.profile_tools import check_profile
-from bvp.conversion.profiles import DEFAULT_PROFILE, profile_named
 from bvp.conversion.rebuild import rebuild_counts, rebuilt_records
 from bvp.conversion.records import FRONT_MATTER
 from bvp.conversion.repairs import repair_counts, repair_misses, without_running_lines
@@ -66,7 +63,6 @@ from bvp.conversion.traceability import check_traceability, printed_captions, wi
 from bvp.paths import resolve_workspace
 
 DEFAULT_PDF = Path("specs/local/ISO_11898_1_CAN_bus_link.pdf")
-DEFAULT_DOCLING = CONVERSION_CACHE / DEFAULT_PROFILE
 DEFAULT_OUT = Path("out/conversion")
 DEFAULT_VERDICTS = Path("specs/local/gold/figure-review.json")
 DEFAULT_TABLE_VERDICTS = Path("specs/local/gold/table-review.json")
@@ -85,13 +81,6 @@ def main(argv: list[str] | None = None) -> int:
         "--specification-profile", type=Path, default=ws.active_profile(),
         help="the Specification's house style",
     )
-    parser.add_argument(
-        "--backend",
-        choices=("pymupdf", "docling"),
-        default="pymupdf",
-        help="PDF layout backend: pymupdf (fast, zero-ML default) or docling (requires --extra convert)",
-    )
-    parser.add_argument("--docling", type=Path, default=ws.docling, help="docling conversion cache")
     parser.add_argument("--verdicts", type=Path, default=ws.figure_verdicts)
     parser.add_argument("--table-verdicts", type=Path, default=ws.table_verdicts)
     parser.add_argument("--formula-verdicts", type=Path, default=ws.formula_verdicts)
@@ -117,17 +106,13 @@ def main(argv: list[str] | None = None) -> int:
         return 2
 
     profile = load_specification_profile(args.specification_profile)
-    ws.ensure_gitignore_for(args.out, args.docling)
+    ws.ensure_gitignore_for(args.out)
     if not ws.legacy and ws.contains(args.out):
         ws.save_state(pdf=args.pdf, specification_profile=args.specification_profile)
     layer = load_text_layer(args.pdf)
     for warning in check_profile(layer, profile).warnings:
         print(f"Profile warning: {warning}")
-    if args.backend == "docling":
-        run_docling(args.pdf, args.docling, profile_named(DEFAULT_PROFILE).profile)
-        elements = docling.load_elements(args.docling, profile)
-    else:
-        elements = pymupdf_adapter.load_elements(args.pdf, layer, profile)
+    elements = pymupdf_adapter.load_elements(args.pdf, layer, profile)
     records = attach_table_captions(
         rebuilt_records(elements, layer, profile),
         layer,
@@ -168,8 +153,6 @@ def main(argv: list[str] | None = None) -> int:
     )
     write_numbering(faults, args.out / NUMBERING_JSON, args.out / "records")
     write_figure_crops(crops, args.out / FIGURE_CROPS_JSON)
-    if args.backend == "docling" and (args.docling / PROFILE_JSON).exists():
-        shutil.copy(args.docling / PROFILE_JSON, args.out / PROFILE_JSON)
     record_specification_profile(profile, args.out)
 
     numbered = sum(r.clause_id != FRONT_MATTER for r in pinned)

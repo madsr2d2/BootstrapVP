@@ -28,7 +28,6 @@ _SUBCOMMANDS: dict[str, tuple[str, str]] = {
     "join": ("bvp.derive.join", "Join derived Chunk Requirements into one deduplicated set"),
     "ground": ("bvp.mining.ground_cli", "Ground derived/joined Requirements into requirements.toml"),
     "revise": ("bvp.derive.revise", "Revise Requirements marked needs_revision using review notes"),
-    "score": ("bvp.evaluation.cli", "Score Conversion fidelity against hand-checked gold"),
     "bench": ("bvp.evaluation.rebuild_bench", "Benchmark Table and formula rebuild rules against rivals"),
 }
 

@@ -25,22 +25,20 @@ from typing import Literal
 
 import pymupdf
 
-from bvp.conversion.adapters import docling as docling_adapter
+from bvp.conversion.adapters import pymupdf as pymupdf_adapter
 from bvp.conversion.grid import Grid, SPAN_LEFT, SPAN_UP
-from bvp.conversion.profiles import DEFAULT_PROFILE, profile_named
 from bvp.conversion.rebuild_formulas import rebuilt_latex
 from bvp.conversion.rebuild_tables import rebuilt_grid, same_grid
-from bvp.conversion.records import BBox, Element
-from bvp.conversion.runner import CONVERSION_CACHE, recorded_wall_seconds, run_docling
+from bvp.conversion.records import BBox
 from bvp.conversion.specification_profile import (
     DEFAULT_SPECIFICATION_PROFILE,
     load_specification_profile,
 )
-from bvp.conversion.table_registry import build_table_registry
+from bvp.conversion.table_registry import attach_table_captions, build_table_registry
 from bvp.conversion.table_review import load_table_verdicts, verified_grid
 from bvp.conversion.formula_review import build_formula_registry, load_formula_verdicts
 from bvp.conversion.rebuild import rebuilt_records
-from bvp.conversion.text_layer import TextLayer, load_text_layer
+from bvp.conversion.text_layer import load_text_layer
 
 Outcome = Literal["right", "refused", "wrong"]
 Split = Literal["dev", "held_out"]
@@ -515,34 +513,15 @@ def _score_formula(found: str | None, expected: str) -> Outcome:
     return "right" if same_formula(found, expected) else "wrong"
 
 
-def _docling_elements_by_page(pdf_path: Path, workdir: Path) -> dict[int, list[Element]]:
-    spec_profile = load_specification_profile(DEFAULT_SPECIFICATION_PROFILE)
-    profile = profile_named(DEFAULT_PROFILE).profile
-    run_docling(pdf_path, workdir, profile)
-    elements = docling_adapter.load_elements(workdir, spec_profile)
-    by_page: dict[int, list[Element]] = {}
-    for el in elements:
-        by_page.setdefault(el.page, []).append(el)
-    return by_page
-
-
 def evaluate_tables(
     pdf_bytes: bytes,
     cases: list[TableCase],
-    *,
-    include_docling: bool = False,
-    docling_cache: Path | None = None,
 ) -> BenchReport:
     report = BenchReport()
     with tempfile.TemporaryDirectory(prefix="bvp-bench-tbl-") as tmp:
         pdf_path = Path(tmp) / "tables.pdf"
         pdf_path.write_bytes(pdf_bytes)
         layer = load_text_layer(pdf_path)
-
-        docling_by_page: dict[int, list[Element]] = {}
-        if include_docling:
-            work = docling_cache or (Path(tmp) / "docling")
-            docling_by_page = _docling_elements_by_page(pdf_path, work)
 
         with pymupdf.open(pdf_path) as doc:
             for idx, case in enumerate(cases, start=1):
@@ -554,22 +533,12 @@ def evaluate_tables(
                 )
                 mupdf_found = _pymupdf_grid(doc[idx - 1], case.box)
                 report.record("pymupdf", case.feature, _score_grid(mupdf_found, case.expected))
-
-                if include_docling:
-                    tables = [
-                        e for e in docling_by_page.get(idx, []) if e.kind == "table" and e.grid
-                    ]
-                    docling_grid = tables[0].grid if tables else None
-                    report.record("docling", case.feature, _score_grid(docling_grid, case.expected))
     return report
 
 
 def evaluate_formulas(
     pdf_bytes: bytes,
     cases: list[FormulaCase],
-    *,
-    include_docling: bool = False,
-    docling_cache: Path | None = None,
 ) -> BenchReport:
     report = BenchReport()
     with tempfile.TemporaryDirectory(prefix="bvp-bench-frm-") as tmp:
@@ -577,51 +546,26 @@ def evaluate_formulas(
         pdf_path.write_bytes(pdf_bytes)
         layer = load_text_layer(pdf_path)
 
-        docling_by_page: dict[int, list[Element]] = {}
-        if include_docling:
-            work = docling_cache or (Path(tmp) / "docling")
-            docling_by_page = _docling_elements_by_page(pdf_path, work)
-
         for idx, case in enumerate(cases, start=1):
             found = rebuilt_latex(layer, idx, case.box)
             report.record("bvp_rules", case.feature, _score_formula(found, case.expected))
-
-            if include_docling:
-                formulas = [
-                    e for e in docling_by_page.get(idx, []) if e.kind == "formula" and e.text
-                ]
-                docling_latex = formulas[0].text if formulas else None
-                report.record(
-                    "docling", case.feature, _score_formula(docling_latex, case.expected)
-                )
     return report
 
 
 def evaluate_iso_regression() -> dict | None:
-    """Score bvp_rules, pymupdf, and docling on ISO 11898-1 (27 Tables, 14 formulas)."""
-    workdir = CONVERSION_CACHE / DEFAULT_PROFILE
-    if (
-        not ISO_PDF.exists()
-        or not ISO_TABLE_VERDICTS.exists()
-        or recorded_wall_seconds(workdir) is None
-    ):
+    """Score bvp_rules and pymupdf on ISO 11898-1 (27 Tables, 14 formulas)."""
+    if not ISO_PDF.exists() or not ISO_TABLE_VERDICTS.exists():
         return None
 
     spec_profile = load_specification_profile(DEFAULT_SPECIFICATION_PROFILE)
     layer = load_text_layer(ISO_PDF)
-    raw_elements = docling_adapter.load_elements(workdir, spec_profile)
-    records = rebuilt_records(raw_elements, layer, spec_profile)
+    raw_elements = pymupdf_adapter.load_elements(ISO_PDF, layer, spec_profile)
+    records = attach_table_captions(rebuilt_records(raw_elements, layer, spec_profile), layer, spec_profile)
     table_verdicts = load_table_verdicts(ISO_TABLE_VERDICTS)
 
     table_counts = {
         "bvp_rules": OutcomeCounts(),
         "pymupdf": OutcomeCounts(),
-        "docling": OutcomeCounts(),
-    }
-    raw_tables_by_box = {
-        (e.page, e.provenance[0].bbox): e.grid
-        for e in raw_elements
-        if e.kind == "table" and e.provenance and e.grid
     }
     with pymupdf.open(ISO_PDF) as doc:
         for table in build_table_registry(records, layer, spec_profile):
@@ -634,31 +578,16 @@ def evaluate_iso_regression() -> dict | None:
             mupdf_found = _pymupdf_grid(doc[table.page - 1], table.box)
             table_counts["pymupdf"].record(_score_grid(mupdf_found, gold))
 
-            raw_grid = raw_tables_by_box.get((table.page, table.box))
-            table_counts["docling"].record(_score_grid(raw_grid, gold))
-
     formula_counts = {
         "bvp_rules": OutcomeCounts(),
-        "docling": OutcomeCounts(),
     }
     if ISO_FORMULA_VERDICTS.exists():
         formula_verdicts = load_formula_verdicts(ISO_FORMULA_VERDICTS)
-        raw_formulas_by_box = {
-            (e.page, e.provenance[0].bbox): e.text
-            for e in raw_elements
-            if e.kind == "formula" and e.provenance
-        }
         for formula in build_formula_registry(records, layer):
             verdict = formula_verdicts.get(formula.key)
-            gold_latex = (
-                verdict.latex
-                if verdict and verdict.latex
-                else formula.latex
-            )
+            gold_latex = verdict.latex if verdict and verdict.latex else formula.latex
             rebuilt = rebuilt_latex(layer, formula.page, formula.box)
             formula_counts["bvp_rules"].record(_score_formula(rebuilt, gold_latex))
-            raw_latex = raw_formulas_by_box.get((formula.page, formula.box))
-            formula_counts["docling"].record(_score_formula(raw_latex, gold_latex))
 
     return {
         "tables": {k: v.to_dict() for k, v in table_counts.items()},
@@ -669,7 +598,6 @@ def evaluate_iso_regression() -> dict | None:
 def run_benchmark(
     *,
     per_feature: int = 3,
-    include_docling: bool = True,
     include_iso: bool = True,
 ) -> dict:
     """Run the full dev + held-out synthetic benchmark (and optional ISO regression)."""
@@ -680,14 +608,10 @@ def run_benchmark(
     }
     for split in ("dev", "held_out"):
         t_pdf, t_cases = build_table_suite(split, per_feature=per_feature)
-        result["tables"][split] = evaluate_tables(
-            t_pdf, t_cases, include_docling=include_docling
-        ).to_dict()
+        result["tables"][split] = evaluate_tables(t_pdf, t_cases).to_dict()
 
         f_pdf, f_cases = build_formula_suite(split, per_feature=per_feature)
-        result["formulas"][split] = evaluate_formulas(
-            f_pdf, f_cases, include_docling=include_docling
-        ).to_dict()
+        result["formulas"][split] = evaluate_formulas(f_pdf, f_cases).to_dict()
 
     if include_iso:
         iso = evaluate_iso_regression()
@@ -721,40 +645,16 @@ def _print_summary(metrics: dict) -> None:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="bvp bench",
-        description="Benchmark Table and formula rebuild rules against rivals and docling.",
+        description="Benchmark Table and formula rebuild rules against PyMuPDF.",
     )
-    parser.add_argument(
-        "--pdf-parse-bench",
-        action="store_true",
-        help="Download and benchmark on piushorn/pdf-parse-bench instead of the synthetic suite",
-    )
-    parser.add_argument("--docs", type=int, default=10, help="PDFs per split for --pdf-parse-bench")
-    parser.add_argument("--table-docs", type=int, default=None, help="Table PDFs for --pdf-parse-bench")
-    parser.add_argument("--formula-docs", type=int, default=None, help="Formula PDFs for --pdf-parse-bench")
     parser.add_argument("--per-feature", type=int, default=3)
-    parser.add_argument("--skip-docling", action="store_true", help="Skip docling (fast mode)")
     parser.add_argument("--skip-iso", action="store_true", help="Skip local ISO 11898-1 check")
     parser.add_argument("--out", type=Path, default=None)
     args = parser.parse_args(argv)
 
-    if args.pdf_parse_bench:
-        from bvp.evaluation.pdf_parse_bench import DEFAULT_OUT, main as external_main
-
-        ext_args = ["--docs", str(args.docs)]
-        if args.table_docs is not None:
-            ext_args += ["--table-docs", str(args.table_docs)]
-        if args.formula_docs is not None:
-            ext_args += ["--formula-docs", str(args.formula_docs)]
-        if args.out is not None:
-            ext_args += ["--out", str(args.out)]
-        else:
-            ext_args += ["--out", str(DEFAULT_OUT)]
-        return external_main(ext_args)
-
     out_path = args.out or DEFAULT_METRICS
     metrics = run_benchmark(
         per_feature=args.per_feature,
-        include_docling=not args.skip_docling,
         include_iso=not args.skip_iso,
     )
     out_path.parent.mkdir(parents=True, exist_ok=True)

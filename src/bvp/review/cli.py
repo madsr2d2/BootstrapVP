@@ -14,8 +14,7 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-from bvp.conversion.adapters import docling, pymupdf as pymupdf_adapter
-from bvp.conversion.runner import CONVERSION_CACHE
+from bvp.conversion.adapters import pymupdf as pymupdf_adapter
 from bvp.conversion.clause_gate import converted_misses
 from bvp.conversion.rebuild import rebuilt_records
 from bvp.conversion.records import ClauseRecord
@@ -28,7 +27,6 @@ from bvp.conversion.formula_review import (
     load_formula_proposals,
     load_formula_verdicts,
 )
-from bvp.conversion.profiles import DEFAULT_PROFILE
 from bvp.conversion.specification_profile import (
     DEFAULT_SPECIFICATION_PROFILE,
     SpecificationProfile,
@@ -61,7 +59,6 @@ from bvp.review.tabs import (
 )
 
 DEFAULT_PDF = Path("specs/local/ISO_11898_1_CAN_bus_link.pdf")
-DEFAULT_DOCLING = CONVERSION_CACHE / DEFAULT_PROFILE
 DEFAULT_OUT = Path("out/review")
 DEFAULT_VERDICTS = Path("specs/local/gold/figure-review.json")
 DEFAULT_TABLE_VERDICTS = Path("specs/local/gold/table-review.json")
@@ -75,15 +72,11 @@ DEFAULT_CHUNKS = Path("out/chunks")
 
 
 def cached_records(
-    docling_workdir: Path,
     layer: TextLayer,
     profile: SpecificationProfile,
-    *,
     pdf: Path | None = None,
 ) -> list[ClauseRecord]:
-    """The clause records to review, from Docling cache if present else PyMuPDF."""
-    if (docling_workdir / docling.DOCLING_JSON).exists():
-        return rebuilt_records(docling.load_elements(docling_workdir, profile), layer, profile)
+    """The clause records to review, extracted directly from ``pdf`` via PyMuPDF."""
     if pdf is not None and pdf.exists():
         return attach_table_captions(
             rebuilt_records(pymupdf_adapter.load_elements(pdf, layer, profile), layer, profile),
@@ -209,7 +202,6 @@ def main(argv: list[str] | None = None) -> int:
         "--specification-profile", type=Path, default=ws.active_profile(),
         help="the Specification's house style",
     )
-    parser.add_argument("--docling", type=Path, default=ws.docling)
     parser.add_argument("--out", type=Path, default=ws.review)
     parser.add_argument("--verdicts", type=Path, default=ws.figure_verdicts)
     parser.add_argument("--table-verdicts", type=Path, default=ws.table_verdicts)
@@ -257,7 +249,7 @@ def main(argv: list[str] | None = None) -> int:
 
     layer = load_text_layer(args.pdf)
     profile = load_specification_profile(args.specification_profile)
-    records = cached_records(args.docling, layer, profile, pdf=args.pdf)
+    records = cached_records(layer, profile, args.pdf)
     registry = build_registry(load_figure_regions(args.pdf, profile), records)
     tables = table_registry_for(records, layer, profile)
     formulas = build_formula_registry(records, layer)

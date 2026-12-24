@@ -1,4 +1,6 @@
-# docling with formula enrichment is the Conversion parser
+# docling with formula enrichment is the Conversion parser *(Superseded)*
+
+> **Superseded:** Once deterministic PDF rebuild rules (`rebuild_tables`, `rebuild_formulas`, `figure_regions`, `clause_headings` — ADRs 0005, 0010, 0011) outperformed docling on ISO 11898-1 (**27/27 vs 17/27** tables, **14/14 vs 0/14** formulas), docling was only acting as a 1.3 GB PyTorch layout-box locator. It was replaced by `src/bvp/conversion/adapters/pymupdf.py` (pure PyMuPDF + `TextLayer`, ~7.7 s vs 120+ s, zero ML dependencies, 2 direct runtime dependencies: `pydantic` and `pymupdf`).
 
 We convert Specifications with docling 2.158 (`do_ocr=False`, `TableFormerMode.ACCURATE`, picture images on, formula enrichment on), run on CPU. The choice comes from a scored bake-off on ISO 11898-1 (90 pages, 97 Clauses in its contents, 43 Figures, 60 NOTE/EXAMPLE blocks), rerun with `uv run bvp-bakeoff`; scores are in `metrics/bakeoff.json`.
 

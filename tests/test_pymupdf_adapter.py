@@ -75,6 +75,39 @@ def test_pymupdf_adapter_converts_synthetic_spec_without_docling(tmp_path: Path)
     assert formulas[0].agreed is False
 
 
+def test_pymupdf_adapter_handles_horizontal_only_table_and_non_bold_headings(tmp_path: Path):
+    pdf = tmp_path / "rfc_style.pdf"
+    doc = pymupdf.open()
+    page = doc.new_page(width=595, height=842)
+    # Non-bold RFC-style headings + body prose (same font size, no bold anywhere)
+    page.insert_text((42, 80), "1. Introduction", fontsize=10, fontname="cour")
+    page.insert_text((42, 100), "Nodes MUST obey the limits in Table 1.", fontsize=10, fontname="cour")
+    page.insert_text((42, 130), "2. Parameters", fontsize=10, fontname="cour")
+    page.insert_text((42, 155), "Table 1 - Timing limits", fontsize=10, fontname="cour")
+    # Horizontal-only (booktabs) table: top, header separator, and bottom rules only
+    shape = page.new_shape()
+    for y in (165, 187, 231):
+        shape.draw_line((42, y), (360, y))
+    shape.finish(color=(0, 0, 0), width=0.8)
+    shape.commit()
+    for y, left, right in ((180, "Name", "Value"), (204, "T_min", "10 ns"), (224, "T_max", "50 ns")):
+        page.insert_text((48, y), left, fontsize=10, fontname="helv")
+        page.insert_text((210, y), right, fontsize=10, fontname="helv")
+    doc.save(pdf)
+    doc.close()
+
+    layer = load_text_layer(pdf)
+    els = pymupdf_adapter.load_elements(pdf, layer, ISO)
+    records = attach_table_captions(rebuilt_records(els, layer, ISO), layer, ISO)
+    tables = build_table_registry(records, layer, ISO)
+
+    clause_ids = [r.clause_id for r in records]
+    assert "1" in clause_ids and "2" in clause_ids
+    assert len(tables) == 1
+    assert tables[0].grid == [["Name", "Value"], ["T_min", "10 ns"], ["T_max", "50 ns"]]
+    assert tables[0].agreed is False
+
+
 def test_bvp_convert_default_pymupdf_backend_runs_end_to_end(tmp_path: Path):
     pdf = _make_synthetic_spec(tmp_path / "spec.pdf")
     out = tmp_path / "conversion"

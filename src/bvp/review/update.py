@@ -486,30 +486,26 @@ def propose_formula(
     return proposal
 
 
-def _load_records(pdf: Path, docling_dir: Path, spec_profile: Path):
+def _load_records(pdf: Path, spec_profile: Path):
     from bvp.review.cli import cached_records
 
     if not pdf.exists():
         raise ValueError(f"Specification PDF not found: {pdf}")
     layer = load_text_layer(pdf)
     profile = load_specification_profile(spec_profile)
-    return cached_records(docling_dir, layer, profile, pdf=pdf), layer, profile
+    return cached_records(layer, profile, pdf), layer, profile
 
 
-def _table_fingerprint_for(
-    key: str, pdf: Path, docling_dir: Path, spec_profile: Path
-) -> str:
-    records, layer, profile = _load_records(pdf, docling_dir, spec_profile)
+def _table_fingerprint_for(key: str, pdf: Path, spec_profile: Path) -> str:
+    records, layer, profile = _load_records(pdf, spec_profile)
     tables = {t.key: t for t in build_table_registry(records, layer, profile)}
     if key not in tables:
         raise ValueError(f"Table {key!r} not found in converted registry.")
     return table_fingerprint(tables[key])
 
 
-def _formula_fingerprint_for(
-    key: str, pdf: Path, docling_dir: Path, spec_profile: Path
-) -> str:
-    records, layer, _ = _load_records(pdf, docling_dir, spec_profile)
+def _formula_fingerprint_for(key: str, pdf: Path, spec_profile: Path) -> str:
+    records, layer, _ = _load_records(pdf, spec_profile)
     formulas = {f.key: f for f in build_formula_registry(records, layer)}
     if key not in formulas:
         raise ValueError(f"Formula {key!r} not found in converted registry.")
@@ -589,7 +585,6 @@ def main(argv: list[str] | None = None) -> int:
     p_tbl.add_argument("--fingerprint", help="Override table fingerprint (otherwise computed from registry)")
     p_tbl.add_argument("--proposals", type=Path, default=ws.table_proposals)
     p_tbl.add_argument("--pdf", type=Path, default=ws.active_pdf())
-    p_tbl.add_argument("--docling", type=Path, default=ws.docling)
     p_tbl.add_argument("--specification-profile", type=Path, default=ws.active_profile())
 
     p_frm = sub.add_parser("formula", help="Write a validated Formula proposal for human acceptance")
@@ -599,7 +594,6 @@ def main(argv: list[str] | None = None) -> int:
     p_frm.add_argument("--fingerprint", help="Override formula fingerprint (otherwise computed from registry)")
     p_frm.add_argument("--proposals", type=Path, default=ws.formula_proposals)
     p_frm.add_argument("--pdf", type=Path, default=ws.active_pdf())
-    p_frm.add_argument("--docling", type=Path, default=ws.docling)
     p_frm.add_argument("--specification-profile", type=Path, default=ws.active_profile())
 
     args = parser.parse_args(argv)
@@ -678,7 +672,7 @@ def main(argv: list[str] | None = None) -> int:
                 if args.pdf is None or args.specification_profile is None:
                     raise ValueError("Pass --pdf and --specification-profile (or run `bvp convert` first).")
                 fp = _table_fingerprint_for(
-                    args.key, args.pdf, args.docling, args.specification_profile
+                    args.key, args.pdf, args.specification_profile
                 )
             propose_table(args.proposals, args.key, cells, args.note, fingerprint=fp)
             print(f"Saved proposal for {args.key} in {args.proposals} (awaiting human Accept).")
@@ -689,7 +683,7 @@ def main(argv: list[str] | None = None) -> int:
                 if args.pdf is None or args.specification_profile is None:
                     raise ValueError("Pass --pdf and --specification-profile (or run `bvp convert` first).")
                 fp = _formula_fingerprint_for(
-                    args.key, args.pdf, args.docling, args.specification_profile
+                    args.key, args.pdf, args.specification_profile
                 )
             propose_formula(args.proposals, args.key, args.latex, args.note, fingerprint=fp)
             print(f"Saved proposal for {args.key} in {args.proposals} (awaiting human Accept).")

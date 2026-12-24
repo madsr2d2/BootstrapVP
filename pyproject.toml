@@ -7,24 +7,10 @@ requires-python = ">=3.12,<3.13"
 dependencies = [
     "pydantic>=2.7",
     "pymupdf>=1.24",
-    "docling-core>=2.0",
-]
-
-[project.optional-dependencies]
-convert = [
-    # docling is the Conversion parser (ADR 0002); its models run on CPU (ADR 0004).
-    "docling>=2.158",
-    "torch>=2.4",
-    "torchvision>=0.19",
-    # Which way up a Figure is printed; docling brings both too.
-    "rapidocr>=3.10",
-    "onnxruntime>=1.20",
-    "pillow>=10",
 ]
 
 [project.scripts]
 bvp = "bvp.cli:main"
-bvp-score = "bvp.evaluation.cli:main"
 bvp-bench = "bvp.evaluation.rebuild_bench:main"
 bvp-review = "bvp.review.cli:main"
 bvp-profile = "bvp.conversion.profile_tools:main"
@@ -41,16 +27,6 @@ dev = [
     "pytest>=8",
     "pyright>=1.1.380",
 ]
-
-# The machine has no GPU: take PyTorch from the CPU-only index.
-[tool.uv.sources]
-torch = [{ index = "pytorch-cpu" }]
-torchvision = [{ index = "pytorch-cpu" }]
-
-[[tool.uv.index]]
-name = "pytorch-cpu"
-url = "https://download.pytorch.org/whl/cpu"
-explicit = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

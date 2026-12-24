@@ -19,7 +19,6 @@ from pydantic import BaseModel
 
 from bvp.conversion.figure_registry import RegisteredFigure
 from bvp.conversion.figure_review import Verdict, load_verdicts, review_status, verified_region
-from bvp.conversion.figure_turn import turn_image, upright_turn
 from bvp.conversion.records import BBox, ClauseRecord
 from bvp.conversion.specification_profile import FigureNumber, figure_order
 
@@ -93,8 +92,6 @@ def cut_figure_crops(
                 name = "" if region is not None else ".provisional"
                 path = out_dir / f"figure-{figure.number}{name}.png"
                 render_crop(document[figure.page - 1], cut, path)
-                if turned := upright_turn(path):
-                    turn_image(path, turned)
                 if region is not None:
                     crop_path = str(path)
                 else:

@@ -28,7 +28,7 @@ def test_same_formula_ignores_spacing_and_font_wrappers():
 def test_generated_table_benchmark_has_zero_wrong_on_dev_and_held_out():
     for split in ("dev", "held_out"):
         pdf_bytes, cases = build_table_suite(split, per_feature=2)
-        report = evaluate_tables(pdf_bytes, cases, include_docling=False).to_dict()
+        report = evaluate_tables(pdf_bytes, cases).to_dict()
 
         bvp = report["bvp_rules"]
         assert bvp["total"]["wrong"] == 0
@@ -45,7 +45,7 @@ def test_generated_table_benchmark_has_zero_wrong_on_dev_and_held_out():
 def test_generated_formula_benchmark_has_zero_wrong_on_dev_and_held_out():
     for split in ("dev", "held_out"):
         pdf_bytes, cases = build_formula_suite(split, per_feature=2)
-        report = evaluate_formulas(pdf_bytes, cases, include_docling=False).to_dict()
+        report = evaluate_formulas(pdf_bytes, cases).to_dict()
 
         bvp = report["bvp_rules"]
         assert bvp["total"]["wrong"] == 0
@@ -57,30 +57,9 @@ def test_generated_formula_benchmark_has_zero_wrong_on_dev_and_held_out():
 
 def test_bench_cli_writes_metrics_json(tmp_path):
     out = tmp_path / "rebuild-benchmark.json"
-    assert main(["--per-feature", "1", "--skip-docling", "--skip-iso", "--out", str(out)]) == 0
+    assert main(["--per-feature", "1", "--skip-iso", "--out", str(out)]) == 0
     data = json.loads(out.read_text(encoding="utf-8"))
     assert set(data["tables"]) == {"dev", "held_out"}
     assert set(data["formulas"]) == {"dev", "held_out"}
     assert data["tables"]["held_out"]["bvp_rules"]["total"]["wrong"] == 0
     assert data["formulas"]["held_out"]["bvp_rules"]["total"]["wrong"] == 0
-
-
-def test_parse_latex_tabular_handles_spans_and_rules():
-    from bvp.evaluation.pdf_parse_bench import parse_latex_tabular
-
-    latex = r"""
-    \begin{tabular}{|l|c|c|}
-    \hline
-    \textbf{Class} & \multicolumn{2}{c|}{Metrics} \\
-    \hline
-    \multirow{2}{*}{A} & 0.89 & 0.87 \\
-    \cline{2-3}
-    & 0.91 & 0.92 \\
-    \hline
-    \end{tabular}
-    """
-    assert parse_latex_tabular(latex) == [
-        ["Class", "Metrics", "<"],
-        ["A", "0.89", "0.87"],
-        ["^", "0.91", "0.92"],
-    ]

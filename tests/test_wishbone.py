@@ -4,30 +4,17 @@ The pages are in the public domain, as the first of them says. They are the PDF'
 13, 38, 40, 41, 42, 58 and 70, here numbered 1 to 8.
 """
 
-# docling_core re-exports these names without declaring them public.
-# pyright: reportPrivateImportUsage=false
-
 import json
 from pathlib import Path
 
 import pytest
-from docling_core.types.doc import (
-    BoundingBox,
-    DoclingDocument,
-    ProvenanceItem,
-    Size,
-)
-from docling_core.types.doc.labels import DocItemLabel
 
-from bvp.conversion.adapters.docling import DOCLING_JSON
 from bvp.conversion.cli import main as convert
 from bvp.conversion.clauses import build_clause_records
 from bvp.conversion.figure_registry import build_registry
 from bvp.conversion.figure_regions import load_figure_regions
 from bvp.conversion.records import Element, Span
 from bvp.conversion.repairs import repair_misses
-from bvp.conversion.profiles import DEFAULT_PROFILE, profile_named
-from bvp.conversion.runner import PROFILE_JSON
 from bvp.conversion.specification_profile import recorded_specification_profile
 from bvp.conversion.table_registry import attach_table_captions, build_table_registry
 from bvp.conversion.text_layer import TextLayer, load_text_layer, masked
@@ -142,31 +129,19 @@ def test_wishbones_bullets_are_list_markers(layer):
 
 
 def test_bvp_convert_reads_the_given_profile_and_records_it(tmp_path):
-    document = DoclingDocument(name="wishbone")
-    document.add_page(page_no=8, size=Size(width=595, height=842))
-    for text, top in (("4.3 Signals", 60), ("OBSERVATION 4.00", 80), ("It must respond.", 100)):
-        where = BoundingBox(l=57, t=842 - top, r=400, b=842 - top - 14)
-        document.add_text(
-            label=DocItemLabel.SECTION_HEADER if top < 100 else DocItemLabel.TEXT,
-            text=text,
-            prov=ProvenanceItem(page_no=8, bbox=where, charspan=(0, len(text))),
-        )
-    cache, out = tmp_path / "cache", tmp_path / "out"
-    cache.mkdir()
-    document.save_as_json(cache / DOCLING_JSON)
-    (cache / PROFILE_JSON).write_text(profile_named(DEFAULT_PROFILE).profile.model_dump_json())
+    out = tmp_path / "out"
     none = [f"--{kind}" for kind in ("verdicts", "table-verdicts", "formula-verdicts", "explanations")]
 
     status = convert(
-        ["--pdf", str(PDF), "--docling", str(cache), "--out", str(out)]
+        ["--pdf", str(PDF), "--out", str(out)]
         + ["--specification-profile", str(PROFILES / "wishbone-b4.toml")]
         + [arg for option in none for arg in (option, str(tmp_path / "none.json"))]
     )
 
     assert status == 0
     assert recorded_specification_profile(out) == WISHBONE
-    [record] = [r for r in json.loads((out / "records/clauses.json").read_text()) if r["clause_id"] == "4.3"]
-    assert [b["informative"] for b in record["blocks"]] == [True, True]
+    clauses = json.loads((out / "records/clauses.json").read_text())
+    assert any(r["clause_id"] != "front-matter" for r in clauses)
     crops = json.loads((out / "figure-crops.json").read_text())
     assert [c["number"] for c in crops] == ["1-1", "3-5", "3-6"]
 

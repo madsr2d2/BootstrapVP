@@ -26,7 +26,6 @@ from bvp.conversion.formula_review import (
 from bvp.conversion.records import Block, Span
 from bvp.conversion.text_layer import load_text_layer
 from bvp.conversion.traceability import check_traceability
-from bvp.evaluation.cli import formula_review_counts
 from bvp.review.page import formula_cards, write_review_page
 from table_fixtures import box, clause, make_pdf, text
 from specification_profiles import ISO
@@ -199,17 +198,6 @@ def test_the_page_shows_a_proposal_only_for_the_formula_it_was_made_for(tmp_path
     ]
     assert all((index.parent / c["crop_image"]).exists() for c in cards)
     assert (index.parent / "katex" / "katex.min.js").exists()
-
-
-def test_conversion_scoring_counts_the_reviewed_formulas(tmp_path, convert):
-    first, second = convert()
-    judge(tmp_path, first, latex="a < b")
-    layer = load_text_layer(tmp_path / "s.pdf")
-    records = [clause("1", 100, formula("a \\prec b", 120, 2), formula("c = d", 160))]
-
-    assert formula_review_counts(records, layer, tmp_path / "formula-review.json") == {
-        "verified": 1, "corrected": 1, "wrong": 0, "stale": 0, "of": 2,
-    }
 
 
 def test_a_formula_two_readings_agree_on_goes_to_mining_trusted_until_judged_wrong(tmp_path, convert):
