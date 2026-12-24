@@ -1437,7 +1437,7 @@ const QUESTIONS = {
   html(card, verdict, status) {
     const row = (label, html) => `<div class="spec-row"><dt>${label}</dt><dd>${html}</dd></div>`;
     const isAccepted = status === "verified";
-    const answer = (verdict && verdict.answer) || card.answer || "";
+    const answer = verdict && "answer" in verdict ? (verdict.answer || "") : (card.answer || "");
     const canAcc = Boolean(answer.trim()) || isAccepted;
     const unverifiedN = card.citations.filter((c) => !sourceVerified(c)).length;
     const statusHtml = `<div class="status-switches">
@@ -1681,10 +1681,16 @@ function render() {
   discussBtn.className = discussAction === "discuss" ? "discussing" : "";
   discussBtn.textContent = discussAction === "discuss" ? `💬 Discussing ${shortId} in terminal…` : "💬 Discuss with agent";
   const showAuto = kind.id === "questions";
+  const qVerdict = showAuto ? tab.verdict(card) : null;
+  const qAnswer = showAuto
+    ? String(qVerdict && "answer" in qVerdict ? (qVerdict.answer || "") : (card.answer || "")).trim()
+    : "";
   $("footer").classList.toggle("has-auto", showAuto);
   autoBtn.hidden = !showAuto;
   autoBtn.className = discussAction === "auto_answer" ? "discussing" : "";
-  autoBtn.textContent = discussAction === "auto_answer" ? `✨ Auto-answering ${shortId}…` : "✨ Auto-answer";
+  autoBtn.textContent = discussAction === "auto_answer"
+    ? `✨ Auto-answering ${shortId}…`
+    : qAnswer ? "↺ Clear answer" : "✨ Auto-answer";
   main.innerHTML = kind.html(card, tab.verdict(card), tab.status(card), `${deckPos + 1} of ${deck.length} shown`);
   kind.bind(card);
 }
@@ -1767,7 +1773,21 @@ function step(by) {
 }
 
 $("wrong").onclick = () => { const card = tab.card(); if (card) requestReject(card, "discuss"); };
-$("auto-answer").onclick = () => { const card = tab.card(); if (card) requestReject(card, "auto_answer"); };
+$("auto-answer").onclick = async () => {
+  const card = tab.card();
+  if (!card || tab.kind.id !== "questions") return;
+  const v = tab.verdict(card);
+  const ans = String(v && "answer" in v ? (v.answer || "") : (card.answer || "")).trim();
+  if (ans) {
+    if (await tab.store({ question: card.question, answer: "", accepted: false, reviewed_at: new Date().toISOString() })) {
+      card.answer = "";
+      card.accepted = false;
+      render();
+    }
+    return;
+  }
+  requestReject(card, "auto_answer");
+};
 $("prev").onclick = () => step(-1);
 $("next").onclick = () => step(1);
 $("save").onclick = () => { tab.save(); render(); };
