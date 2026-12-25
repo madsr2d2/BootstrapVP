@@ -195,7 +195,7 @@ def test_a_stale_conversion_leaves_no_bundles(spec, capsys):
 
 def test_without_a_conversion_the_command_says_what_to_run(spec, capsys):
     assert spec.bundle() == 2
-    assert "bvp-convert" in capsys.readouterr().err
+    assert "bvp convert" in capsys.readouterr().err
 
 
 def test_a_conversion_with_no_recorded_specification_profile_has_to_be_redone(spec, capsys):
@@ -203,7 +203,7 @@ def test_a_conversion_with_no_recorded_specification_profile_has_to_be_redone(sp
     (spec.conversion / SPECIFICATION_PROFILE_JSON).unlink()
 
     assert spec.bundle() == 2
-    assert "run bvp-convert again" in capsys.readouterr().err
+    assert "run bvp convert again" in capsys.readouterr().err
 
 
 # -- Resolving references ---------------------------------------------------------

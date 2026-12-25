@@ -1,10 +1,11 @@
 """Tables and formulas rebuilt from the PDF, before any model's reading is relied on.
 
-docling finds where a Table or formula is; what it says is read again from the PDF's own
+The adapter finds where a Table or formula is; what it says is read from the PDF's own
 lines and characters (``rebuild_tables``, ``rebuild_formulas``). Where the rules apply,
-their result stands in the records; where they do not, docling's reading stays and is
-marked as the parser's (ADR 0010). Where both readings say the same, the element is marked
-``agreed`` and needs no human check; a human verifies the rest (ADR 0017).
+their result stands in the records; where they do not, the adapter's reading, if it has one,
+stays and is marked as the parser's (ADR 0010). Where both readings say the same, the element is marked
+``agreed`` and needs no human check (ADR 0017). The adapter reads cells itself only for Tables ruled between
+rows, so nearly every element is left to a human (ADR 0018).
 """
 
 from __future__ import annotations
@@ -79,10 +80,7 @@ def with_rebuilt(elements: list[Element], layer: TextLayer) -> list[Element]:
 def rebuilt_records(
     elements: list[Element], layer: TextLayer, profile: SpecificationProfile
 ) -> list[ClauseRecord]:
-    """The clause records Conversion produces and a human reviews.
-
-    Conversion scoring judges the parser's own output instead (``scripts.traced_records``).
-    """
+    """The clause records Conversion produces and a human reviews."""
     elements = with_rebuilt(with_scripts(elements, layer), layer)
     return build_clause_records(with_printed_headings(elements, layer), profile)
 

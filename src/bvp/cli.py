@@ -22,13 +22,13 @@ _SUBCOMMANDS: dict[str, tuple[str, str]] = {
     "profile": ("bvp.conversion.profile_tools", "Draft or check a Specification profile against a PDF"),
     "convert": ("bvp.conversion.cli", "Convert a Specification PDF with deterministic checks"),
     "review": ("bvp.review.cli", "Build or serve the unified browser review UI"),
-    "bundle": ("bvp.mining.cli", "Bundle verified Clauses with cross-referenced context"),
+    "bundle": ("bvp.mining.cli", "Bundle Clauses that pass the gate with what they refer to"),
     "chunks": ("bvp.mining.chunks_cli", "Assemble Clause bundles into derivation Chunks"),
     "derive": ("bvp.derive.derive", "Derive, compare, and repair Requirements for one Chunk"),
     "join": ("bvp.derive.join", "Join derived Chunk Requirements into one deduplicated set"),
     "ground": ("bvp.mining.ground_cli", "Ground derived/joined Requirements into requirements.toml"),
     "revise": ("bvp.derive.revise", "Revise Requirements marked needs_revision using review notes"),
-    "bench": ("bvp.evaluation.rebuild_bench", "Benchmark Table and formula rebuild rules against rivals"),
+    "bench": ("bvp.evaluation.rebuild_bench", "Benchmark Table and formula rebuild rules against PyMuPDF's own"),
 }
 
 _HELP_EPILOG = """\
@@ -36,13 +36,13 @@ Pipeline order (agent-free or agent-driven):
   1. bvp profile draft <pdf> --out bvp/profiles/<name>.toml
   2. bvp profile check <pdf> bvp/profiles/<name>.toml
   3. bvp convert --pdf <pdf> --specification-profile bvp/profiles/<name>.toml
-  4. bvp review --serve              # Stage 1 visual review (figures, tables, formulas, misses)
-  5. bvp bundle && bvp chunks        # Prepare verified Clauses for extraction
+  4. bvp review --serve              # Stage 1, only if text misses are left to explain
+  5. bvp bundle && bvp chunks        # Prepare Clauses for derivation
   6. bvp derive <chunk> [chunk ... | all] [--jobs N] --cap <tokens> --harness <claude|agy|gemini|opencode>
-     bvp join all --cap <tokens> --harness <claude|agy|gemini>
+     bvp join all --cap <tokens> --harness <claude|agy|gemini|opencode>
   7. bvp ground bvp/out/join/answer.json --of <chunks>
-  8. bvp review --serve              # Stage 2 visual review (Requirements + PDF + model notes)
-  9. bvp revise --cap <tokens> --harness <claude|agy|gemini>
+  8. bvp review --serve              # Stage 2: questions, Requirements and the sources they cite
+  9. bvp revise --cap <tokens> --harness <claude|agy|gemini|opencode>
 
 Run ``bvp <command> --help`` for options on any subcommand.
 """
@@ -90,7 +90,7 @@ def status_command(argv: list[str] | None = None) -> int:
     if not args.requirements.exists():
         print(f"Requirements:  none yet ({args.requirements} not found)")
         if not chunk_files:
-            print("Next step:     bvp review --serve  # verify conversion, then: bvp bundle && bvp chunks")
+            print("Next step:     bvp bundle && bvp chunks  # bvp review --serve first if text misses are left")
         else:
             print(
                 f"Next step:     bvp derive <chunk> --cap <tokens>, then bvp join all --cap <tokens> "

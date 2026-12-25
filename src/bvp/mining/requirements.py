@@ -50,7 +50,7 @@ SAME_REQUIREMENT = 0.5
 keeps its ID."""
 
 _HEADER = """\
-# Requirements, written by bvp-ground. Review each one by setting its status to
+# Requirements, written by bvp ground. Review each one by setting its status to
 # "accepted", or to "rejected" with a rejection_reason. Comments are not kept.
 # Until frozen is true, the IDs are numbered anew in printed order with every run.
 """

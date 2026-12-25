@@ -28,7 +28,6 @@ from bvp.conversion.formula_review import (
     load_formula_proposals,
 )
 from bvp.conversion.specification_profile import (
-    DEFAULT_SPECIFICATION_PROFILE,
     load_specification_profile,
     recorded_specification_profile,
 )

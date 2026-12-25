@@ -1,6 +1,7 @@
 """Which Requirements the answer to an open question affects, and how the agent carries it through."""
 
 import threading
+from pathlib import Path
 
 import pytest
 
@@ -20,6 +21,9 @@ from bvp.review.update import (
 )
 from test_ground import clause, deriving, requirement  # noqa: F401
 from test_review_live import _setup_workspace
+
+NONE = Path("not-there")
+"""For what a card with no citations to look up never reads."""
 
 EARLY = {
     "name": "Early check", "rule": "The door closes in 5 s.", "strength": "SHALL",
@@ -44,7 +48,7 @@ def _accept(req_path):
 
 
 def _card(req_path):
-    return question_cards(req_path, None, None, None, cites_index={})[0]
+    return question_cards(req_path, NONE, NONE, NONE, cites_index={})[0]
 
 
 def test_a_shared_citation_only_makes_a_candidate(workspace):
@@ -177,7 +181,7 @@ def test_the_agent_cannot_wait_for_the_next_item_with_candidates_unchecked(works
     req_path, _ = workspace
     server = make_server(
         tmp_path, tabs=[question_tab(req_path)], host="127.0.0.1", port=0,
-        reload_cards=lambda: {"questions": question_cards(req_path, None, None, None, cites_index={})},
+        reload_cards=lambda: {"questions": question_cards(req_path, NONE, NONE, NONE, cites_index={})},
     )
     threading.Thread(target=server.serve_forever, daemon=True).start()
     wait = ["wait", "--port", str(server.server_address[1]), "--timeout", "0"]
@@ -218,7 +222,7 @@ def test_only_the_human_can_accept_an_answer(workspace):
 def test_an_edit_said_to_follow_an_answer_must_change_something(workspace):
     req_path, paths = workspace
     update_question(req_path, index=1, answer="No.")
-    same = {"rule": "The door closes in 5 s."}
+    same: dict[str, object] = {"rule": "The door closes in 5 s."}
     with pytest.raises(ValueError, match="changes nothing in R1"):
         update_requirement(req_path, "R1", patch=same, for_question=1, **paths)
     with pytest.raises(ValueError, match="changes nothing in R1"):
@@ -263,11 +267,12 @@ def test_a_question_shows_as_being_checked_until_the_agent_asks_for_the_next_ite
     for key in ("Q1", "Q2", "Q1"):
         state.push_reject("questions", key, action="apply_answer")
     assert state.applying == ["Q1", "Q2"] and state.discussing is None
-    assert state.next_agent_event(0)["key"] == "Q1"
+    first = state.next_agent_event(0)
+    assert first is not None and first["key"] == "Q1"
     state.bump_refresh()  # an edit by the agent on the way
     assert state.applying == ["Q1", "Q2"]
     event = state.next_agent_event(0)
-    assert state.applying == ["Q2"]
+    assert event is not None and state.applying == ["Q2"]
     state.requeue_agent_event(event)
     assert state.next_agent_event(0) == event and state.applying == ["Q2"]
     assert state.next_agent_event(0) is None and state.applying == []

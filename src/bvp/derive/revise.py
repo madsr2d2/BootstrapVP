@@ -199,7 +199,7 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     profile = recorded_specification_profile(args.conversion)
     if profile is None:
-        print(f"No Specification profile in {args.conversion}: run bvp-convert first", file=sys.stderr)
+        print(f"No Specification profile in {args.conversion}: run bvp convert first", file=sys.stderr)
         return 2
 
     req_file = read_requirements(args.requirements)

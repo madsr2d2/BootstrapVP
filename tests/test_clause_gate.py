@@ -236,11 +236,11 @@ def test_a_numbering_check_missing_or_made_for_other_records_refuses_every_claus
     earlier = (out / "numbering.json").read_text()
     converted(records=RECORDS[:1])
     (out / "numbering.json").write_text(earlier)
-    with pytest.raises(MisnumberedClauses, match="rerun bvp-convert"):
+    with pytest.raises(MisnumberedClauses, match="rerun bvp convert"):
         load(out)
 
     (out / "numbering.json").unlink()
-    with pytest.raises(MisnumberedClauses, match="rerun bvp-convert"):
+    with pytest.raises(MisnumberedClauses, match="rerun bvp convert"):
         load(out)
 
 

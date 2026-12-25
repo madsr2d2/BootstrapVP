@@ -18,10 +18,8 @@ from collections.abc import Iterable
 from pathlib import Path
 from typing import get_args
 
-from bvp.conversion.cli import DEFAULT_OUT as DEFAULT_CONVERSION
 from bvp.conversion.specification_profile import NormativeLevel, recorded_specification_profile
 from bvp.mining.chunks import Chunk
-from bvp.mining.chunks_cli import DEFAULT_OUT as DEFAULT_CHUNKS
 from bvp.mining.grounding import Citable, Finding, FindingKind, ground
 from bvp.mining.requirements import (
     GroundedSet,
@@ -91,7 +89,7 @@ def main(argv: list[str] | None = None) -> int:
         chunks = _read_chunks(args.chunks)
         profile = recorded_specification_profile(args.conversion)
         if profile is None:
-            raise ValueError(f"no Specification profile in {args.conversion}: run bvp-convert")
+            raise ValueError(f"no Specification profile in {args.conversion}: run bvp convert")
         vocabulary = profile.normative_vocabulary
         citable = Citable(_chosen(chunks, args.of), vocabulary)
         grounded, findings = ground(_read_answer(args.answer), citable)

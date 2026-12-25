@@ -1,11 +1,11 @@
 """Derive the Requirements of one or more Chunks, check them and repair them, for the
 bvp-derive skill.
 
-    uv run python skills/bvp-derive/derive.py 010 --cap 90000
-    uv run bvp derive 001 002 003 --jobs 3 --cap 160000
+    bvp derive 010 --cap 90000
+    bvp derive 001 002 003 --jobs 3 --cap 160000
 
-Each model call is a fresh ``claude -p`` without tools, settings or memory, so it sees the prompt and
-what it is given and nothing else. A reply is kept under a fingerprint of what was asked: running
+Each model call is a fresh run of the chosen harness (``claude -p`` by default), so it sees the prompt
+and what it is given, not what came before. A reply is kept under a fingerprint of what was asked: running
 again pays only for what has not been asked yet. No call is made that could pass ``--cap``.
 Everything written is licensed text and stays under ``out/`` (ADR 0001); only counts are printed.
 """
@@ -161,7 +161,7 @@ def main(argv: list[str] | None = None) -> int:
 
     profile = recorded_specification_profile(args.conversion)
     if profile is None:
-        say(f"No Specification profile in {args.conversion}: run bvp-convert first", error=True)
+        say(f"No Specification profile in {args.conversion}: run bvp convert first", error=True)
         return 2
     try:
         entries = _resolve_chunks(args.chunks, args.requested_chunks)

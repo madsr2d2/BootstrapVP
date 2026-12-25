@@ -1,10 +1,10 @@
 """Figure crops cut from Verified Figures, each with its provenance.
 
 Every crop is rendered with PyMuPDF from its Verified Figure's region, never taken from
-the parser: docling's crops miss part of the verified region even where they agree with
-it (ADR 0005). A Figure is trusted once a human verifies it, or once docling's crop and
-the region found from its caption agree (ADR 0017). A Figure not trusted gets no crop, so nothing unchecked is pinned
-into the clause records or reaches ``load_vision_crops``. It may get a provisional crop,
+the parser (ADR 0005). A Figure is trusted once a human verifies it, or once a crop of the
+parser's own agrees with the region found from its caption (ADR 0017). Today's converter cuts
+no crops of its own, so only a human's verdict counts, except in conversions made with docling
+(ADR 0018). A Figure not trusted gets no crop, so nothing unchecked is pinned into the clause records or reaches ``load_vision_crops``. It may get a provisional crop,
 cut from the region found for it, which bundles carry marked unverified so Requirements can
 be derived before the Figure is reviewed on their cards.
 """
@@ -44,14 +44,14 @@ class FigureCrop(BaseModel):
     turned: int = 0
     """Clockwise degrees the crop was turned, for a Figure printed sideways on its page."""
     verified: bool
-    """True once trusted: confirmed by a human, or agreed on by docling and the region
-    found from the caption (``agreed``)."""
+    """True once trusted: confirmed by a human, or because the parser's crop agrees with
+    the region found from the caption (``agreed``)."""
     agreed: bool = False
     """Trusted by agreement, with no human verdict (ADR 0017)."""
     verdict_fingerprint: str | None
     """The fingerprint of the verdict the crop was cut under, to tell if it changed since."""
     docling_iou: float | None
-    """How far docling's own crop overlapped the Figure's region, kept to re-check ADR 0005."""
+    """How far the parser's own crop overlapped the Figure's region. None since ADR 0018."""
     crop_path: str | None
     """The crop file; relative to ``figure-crops.json`` once written there."""
     provisional_region: BBox | None = None

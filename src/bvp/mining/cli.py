@@ -22,15 +22,10 @@ from bvp.conversion.clause_gate import (
     open_gate,
 )
 from bvp.conversion.cli import (
-    DEFAULT_EXPLANATIONS,
-    DEFAULT_FORMULA_VERDICTS,
-    DEFAULT_TABLE_VERDICTS,
-    DEFAULT_VERDICTS,
     FIGURE_CROPS_JSON,
     FORMULAS_JSON,
     TABLES_JSON,
 )
-from bvp.conversion.cli import DEFAULT_OUT as DEFAULT_CONVERSION
 from bvp.conversion.figure_crops import FigureCrop, load_verified_crops
 from bvp.conversion.specification_profile import recorded_specification_profile
 from bvp.mining.bundles import build_bundles
@@ -53,7 +48,7 @@ def main(argv: list[str] | None = None) -> int:
 
     records_dir = args.conversion / "records"
     if not (records_dir / CLAUSES_JSON).exists():
-        print(f"No conversion in {args.conversion}: run bvp-convert first", file=sys.stderr)
+        print(f"No conversion in {args.conversion}: run bvp convert first", file=sys.stderr)
         return 2
 
     ws.ensure_gitignore_for(args.out)
@@ -61,7 +56,7 @@ def main(argv: list[str] | None = None) -> int:
     profile = recorded_specification_profile(args.conversion)
     if profile is None:
         print(
-            f"No Specification profile in {args.conversion}: run bvp-convert again",
+            f"No Specification profile in {args.conversion}: run bvp convert again",
             file=sys.stderr,
         )
         return 2

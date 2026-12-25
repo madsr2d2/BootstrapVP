@@ -238,7 +238,7 @@ def _load_numbering(records_dir: Path, path: Path) -> list[NumberingFault]:
     """The faults; refuses a check never made, or made for other clause records."""
     check = json.loads(path.read_text()) if path.exists() else {}
     if check.get("records_digest") != _records_digest(records_dir):
-        raise MisnumberedClauses("Clause numbering not checked on these records: rerun bvp-convert")
+        raise MisnumberedClauses("Clause numbering not checked on these records: rerun bvp convert")
     return [NumberingFault.model_validate(fault) for fault in check["faults"]]
 
 
@@ -246,7 +246,7 @@ def load_misses(records_dir: Path, traceability_path: Path) -> list[Miss]:
     """Every miss in the report; refuses one written for other clause records."""
     report = json.loads(traceability_path.read_text())
     if report["records_digest"] != _records_digest(records_dir):
-        raise UntracedClauses("traceability report is stale: rerun bvp-convert")
+        raise UntracedClauses("traceability report is stale: rerun bvp convert")
     return [Miss.model_validate(m) for m in report["misses"]]
 
 
@@ -319,10 +319,10 @@ def open_gate(
     misses = load_misses(records_dir, traceability_path)
     review = json.loads(tables_path.read_text())
     if review["records_digest"] != _records_digest(records_dir):
-        raise UnverifiedTables("Table review is stale: rerun bvp-convert")
+        raise UnverifiedTables("Table review is stale: rerun bvp convert")
     formula_review = json.loads(formulas_path.read_text())
     if formula_review["records_digest"] != _records_digest(records_dir):
-        raise UnverifiedFormulas("Formula review is stale: rerun bvp-convert")
+        raise UnverifiedFormulas("Formula review is stale: rerun bvp convert")
     numbering_faults = _load_numbering(records_dir, numbering_path)
     records = [
         ClauseRecord.model_validate(r) for r in json.loads((records_dir / CLAUSES_JSON).read_text())

@@ -5,8 +5,8 @@ features and drawing styles (stroked lines, thin filled boxes, stroked cell boxe
 horizontal-only/booktabs, scripts, tall brackets, and unsupported formula constructs).
 
 Scores three outcomes per item — ``right``, ``refused``, ``wrong`` — across:
-- Tables: ``bvp_rules`` (``rebuild_tables``), ``pymupdf`` (``Page.find_tables``), and ``docling``
-- Formulas: ``bvp_rules`` (``rebuild_formulas``) and ``docling``
+- Tables: ``bvp_rules`` (``rebuild_tables``) and ``pymupdf`` (``Page.find_tables``)
+- Formulas: ``bvp_rules`` (``rebuild_formulas``)
 
 Also runs the ISO 11898-1 regression check (27 Tables, 14 formulas) when the local PDF and
 gold verdicts are present, writing only counts to ``metrics/rebuild-benchmark.json`` (ADR 0001).

@@ -28,7 +28,6 @@ from bvp.conversion.formula_review import (
     load_formula_verdicts,
 )
 from bvp.conversion.specification_profile import (
-    DEFAULT_SPECIFICATION_PROFILE,
     SpecificationProfile,
     load_specification_profile,
 )
@@ -406,8 +405,7 @@ def main(argv: list[str] | None = None) -> int:
     print(
         f"{len(registry)} Figures: {statuses.count('verified')} verified, {statuses.count('agreed')} auto-checked, "
         f"{statuses.count('wrong')} wrong, {statuses.count('stale')} to recheck, "
-        f"{statuses.count('unreviewed')} unreviewed; "
-        f"{sum(not f.docling_agrees for f in registry)} flagged by docling disagreement."
+        f"{statuses.count('unreviewed')} unreviewed."
     )
     if tables:
         print(
@@ -417,14 +415,14 @@ def main(argv: list[str] | None = None) -> int:
             f"{sum(not t.grid for t in tables)} with no converted grid."
         )
     else:
-        print("No Tables to review yet: run bvp-convert first.")
+        print("No Tables to review yet: run bvp convert first.")
     print(
         f"{len(formulas)} formulas: {judged.count('verified')} verified, {judged.count('agreed')} auto-checked, "
         f"{judged.count('wrong')} wrong, {judged.count('stale')} to recheck, "
         f"{judged.count('unreviewed')} unreviewed."
     )
     if converted is None:
-        print("No text misses to review yet: run bvp-convert (again, if its records changed).")
+        print("No text misses to review yet: run bvp convert (again, if its records changed).")
     else:
         print(
             f"{len(misses)} text misses: {decided.count('explained')} explained, "

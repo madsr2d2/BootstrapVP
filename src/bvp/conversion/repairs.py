@@ -2,7 +2,7 @@
 
 Each repair has one exact condition and puts back only what the PDF prints; a miss that
 does not meet it stays a miss. What was repaired is recorded on its block or Figure entry.
-Only ``bvp-convert`` repairs: Conversion scoring judges the parser's own output.
+Only ``bvp convert`` repairs.
 """
 
 from __future__ import annotations
@@ -163,20 +163,20 @@ def _with_dropped_captions(
     """
     out = [r.model_copy(update={"figures": list(r.figures)}) for r in records]
     named = {f.number for r in out for f in r.figures}
-    for printed in captions:
-        record = clause_record_at(out, printed.page, printed.bbox[1])
-        if printed.number in named or record is None:
+    for caption in captions:
+        record = clause_record_at(out, caption.page, caption.bbox[1])
+        if caption.number in named or record is None:
             continue
         entry = FigureEntry(
-            number=printed.number,
-            caption=printed.caption,
-            page=printed.page,
+            number=caption.number,
+            caption=caption.caption,
+            page=caption.page,
             repairs=["caption restored"],
         )
         later = (
             i
             for i, f in enumerate(record.figures)
-            if f.number is not None and figure_order(f.number) > figure_order(printed.number)
+            if f.number is not None and figure_order(f.number) > figure_order(caption.number)
         )
         record.figures.insert(next(later, len(record.figures)), entry)
     return out

@@ -6,7 +6,7 @@ module inspects a PDF's text layer deterministically (no LLM calls) to:
 - ``draft``: infer a starting TOML profile from the PDF's actual captions, list glyphs,
   informative openers, and normative vocabulary.
 - ``check``: verify an existing profile against a PDF and report match counts and near-miss
-  warnings before running a full Docling conversion.
+  warnings before running a full conversion.
 """
 
 from __future__ import annotations

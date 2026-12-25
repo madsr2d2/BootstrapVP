@@ -88,7 +88,7 @@ def write_checklist(
     lines = [
         "# Scoring gold data checklist",
         "",
-        f"Fill in `{gold_path}`, then rerun `uv run bvp-score`.",
+        f"Fill in `{gold_path}`, then score the crops again (the scoring command is gone, see ADR 0018).",
         "Pages are 1-based PDF page numbers (not the printed page labels).",
         "Table gold comes from Table review (`uv run bvp-review`), not from this file.",
         "",

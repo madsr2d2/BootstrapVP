@@ -55,7 +55,7 @@ _SINGLE_QUOTES = re.compile("[‘’‚‛]")
 _DOUBLE_QUOTES = re.compile("[“”„‟]")
 _ZERO_WIDTH = re.compile("[​‌‍⁠﻿]")
 _SOFT_HYPHEN = re.compile("­[ \t]*\n?")
-# A hyphen ending a printed line, or docling's "lay- er" for the same line break.
+# A hyphen ending a printed line, or a converter's "lay- er" for the same line break.
 _LINE_END_HYPHEN = re.compile(r"(?<=\w)-(?:[ \t]*\n\s*| )(?=\w)")
 _BULLETS = "•▪◦‣"
 """Unicode's own list bullets, for comparing converted texts with each other. A comparison
@@ -102,7 +102,7 @@ def normalise_spaced(
 
     In order: Markdown heading and emphasis marks (converted text only, ``markdown``);
     Unicode compatibility forms such as ligatures; zero-width characters; soft hyphens;
-    line-end hyphenation; dash variants (docling writes ``Table N —`` as ``Table N -``);
+    line-end hyphenation; dash variants (``Table N —`` may be converted as ``Table N -``);
     quote variants; and one of ``list_glyphs`` opening a line, which Markdown writes as ``-``. The minus
     sign is *not* a hyphen.
     """

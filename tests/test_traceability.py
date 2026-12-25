@@ -99,7 +99,7 @@ def test_a_line_outside_every_box_is_lost_in_the_clause_whose_span_holds_it(tmp_
 
 def test_running_headers_footers_and_page_numbers_are_excluded_and_counted(tmp_path):
     pages = [
-        {30: "SPEC 1234-1:2024(en)", 100: f"{n} Clause", 800: f"© Example Org 2024 – All rights reserved", 815: str(n)}
+        {30: "SPEC 1234-1:2024(en)", 100: f"{n} Clause", 800: "© Example Org 2024 – All rights reserved", 815: str(n)}
         for n in (1, 2, 3)
     ]
     pages[1][45] = "A single line in the top margin"

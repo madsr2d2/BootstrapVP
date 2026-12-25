@@ -66,7 +66,7 @@ def _fractions(box: BBox | None, width: float, height: float) -> list[float] | N
 
 
 def _order(card: dict) -> tuple[int, list]:
-    """Lapsed or wrong verdicts first, then Figures docling doubts, verified ones last."""
+    """Lapsed or wrong verdicts first, then Figures no second reading confirms, verified ones last."""
     if card["status"] in ("wrong", "stale"):
         group = 0
     elif card["status"] in ("verified", "agreed"):

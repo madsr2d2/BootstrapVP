@@ -959,7 +959,7 @@ function citeListHtml(citations, staleSources = [], filter = "all") {
       : `${escapeHtml(citeLabel(c.id))} · p. ${c.page}`;
     const stale = isStale ? ` <span class="pill wrong">source changed</span>` : "";
     const checked = !c.source ? ""
-      : sourceAgreed(c) ? ` <span class="pill verified" title="docling and the PDF's own rules read it the same">auto-checked</span>`
+      : sourceAgreed(c) ? ` <span class="pill verified" title="two independent readings of the PDF agree">auto-checked</span>`
       : sourceVerified(c) ? ` <span class="pill verified">verified</span>`
       : ` <span class="pill unreviewed">to verify: click to review</span>`;
     let body;
@@ -1688,7 +1688,7 @@ function render() {
     main.className = "";
     main.innerHTML = totalAll
       ? `<div class="done"><h2>No items match these filters</h2><p><button type="button" id="empty-reset" class="freset" style="font-size:15px">Reset filters</button></p></div>`
-      : `<div class="done"><h2>Nothing to review yet</h2><p>Run bvp-convert, then bvp-review.</p></div>`;
+      : `<div class="done"><h2>Nothing to review yet</h2><p>Run bvp convert, then bvp review.</p></div>`;
     if ($("empty-reset")) $("empty-reset").onclick = () => { resetReqFilters(); deckPos = 0; render(); };
     return;
   }

@@ -12,11 +12,9 @@ import os
 import sys
 from pathlib import Path
 
-from bvp.conversion.cli import DEFAULT_OUT as DEFAULT_CONVERSION
 from bvp.conversion.specification_profile import recorded_specification_profile
 from bvp.mining.bundles import BundleFigure, load_bundles
 from bvp.mining.chunks import build_chunks
-from bvp.mining.cli import DEFAULT_OUT as DEFAULT_BUNDLES
 from bvp.mining.glossary import build_glossary, uses_glossary
 from bvp.mining.grounding import Citable
 from bvp.mining.render import clear_bundles, write_chunks
@@ -49,7 +47,7 @@ def main(argv: list[str] | None = None) -> int:
         if not bundles:
             raise ValueError(f"no Clause bundles in {args.bundles}: run bvp-bundle first")
         if profile is None:
-            raise ValueError(f"no Specification profile in {args.conversion}: run bvp-convert")
+            raise ValueError(f"no Specification profile in {args.conversion}: run bvp convert")
     except (OSError, ValueError) as error:
         print(f"Nothing written: {error}", file=sys.stderr)
         return 2

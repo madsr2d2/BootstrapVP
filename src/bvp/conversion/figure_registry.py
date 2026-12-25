@@ -1,10 +1,10 @@
 """The Figure registry: every Figure of a Specification, located from its caption.
 
 Each entry is a Figure's number, caption, page and region, derived deterministically
-from the PDF (``figure_regions``). Beside it sits how well docling's crop for that
-Figure agrees with the region: a triage signal for Figure review, so a reviewer sees
-the doubtful Figures first. A human confirms each entry before anything downstream
-uses it (a Verified Figure).
+from the PDF (``figure_regions``). Beside it sits how well the parser's own crop
+for that Figure agrees with the region. Only conversions made with docling hold such crops:
+today's converter cuts none, so ``docling_iou`` is None and a human confirms every Figure that
+is cited (ADR 0018).
 """
 
 from __future__ import annotations
@@ -16,7 +16,7 @@ from bvp.conversion.records import BBox, ClauseRecord
 from bvp.conversion.specification_profile import FigureNumber, figure_order
 
 AGREEMENT_IOU = 0.9
-"""docling's crop agrees with a region when their IoU is at least this."""
+"""The parser's crop agrees with a region when their IoU is at least this."""
 
 
 class RegisteredFigure(BaseModel):
@@ -26,7 +26,8 @@ class RegisteredFigure(BaseModel):
     region: BBox | None
     """None until the region heuristic finds the drawing."""
     docling_iou: float | None
-    """Best IoU of a docling crop paired with this caption on this page; None if none."""
+    """Best IoU of a crop the parser paired with this caption on this page; None if none.
+    The name is kept because written conversions hold it."""
 
     @property
     def docling_agrees(self) -> bool:

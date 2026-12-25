@@ -1,4 +1,4 @@
-"""``bvp-convert``: convert a Specification under the default Conversion profile.
+"""``bvp convert``: convert a Specification PDF with PyMuPDF and fixed rules, no model (ADR 0018).
 
 Its house style is read from its Specification profile, ISO 11898-1's unless another is given.
 
@@ -9,7 +9,7 @@ and its review, ``formulas.json`` with the same for formulas, ``numbering.json``
 fault in the Clause numbering against the PDF, and ``traceability.json`` listing every Traceability miss (converted text
 invented or lost against the PDF's text layer), with its Clause and what was decided on it.
 Misses that can be repaired mechanically are, and the repair is recorded (``repairs``).
-Figures, Tables and formulas are verified, and misses explained, with ``bvp-review``. Everything
+Figures, Tables and formulas are verified, and misses explained, with ``bvp review``. Everything
 written derives from the licensed Specification and stays under ``out/`` (ADR 0001).
 """
 
@@ -46,7 +46,6 @@ from bvp.conversion.rebuild import rebuild_counts, rebuilt_records
 from bvp.conversion.records import FRONT_MATTER
 from bvp.conversion.repairs import repair_counts, repair_misses, without_running_lines
 from bvp.conversion.specification_profile import (
-    DEFAULT_SPECIFICATION_PROFILE,
     load_specification_profile,
     record_specification_profile,
 )
@@ -163,7 +162,7 @@ def main(argv: list[str] | None = None) -> int:
     agreed = sum(c.agreed for c in verified)
     print(
         f"{len(verified)} of {len(crops)} Figures trusted and cropped: "
-        f"{len(verified) - agreed} verified, {agreed} agreed on by docling and the caption."
+        f"{len(verified) - agreed} verified, {agreed} trusted because two readings agree."
     )
     if len(verified) < len(crops):
         provisional = [c.number for c in crops if not c.verified and c.provisional_path]
@@ -179,7 +178,7 @@ def main(argv: list[str] | None = None) -> int:
     agreed = sum(status == "agreed" for status in statuses.values())
     print(
         f"{len(tables) - len(unverified)} of {len(tables)} Tables trusted: "
-        f"{len(tables) - len(unverified) - agreed} verified, {agreed} agreed on by docling and the PDF."
+        f"{len(tables) - len(unverified) - agreed} verified, {agreed} trusted because two readings agree."
     )
     if unverified:
         print(f"To verify where Requirements cite them: {unverified}")
@@ -190,7 +189,7 @@ def main(argv: list[str] | None = None) -> int:
     agreed = sum(status == "agreed" for status in judged.values())
     print(
         f"{len(formulas) - len(unread)} of {len(formulas)} formulas trusted: "
-        f"{len(formulas) - len(unread) - agreed} verified, {agreed} agreed on by docling and the PDF."
+        f"{len(formulas) - len(unread) - agreed} verified, {agreed} trusted because two readings agree."
     )
     if unread:
         print(f"To verify where Requirements cite them: {unread}")

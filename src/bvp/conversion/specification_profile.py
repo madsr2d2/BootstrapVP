@@ -2,7 +2,7 @@
 
 A Specification profile says how one document is written: its Figure and Table captions, how
 it marks Informative blocks, its list glyphs and its Normative vocabulary. It tunes no
-parser: a Conversion profile does that, the same one for every Specification (ADR 0003).
+parser: the converter has no settings of its own (ADR 0018).
 Each is a TOML file in ``specs/profiles/``, and ``bvp-convert`` records the one it used
 beside its output.
 """

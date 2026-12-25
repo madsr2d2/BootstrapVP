@@ -18,7 +18,6 @@ from pydantic import BaseModel
 from bvp.conversion.clauses import parent_clause, plain
 from bvp.conversion.specification_profile import SpecificationProfile
 from bvp.mining.bundles import BundleBlock, BundleClause, BundleFigure, ClauseBundle, Omission
-from bvp.mining.references import clause_label
 from bvp.mining.sources import clause_fingerprint, evidence_fingerprint
 
 
