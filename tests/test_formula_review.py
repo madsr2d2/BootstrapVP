@@ -5,7 +5,6 @@ from pydantic import ValidationError
 
 from bvp.conversion.clause_gate import (
     UnverifiedFormulas,
-    load_mining_clauses,
     open_gate,
     write_formula_review,
     write_numbering,
@@ -70,12 +69,16 @@ def convert(tmp_path):
 
 
 def load(out, *ids: str):
-    return load_mining_clauses(
+    gate = open_gate(
         out / "records", out / "traceability.json", out / "text-explanations.json",
         out / "tables.json", out / "table-review.json",
         out / "formulas.json", out / "formula-review.json",
-        out / "numbering.json", clause_ids=list(ids),
+        out / "numbering.json",
     )
+    records = [r for r in gate.records if r.clause_id in ids]
+    if refusals := gate.refusals({r.clause_id for r in records}):
+        raise refusals[0]
+    return records
 
 
 def unverified(out) -> list[str]:

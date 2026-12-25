@@ -5,9 +5,8 @@ clause records. A human explains a miss in Text review, or marks it Must fix and
 it unexplained (``text_review``). ``bvp-convert`` also writes ``tables.json``: every Table part and
 the verdict its grid was converted under, ``formulas.json``, the same for formulas, and
 ``numbering.json``: every fault in the Clause numbering (``clause_numbering``).
-Mining loads Clauses only through the gate (``open_gate``, or ``load_mining_clauses`` for all
-or nothing), which refuses any Clause with an unexplained miss, a numbering fault (ADR 0011),
-or a formula with no place on a page, which no one could review. Tables and formulas not
+Mining loads Clauses only through the gate (``open_gate``), which refuses any Clause with an
+unexplained miss, a numbering fault (ADR 0011), or a formula with no place on a page, which no one could review. Tables and formulas not
 verified yet pass: they are reviewed on the cards of the Requirements that cite them, which
 cannot be accepted before (ADR 0017, revising ADR 0008).
 """
@@ -352,37 +351,3 @@ def open_gate(
         open_misses=unexplained(misses, load_miss_verdicts(explanations_path)),
         numbering_faults=numbering_faults,
     )
-
-
-def load_mining_clauses(
-    records_dir: Path,
-    traceability_path: Path,
-    explanations_path: Path,
-    tables_path: Path,
-    table_verdicts_path: Path,
-    formulas_path: Path,
-    formula_verdicts_path: Path,
-    numbering_path: Path,
-    *,
-    clause_ids: list[str] | None = None,
-) -> list[ClauseRecord]:
-    """The Clauses asked for (all by default); refuses unless every one is fit for Mining.
-
-    A Clause is refused when any miss attributed to it lacks a current explanation, when
-    it fails the numbering check, or when it holds a formula with no place on a page. All
-    are refused when a review is stale (``open_gate``).
-    """
-    gate = open_gate(
-        records_dir,
-        traceability_path,
-        explanations_path,
-        tables_path,
-        table_verdicts_path,
-        formulas_path,
-        formula_verdicts_path,
-        numbering_path,
-    )
-    records = [r for r in gate.records if clause_ids is None or r.clause_id in clause_ids]
-    if refusals := gate.refusals({r.clause_id for r in records}):
-        raise refusals[0]
-    return records

@@ -10,7 +10,6 @@ from bvp.conversion.clause_gate import (
     MisnumberedClauses,
     UntracedClauses,
     UnverifiedTables,
-    load_mining_clauses,
     open_gate,
     write_formula_review,
     write_numbering,
@@ -79,7 +78,7 @@ def converted(tmp_path):
 
 
 def load(out, ids=None):
-    return load_mining_clauses(
+    gate = open_gate(
         out / "records",
         out / "traceability.json",
         out / "text-explanations.json",
@@ -88,8 +87,11 @@ def load(out, ids=None):
         out / "formulas.json",
         out / "formula-review.json",
         out / "numbering.json",
-        clause_ids=ids,
     )
+    records = [r for r in gate.records if ids is None or r.clause_id in ids]
+    if refusals := gate.refusals({r.clause_id for r in records}):
+        raise refusals[0]
+    return records
 
 
 def unverified_tables(out) -> list[str]:
