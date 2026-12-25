@@ -539,7 +539,9 @@ def _text_elements(
         vgap = base - prev_base
         same_row = abs(vgap) <= _SAME_ROW
         prev_is_bullet = len(prev_txt) == 1 and prev_txt in list_chars
-        wide_hgap = same_row and not prev_is_bullet and (vb[0] - prev_vb[2]) > 12.0
+        # "NOTE", a wide gap, then the note: one block, or the note is read as binding.
+        prev_is_label = len(buf) == 1 and profile.is_informative_label(prev_txt)
+        wide_hgap = same_row and not (prev_is_bullet or prev_is_label) and (vb[0] - prev_vb[2]) > 12.0
         new_block = (
             heading
             or buf_kind == "heading"

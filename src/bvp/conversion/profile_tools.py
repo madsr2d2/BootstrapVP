@@ -219,14 +219,6 @@ def _clause_summaries(
         return []
     last_page = max(layer.pages)
     running = layer.running_lines()
-    vocab = profile.normative_vocabulary
-    if vocab.marked_by == "label":
-        pat = re.compile(rf"^(?:{'|'.join(map(re.escape, vocab.levels))})(?:[:\s]|$)")
-        count_hits = lambda page_lines: sum(1 for line in page_lines if pat.match(line))
-    else:
-        words = sorted(vocab.levels, key=len, reverse=True)
-        pat = re.compile(rf"\b(?:{'|'.join(map(re.escape, words))})\b")
-        count_hits = lambda page_lines: len(pat.findall("\n".join(page_lines)))
     summaries: list[ClauseSummary] = []
     for idx, (cid, title, start) in enumerate(top):
         next_start = top[idx + 1][2] if idx + 1 < len(top) else last_page + 1
@@ -246,7 +238,7 @@ def _clause_summaries(
                 title=title,
                 page_start=start,
                 page_end=min(end, last_page),
-                binding=count_hits(body),
+                binding=profile.binding_words("\n".join(body)).total(),
                 informative=profile.is_informative_clause(cid) or "(informative)" in title.lower(),
             )
         )

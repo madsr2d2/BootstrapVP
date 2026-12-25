@@ -14,6 +14,7 @@ from bvp.conversion.specification_profile import SpecificationProfile
 _HEADING = re.compile(
     r"^(?P<id>\d+(?:\.\d+)*|Annex [A-Z]|[A-Z](?:\.\d+)+)\.?\s+(?P<title>\S.*)$"
 )
+_ANNEX_STATUS = re.compile(r"^\((?:normative|informative)\)$", re.I)
 _BARE_ANNEX = re.compile(r"^Annex [A-Z]$")
 # A text line made only of bold runs, e.g. "**6.4.1** **Overview**".
 _WHOLLY_BOLD = re.compile(r"^(?:\*\*[^*\n]+\*\*\s*)+$")
@@ -218,7 +219,8 @@ def build_clause_records(
         record.page_end = max(record.page_end, page)
         return record
 
-    # An Annex heading may arrive split: "Annex A", "(normative)", then its title.
+    # An Annex heading may arrive split: "Annex A", "(normative)", then its title. ISO prints
+    # the second in plain type, so it need not look like a heading.
     annex_title_open = False
     for item in _with_figures(_split_run_in_headings(elements), profile):
         if isinstance(item, FigureEntry):
@@ -241,7 +243,9 @@ def build_clause_records(
                     )
                 )
             continue
-        if annex_title_open and _is_heading_like(item):
+        if annex_title_open and (
+            _is_heading_like(item) or (item.kind == "text" and _ANNEX_STATUS.match(plain(item.text)))
+        ):
             records[-1].title = f"{records[-1].title} {plain(item.text)}".strip()
             records[-1].heading_provenance = records[-1].heading_provenance + item.provenance
             continue

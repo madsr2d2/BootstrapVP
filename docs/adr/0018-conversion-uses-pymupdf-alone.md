@@ -13,6 +13,8 @@ By then the rules read everything that matters from the PDF itself: Table grids 
 - **What the rules refuse has no second reader.** There is no docling reading to fall back on. A formula the rules cannot rebuild is not marked as a formula: its lines stay in the text.
 - **`bvp score` and the docling benchmarks are gone.** `bvp bench` compares our rules with PyMuPDF's own Table finder. `metrics/conversion-scores.json` and `metrics/pdf-parse-bench.json` are kept as records of the old measurements and cannot be produced again from this code.
 
+- **Marks that say what binds must survive the cut into lines.** PyMuPDF gives "NOTE" and its text, or "Annex B" and "(informative)", as separate pieces. Conversion joins them again. `bvp convert` warns where it could not, and where text left out as Informative has binding words (`conversion/informative.py`).
+
 ## Consequence: agreement no longer clears sources
 
 ADR 0017 trusts a source without a human when two independent readings agree. docling was the second reading. With one reader there is nothing to agree with, so on ISO 11898-1 a fresh conversion with no verdicts trusts **0 of 84** sources, where docling and the rules agreed on 64.

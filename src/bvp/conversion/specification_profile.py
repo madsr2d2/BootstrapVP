@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import re
 import tomllib
+from collections import Counter
 from functools import cached_property
 from pathlib import Path
 from typing import Annotated, Literal
@@ -127,6 +128,18 @@ class SpecificationProfile(_Model):
     def opens_informative(self, text: str) -> bool:
         """Whether ``text`` opens with the label of an Informative block."""
         return bool(self._informative_label.match(text))
+
+    def is_informative_label(self, text: str) -> bool:
+        """Whether ``text`` is the label of an Informative block and nothing more."""
+        labels = "|".join(map(re.escape, self.informative_blocks.labels))
+        return bool(re.fullmatch(rf"(?:{labels})(?:\s+\d[\d.]*)?\s*:?", text.strip()))
+
+    def binding_words(self, text: str) -> Counter[str]:
+        """How often ``text`` has each word, or line-opening label, of the Normative vocabulary."""
+        words = "|".join(map(re.escape, sorted(self.normative_vocabulary.levels, key=len, reverse=True)))
+        if self.normative_vocabulary.marked_by == "label":
+            return Counter(re.findall(rf"^({words})(?:[:\s]|$)", text, re.M))
+        return Counter(re.findall(rf"\b(?:{words})\b", text))
 
     def opens_binding(self, text: str) -> bool:
         """Whether ``text`` opens with a label that binds; never where no label does."""

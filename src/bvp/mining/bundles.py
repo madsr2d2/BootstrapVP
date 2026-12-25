@@ -21,6 +21,7 @@ from bvp.conversion.clause_gate import ClauseGate, ConvertedTable, RefusedClause
 from bvp.conversion.clauses import parent_clause, plain
 from bvp.conversion.figure_crops import FigureCrop
 from bvp.conversion.grid import Grid
+from bvp.conversion.informative import is_informative
 from bvp.conversion.records import FRONT_MATTER, Block, ClauseRecord
 from bvp.conversion.specification_profile import FigureNumber, SpecificationProfile
 from bvp.mining.references import Reference, find_references
@@ -29,7 +30,6 @@ from bvp.mining.sources import clause_fingerprint, crop_fingerprint
 NOT_FOUND = "not found in the converted Specification"
 FIGURE_UNCROPPED = "no region found for it: draw its box in Figure review"
 
-_INFORMATIVE_ANNEX = re.compile(r"^\(informative\)", re.I)
 
 
 class BundleBlock(BaseModel):
@@ -152,6 +152,7 @@ class _Specification:
         self.unverified_figures = {str(crop.number) for crop in unverified}
         self.unverified_tables = {table.key for table in gate.unverified_tables}
         self.records = {r.clause_id: r for r in reversed(gate.records)}
+        self.titles = {clause_id: r.title for clause_id, r in self.records.items()}
 
     def subclauses(self, clause_id: str) -> list[str]:
         return [
@@ -162,13 +163,7 @@ class _Specification:
 
     def is_informative(self, clause_id: str) -> bool:
         """Whether the Clause is listed in ``informative_clauses`` or in an informative Annex."""
-        if self.profile.is_informative_clause(clause_id):
-            return True
-        top = clause_id
-        while (parent := parent_clause(top)) is not None:
-            top = parent
-        record = self.records.get(top)
-        return record is not None and _INFORMATIVE_ANNEX.match(record.title) is not None
+        return is_informative(clause_id, self.titles, self.profile)
 
     def table_parts(self, number: str) -> list[ConvertedTable]:
         """Every part of ``Table <number>``, in the order printed."""

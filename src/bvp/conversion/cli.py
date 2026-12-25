@@ -41,6 +41,7 @@ from bvp.conversion.formula_review import (
     formula_status,
     load_formula_verdicts,
 )
+from bvp.conversion.informative import informative_warnings
 from bvp.conversion.profile_tools import check_profile
 from bvp.conversion.rebuild import rebuild_counts, rebuilt_records
 from bvp.conversion.records import FRONT_MATTER
@@ -158,6 +159,8 @@ def main(argv: list[str] | None = None) -> int:
     print(f"{numbered} Clause records; {len(faults)} Numbering faults against the PDF.")
     for fault in faults:
         print(f"  Not for Mining: {fault.clause_id} {fault.reason}")
+    for warning in informative_warnings(pinned, profile):
+        print(f"Informative text warning: {warning}")
     verified = [c for c in crops if c.verified]
     agreed = sum(c.agreed for c in verified)
     print(

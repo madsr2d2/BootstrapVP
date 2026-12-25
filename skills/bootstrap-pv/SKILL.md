@@ -50,6 +50,7 @@ Figures, Tables and formulas are **not** reviewed here: the user checks them lat
    ```sh
    bvp convert --pdf <pdf> --specification-profile bvp/profiles/<name>.toml
    ```
+   If it prints an `Informative text warning`, show it to the user before going on: explanations may be read as binding, or binding text left out.
 2. If `bvp convert` reports numbering faults or `bvp bundle` (Step 3) refuses Clauses for unexplained text misses, start the review server in the background and send the user to the **Text misses** tab:
    ```sh
    bvp review --serve

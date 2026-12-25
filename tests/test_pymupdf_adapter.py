@@ -13,6 +13,7 @@ from bvp.conversion.cli import main as convert_main
 from bvp.conversion.figure_registry import build_registry
 from bvp.conversion.figure_regions import load_figure_regions
 from bvp.conversion.formula_review import build_formula_registry
+from bvp.conversion.informative import informative_warnings
 from bvp.conversion.rebuild import rebuild_counts, rebuilt_records
 from bvp.conversion.repairs import repair_misses, without_running_lines
 from bvp.conversion.specification_profile import load_specification_profile
@@ -108,6 +109,35 @@ def test_pymupdf_adapter_handles_horizontal_only_table_and_non_bold_headings(tmp
     assert tables[0].agreed is False
 
 
+def test_a_note_and_an_annex_status_printed_apart_keep_their_marks(tmp_path: Path):
+    doc = pymupdf.open()
+    page = doc.new_page(width=595, height=842)
+    page.insert_text((42, 80), "1 Frames", fontsize=12, fontname="hebo")
+    page.insert_text((42, 105), "The controller shall send frames.", fontsize=10, fontname="helv")
+    page.insert_text((42, 130), "NOTE 1", fontsize=10, fontname="helv")
+    page.insert_text((91, 130), "This explains the sending of frames", fontsize=10, fontname="helv")
+    page.insert_text((42, 142), "and goes on over a second line.", fontsize=10, fontname="helv")
+    page.insert_text((42, 170), "The controller shall stop.", fontsize=10, fontname="helv")
+    page = doc.new_page(width=595, height=842)
+    page.insert_text((260, 80), "Annex A", fontsize=16, fontname="hebo")
+    page.insert_text((250, 100), "(informative)", fontsize=16, fontname="helv")
+    page.insert_text((230, 135), "More on frames", fontsize=16, fontname="hebo")
+    page.insert_text((42, 170), "Frames are useful.", fontsize=10, fontname="helv")
+    pdf = tmp_path / "spec.pdf"
+    doc.save(pdf)
+    layer = load_text_layer(pdf)
+
+    records = rebuilt_records(pymupdf_adapter.load_elements(pdf, layer, ISO), layer, ISO)
+
+    assert [(b.markdown, b.informative) for b in records[0].blocks] == [
+        ("The controller shall send frames.", False),
+        ("NOTE 1 This explains the sending of frames and goes on over a second line.", True),
+        ("The controller shall stop.", False),
+    ]
+    assert (records[1].clause_id, records[1].title) == ("Annex A", "(informative) More on frames")
+    assert [b.markdown for b in records[1].blocks] == ["Frames are useful."]
+
+
 def test_bvp_convert_default_pymupdf_backend_runs_end_to_end(tmp_path: Path):
     pdf = _make_synthetic_spec(tmp_path / "spec.pdf")
     out = tmp_path / "conversion"
@@ -157,6 +187,10 @@ def test_pymupdf_adapter_matches_iso_11898_1_structure():
     faults = check_numbering(repaired, layer)
 
     assert len(repaired) == 312
+    titles = {r.clause_id: r.title for r in repaired if r.clause_id.startswith("Annex")}
+    assert [t.split()[0] for t in titles.values()] == ["(normative)", "(informative)", "(informative)"]
+    assert not [w for w in informative_warnings(repaired, prof) if "read as binding" in w]
+    assert sum(b.informative for r in repaired for b in r.blocks) == 65  # and one inside Table A.1
     assert len(registry) == 43
     assert len(tables) == 27
     assert len(formulas) == 14
