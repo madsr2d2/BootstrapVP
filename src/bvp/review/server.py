@@ -172,6 +172,7 @@ class _ReviewHandler(SimpleHTTPRequestHandler):
         tabs: dict[str, ReviewTab],
         lock: threading.Lock,
         state: _LiveState,
+        host: str,
         pdf: Path | None = None,
         reload_cards: Callable[[], dict[str, list[dict]]] | None = None,
         **kwargs,
@@ -179,9 +180,20 @@ class _ReviewHandler(SimpleHTTPRequestHandler):
         self.tabs = tabs
         self.lock = lock
         self.state = state
+        self.host = host
         self.pdf = pdf
         self.reload_cards = reload_cards
         super().__init__(*args, **kwargs)
+
+    def parse_request(self) -> bool:
+        """Refuse a public name in ``Host``: another web site may point its own name here (DNS
+        rebinding) and would then read the licensed Specification as if it were this page."""
+        if not super().parse_request():
+            return False
+        if _is_own_name(self.headers.get("Host", ""), self.host):
+            return True
+        self._reply(403, "unknown host name: open the page by its address, or start it with --host NAME")
+        return False
 
     def _tab(self) -> ReviewTab | None:
         """The tab whose verdicts this request is about, if any."""
@@ -301,6 +313,10 @@ class _ReviewHandler(SimpleHTTPRequestHandler):
         return data
 
     def do_POST(self) -> None:
+        origin = self.headers.get("Origin")
+        if origin and urlparse(origin).netloc != self.headers.get("Host"):
+            self._reply(403, "only the review page itself may post here")  # another web site
+            return
         path = self.path.split("?", 1)[0]
         if path == "/api/done":
             paused = False
@@ -383,6 +399,24 @@ def is_private_host(host: str) -> bool:
     return bool(resolved)
 
 
+def _is_own_name(host_header: str, served_as: str) -> bool:
+    """Whether a ``Host`` header names this server in a way no other web site can.
+
+    That is an address, a name without a dot, a Tailscale or mDNS name, or the ``--host`` given.
+    """
+    try:
+        name = (urlparse(f"//{host_header}").hostname or "").rstrip(".")
+    except ValueError:
+        return False
+    if "." not in name or name == served_as.lower() or name.endswith((".ts.net", ".local")):
+        return True
+    try:
+        ipaddress.ip_address(name)
+    except ValueError:
+        return False
+    return True
+
+
 def make_server(
     root: Path,
     *,
@@ -406,6 +440,7 @@ def make_server(
         tabs={t.id: t for t in tabs},
         lock=threading.Lock(),
         state=state,
+        host=host,
         pdf=pdf,
         reload_cards=reload_cards,
     )

@@ -1,9 +1,12 @@
 """The development review server: serves the page and saves verdicts as they are made."""
 
 import json
+import socket
 import threading
+import time
 import urllib.error
 import urllib.request
+from urllib.parse import urlparse
 
 import pytest
 
@@ -203,3 +206,45 @@ def test_malformed_content_length_returns_400(server):
     with pytest.raises(urllib.error.HTTPError) as raised:
         urllib.request.urlopen(request)
     assert raised.value.code == 400
+
+
+def test_a_waiter_that_hung_up_does_not_take_the_next_event(server):
+    url, _ = server
+    address = urlparse(url)
+    dead = socket.create_connection((address.hostname, address.port))
+    dead.sendall(b"GET /api/next-event HTTP/1.1\r\nHost: localhost\r\n\r\n")
+    time.sleep(0.2)  # it is waiting now
+    dead.close()
+    assert post(f"{url}/api/reject", {"tab": "figures", "key": "9"}) == 200
+    with urllib.request.urlopen(f"{url}/api/next-event?timeout=3") as response:
+        assert response.status == 200 and json.loads(response.read())["key"] == "9"
+
+
+@pytest.mark.parametrize(
+    ("host", "status"),
+    [
+        ("evil.example", 403), ("evil.example:8765", 403), ("ts.net.evil.example", 403), ("[bad", 403),
+        ("127.0.0.1:8765", 200), ("100.64.1.2", 200), ("[::1]:8765", 200), ("localhost:8765", 200),
+        ("laptop", 200), ("laptop.tail1.ts.net", 200), ("laptop.local", 200),
+    ],
+)  # fmt: skip
+def test_a_name_another_site_could_point_here_is_refused(server, host, status):
+    url, _ = server
+    request = urllib.request.Request(f"{url}/index.html", headers={"Host": host})
+    try:
+        with urllib.request.urlopen(request) as response:
+            assert response.status == status
+    except urllib.error.HTTPError as error:
+        assert error.code == status
+
+
+def test_another_web_site_may_not_post(server):
+    url, _ = server
+    body = json.dumps({"tab": "figures", "key": "9"}).encode()
+    for origin, status in (("http://evil.example", 403), (url, 200)):
+        request = urllib.request.Request(f"{url}/api/reject", data=body, headers={"Origin": origin})
+        try:
+            with urllib.request.urlopen(request) as response:
+                assert response.status == status
+        except urllib.error.HTTPError as error:
+            assert error.code == status
