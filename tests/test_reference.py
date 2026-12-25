@@ -1,4 +1,4 @@
-"""Conversion scoring's yardstick, built from the PDF's own raw page text."""
+"""A yardstick for Conversion, built from the PDF's own raw page text."""
 
 from bvp.evaluation.reference import ReferenceFigure, TocEntry, build_reference
 from specification_profiles import ISO

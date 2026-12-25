@@ -1,8 +1,8 @@
-"""Conversion scoring's yardstick, read from the Specification PDF's own raw text.
+"""A yardstick for Conversion, read from the Specification PDF's own raw text.
 
-Parsers are scored against what the PDF says about itself: its printed contents
+The ISO 11898-1 tests hold Conversion to what the PDF says about itself: its printed contents
 (Clause IDs, titles, start pages), its Figure captions and the labels
-of its Informative blocks. Nothing here depends on any candidate parser.
+of its Informative blocks. Nothing here depends on the converter.
 """
 
 from __future__ import annotations
@@ -13,7 +13,7 @@ from pathlib import Path
 from pydantic import BaseModel
 
 from bvp.conversion.contents import contents_entries
-# Re-exported: Conversion scoring scores against the same Figure regions Conversion uses.
+# Re-exported: the tests check against the same Figure regions Conversion uses.
 from bvp.conversion.figure_regions import (
     FigureRegion as FigureRegion,
     load_figure_regions as load_figure_regions,
