@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import argparse
 import base64
 import hashlib
 import json
@@ -47,6 +48,8 @@ MODEL = os.environ.get("BVP_MODEL") or DEFAULT_MODELS.get(HARNESS, "claude-opus-
 def default_model(harness: str) -> str:
     """The default model for ``harness``, overridden by ``BVP_MODEL`` if set."""
     return os.environ.get("BVP_MODEL") or DEFAULT_MODELS.get(harness, "")
+
+
 ROUNDS = 2
 """Comparisons and repairs at most. What is still found then is the reviewer's."""
 
@@ -150,6 +153,8 @@ class Model:
         if run_call:
             try:
                 result = self._call(prompt, text, images, chosen)
+                if not _tokens(result):  # the harness does not say, and the cap must still hold
+                    result["usage"] = {"input_tokens": need}
                 tmp = kept.with_name(f".{kept.name}.{os.getpid()}.{threading.get_ident()}.tmp")
                 tmp.write_text(json.dumps(result))
                 tmp.replace(kept)
@@ -420,6 +425,35 @@ def _image_tokens(png: bytes) -> int:
 def _tokens(reply: dict) -> int:
     kinds = ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens", "output_tokens")
     return sum(reply["usage"].get(kind, 0) for kind in kinds)
+
+
+def add_model_arguments(parser: argparse.ArgumentParser) -> None:
+    """The flags that ``model_from`` reads."""
+    parser.add_argument(
+        "--harness", default=HARNESS,
+        help=f"agent harness: {', '.join(DEFAULT_MODELS)}, or a custom shell command (default: %(default)s)",
+    )  # fmt: skip
+    parser.add_argument("--model", default=None, help="model ID (defaults to the harness's default)")
+    parser.add_argument(
+        "--step-model", action="append", metavar="STEP=MODEL",
+        help=f"override the model for one step of {', '.join(ROOM)} (repeatable)",
+    )  # fmt: skip
+
+
+def parse_model_arguments(parser: argparse.ArgumentParser, argv: Sequence[str] | None) -> argparse.Namespace:
+    """The parsed flags, with ``step_models`` read from ``--step-model`` or its variable."""
+    args = parser.parse_args(argv)
+    try:
+        args.step_models = parse_step_models(args.step_model)
+    except ValueError as error:
+        parser.error(str(error))
+    return args
+
+
+def model_from(args: argparse.Namespace, out: Path, label: str = "") -> Model:
+    """The model the flags ask for, its replies kept in ``out``."""
+    model = args.model or default_model(args.harness)
+    return Model(out, args.cap, model, harness=args.harness, step_models=args.step_models, label=label)
 
 
 @dataclass

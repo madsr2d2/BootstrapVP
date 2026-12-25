@@ -15,7 +15,13 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
-from bvp.derive.steps import HARNESS, Model, RequirementSet, Stopped, default_model, parse_step_models
+from bvp.derive.steps import (
+    RequirementSet,
+    Stopped,
+    add_model_arguments,
+    model_from,
+    parse_model_arguments,
+)
 
 from bvp.conversion.specification_profile import recorded_specification_profile
 from bvp.mining.chunks import Chunk
@@ -67,20 +73,12 @@ def main(argv: list[str] | None = None) -> int:
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     parser.add_argument("--cap", type=int, required=True, help="tokens this revision pass may take")
-    parser.add_argument(
-        "--harness", default=HARNESS,
-        help="agent harness: claude, agy, gemini, or a custom shell command (default: %(default)s)",
-    )
-    parser.add_argument("--model", default=None, help="model ID (defaults to the harness's default)")
-    parser.add_argument(
-        "--step-model", action="append", metavar="STEP=MODEL",
-        help="override the model for one step, e.g. repair=gemini-4-neon-medium (repeatable)",
-    )
+    add_model_arguments(parser)
     parser.add_argument("--requirements", type=Path, default=ws.requirements)
     parser.add_argument("--chunks", type=Path, default=ws.chunks)
     parser.add_argument("--conversion", type=Path, default=ws.conversion)
     parser.add_argument("--out", type=Path, default=ws.revise)
-    args = parser.parse_args(argv)
+    args = parse_model_arguments(parser, argv)
 
     if not args.requirements.exists():
         print(f"No requirements file at {args.requirements}", file=sys.stderr)
@@ -121,10 +119,7 @@ def main(argv: list[str] | None = None) -> int:
         chunks=chunks,
         crops=args.chunks,
         citable=citable,
-        model=Model(
-            args.out, args.cap, args.model or default_model(args.harness),
-            harness=args.harness, step_models=parse_step_models(args.step_model),
-        ),
+        model=model_from(args, args.out),
         answer=answer,
     )
     try:

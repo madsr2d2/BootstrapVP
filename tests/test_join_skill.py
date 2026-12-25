@@ -38,7 +38,7 @@ ANSWERS = {
 
 
 def match(*groups: list[str], **fields) -> dict:
-    return {"groups": [{"of": list(of), "passes": "It is closed in time."} for of in groups]} | fields
+    return {"groups": [{"of": list(of), "expected": "It is closed in time."} for of in groups]} | fields
 
 
 def written(rule: str) -> dict:

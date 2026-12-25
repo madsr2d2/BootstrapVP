@@ -23,13 +23,12 @@ from itertools import combinations
 from pathlib import Path
 
 from bvp.derive.steps import (
-    HARNESS,
-    Model,
     RequirementSet,
     Stopped,
+    add_model_arguments,
     as_written,
-    default_model,
-    parse_step_models,
+    model_from,
+    parse_model_arguments,
 )
 
 from bvp.conversion.specification_profile import NormativeVocabulary, recorded_specification_profile
@@ -254,14 +253,14 @@ class Join(RequirementSet):
         ]
         shared = []
         for i in parts:
-            expected_list = [g.get("expected") or g.get("passes", "") for g in elsewhere if i in g["of"]]
+            expected_list = [g.get("expected", "") for g in elsewhere if i in g["of"]]
             expected_list += [
                 requirements[k].get("rule", "")
                 for k, m in self.made.items()
                 if k not in names and i in m.of and k != i
             ]
             shared += [f"{i} is also part of the one judged by: {p}" for p in dict.fromkeys(expected_list) if p]
-        said = [f"The one expected outcome said to judge them: {group.get('expected') or group.get('passes', '')}"]
+        said = [f"The one expected outcome said to judge them: {group.get('expected', '')}"]
         if group.get("monitor") and group.get("against"):
             said.insert(0, f"The one comparison: {group['monitor']}, against {group['against']}")
         for i in names:
@@ -535,15 +534,7 @@ def main(argv: list[str] | None = None) -> int:
         help="fold several Chunks together, up to this many Requirements (default %(default)s)",
     )  # fmt: skip
     parser.add_argument("--against", type=Path, help="another join to compare the result with")
-    parser.add_argument(
-        "--harness", default=HARNESS,
-        help="agent harness: claude, agy, gemini, or a custom shell command (default: %(default)s)",
-    )
-    parser.add_argument("--model", default=None, help="model ID (defaults to the harness's default)")
-    parser.add_argument(
-        "--step-model", action="append", metavar="STEP=MODEL",
-        help="override the model for one step, e.g. write=gemini-4-neon-low (repeatable)",
-    )
+    add_model_arguments(parser)
     parser.add_argument(
         "--batch-write", type=int, default=6, metavar="GROUPS",
         help="write up to this many merge groups in one call (default %(default)s)",
@@ -556,7 +547,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--chunk-files", type=Path, default=ws.chunks)
     parser.add_argument("--conversion", type=Path, default=ws.conversion)
     parser.add_argument("--out", type=Path)
-    args = parser.parse_args(argv)
+    args = parse_model_arguments(parser, argv)
 
     profile = recorded_specification_profile(args.conversion)
     if profile is None:
@@ -589,10 +580,7 @@ def main(argv: list[str] | None = None) -> int:
     vocabulary = profile.normative_vocabulary
     join = Join(
         chunks=[], crops=args.chunk_files, citable=Citable([], vocabulary), vocabulary=vocabulary,
-        model=Model(
-            out, args.cap, args.model or default_model(args.harness),
-            harness=args.harness, step_models=parse_step_models(args.step_model),
-        ),
+        model=model_from(args, out),
         answer={"requirements": [], "permissions": [], "questions": [], "uncited": []},
         batch_write=args.batch_write,
         workers=args.workers,

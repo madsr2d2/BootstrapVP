@@ -443,3 +443,19 @@ def test_agy_and_gemini_harnesses_parse_replies_and_usage(skill):
     assert "400 tokens" in done.stdout
     oc_args = json.loads((skill.root / "oc-1.json").read_text())
     assert "--archived" in oc_args and oc_args.count("--file") == 2
+
+
+def test_the_cap_holds_for_a_harness_that_reports_no_usage(skill):
+    runner = skill.root / "bin/silent-harness"
+    reply = json.dumps({"result": json.dumps(GOOD)})
+    runner.write_text(f"#!/bin/sh\ncat > /dev/null\ncat <<'END'\n{reply}\nEND\n")
+    runner.chmod(0o755)
+    done = skill.run(cap=45_000, more=("--harness", str(runner)))
+    assert done.returncode == 3 and "over the cap" in done.stderr
+    assert len(list((skill.root / "derive").glob("*/reply-*.json"))) == 1
+
+
+def test_an_unknown_step_is_named_without_a_traceback(skill):
+    done = skill.run(more=("--step-model", "nope=x"))
+    assert done.returncode == 2 and "unknown step 'nope'" in done.stderr
+    assert "Traceback" not in done.stderr

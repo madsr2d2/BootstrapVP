@@ -19,14 +19,13 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from bvp.derive.steps import (
-    HARNESS,
-    Model,
     RequirementSet,
     Stopped,
+    add_model_arguments,
     as_written,
-    default_model,
     line,
-    parse_step_models,
+    model_from,
+    parse_model_arguments,
     say,
 )
 
@@ -115,14 +114,7 @@ def _derive_one(
         markdown=path.with_suffix(".md").read_text(),
         crops=args.chunks,
         citable=Citable([chunk], profile.normative_vocabulary),
-        model=Model(
-            out,
-            args.cap,
-            args.model or default_model(args.harness),
-            harness=args.harness,
-            step_models=parse_step_models(args.step_model),
-            label=label,
-        ),
+        model=model_from(args, out, label),
     )
     try:
         derivation.run()
@@ -157,19 +149,11 @@ def main(argv: list[str] | None = None) -> int:
         metavar="N",
         help="Chunks to derive at once (default: %(default)s)",
     )
-    parser.add_argument(
-        "--harness", default=HARNESS,
-        help="agent harness: claude, agy, gemini, opencode, or a custom shell command (default: %(default)s)",
-    )
-    parser.add_argument("--model", default=None, help="model ID (defaults to the harness's default)")
-    parser.add_argument(
-        "--step-model", action="append", metavar="STEP=MODEL",
-        help="override the model for one step, e.g. compare=gemini-4-neon-low (repeatable)",
-    )
+    add_model_arguments(parser)
     parser.add_argument("--chunks", type=Path, default=ws.chunks)
     parser.add_argument("--conversion", type=Path, default=ws.conversion)
     parser.add_argument("--out", type=Path, default=ws.derive)
-    args = parser.parse_args(argv)
+    args = parse_model_arguments(parser, argv)
     if args.jobs < 1:
         parser.error("--jobs must be at least 1")
     if args.cap < 1:
