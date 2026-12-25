@@ -229,7 +229,12 @@ def _group_visual_rows(lines: list[TextLine]) -> list[list[tuple[TextLine, BBox,
 
 
 def _is_clause_heading(text: str) -> bool:
-    return clause_heading(Element(kind="heading", text=text.strip(), page=1)) is not None
+    parsed = clause_heading(Element(kind="heading", text=text.strip(), page=1))
+    if parsed is None:
+        return False
+    cid = parsed[0]
+    # Real Clause IDs never start with 0 (avoids bold dates like "07 March" or bit "0 ...").
+    return not cid.startswith("0")
 
 
 def _unruled_table_boxes(
@@ -302,6 +307,12 @@ def _unruled_table_boxes(
         run = rows[start:i]
         multi_count = sum(is_multicolumn(r) for r in run)
         if multi_count >= 3:
+            # Reject margin line-numbered prose (e.g. OASIS specs: col 0 is sequential integers).
+            col0 = [r[0][0].text.strip() for r in run if is_multicolumn(r)]
+            if all(s.isdigit() for s in col0):
+                nums = [int(s) for s in col0]
+                if all(b > a for a, b in zip(nums, nums[1:], strict=False)):
+                    continue
             cand = _union([vb for row in run for _, vb, _ in row])
             # Pad slightly vertically so rebuilt_grid captures full glyph boxes.
             padded = (cand[0] - 2.0, cand[1] - 2.0, cand[2] + 2.0, cand[3] + 2.0)
@@ -524,17 +535,19 @@ def _text_elements(
             continue
 
         prev_ln, prev_vb, prev_base, prev_size, _ = buf[-1]
+        prev_txt = prev_ln.text.strip()
         vgap = base - prev_base
         same_row = abs(vgap) <= _SAME_ROW
-        wide_hgap = same_row and (vb[0] - prev_vb[2]) > 40.0
+        prev_is_bullet = len(prev_txt) == 1 and prev_txt in list_chars
+        wide_hgap = same_row and not prev_is_bullet and (vb[0] - prev_vb[2]) > 12.0
         new_block = (
             heading
             or buf_kind == "heading"
             or wide_hgap
+            or _is_list_open(txt)
             or (not same_row and vgap > max(prev_size, size) * 1.55)
-            or (not same_row and _is_list_open(txt))
             or (not same_row and profile.table_part(txt) is not None)
-            or (not same_row and profile.table_part(prev_ln.text.strip()) is not None)
+            or (not same_row and profile.table_part(prev_txt) is not None)
             or (not same_row and layer.in_margin(ln) != layer.in_margin(prev_ln))
         )
         if new_block:
