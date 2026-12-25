@@ -41,17 +41,9 @@ _Avoid_: Note text, non-normative text
 Turning a Specification PDF into agent-ready Markdown that keeps its Clauses, tables, Figures, page anchors and Informative blocks intact.
 _Avoid_: Extraction, digestion, parsing (parsing is one step inside Conversion)
 
-**Conversion profile**:
-A named set of Conversion settings, recorded with each converted Specification so the output can be reproduced.
-_Avoid_: Config, preset, settings
-
 **Specification profile**:
-A Specification's house style: how it writes Figure and Table captions, how it marks Informative blocks, its list glyphs, and its Normative vocabulary. It describes the document, where a Conversion profile tunes the parser; each Specification has its own.
+A Specification's house style: how it writes Figure and Table captions, how it marks Informative blocks, its list glyphs, and its Normative vocabulary. Each Specification has its own; the converter itself has no settings (ADR 0018).
 _Avoid_: Spec config
-
-**Conversion scoring**:
-Measuring Conversion against what the Specification PDF says about itself (contents, captions, NOTE/EXAMPLE lines, text layer) and against hand-checked gold, for each Conversion profile (`bvp-score`). It judges Conversion; it is not a pipeline stage.
-_Avoid_: Bake-off, benchmark
 
 **Figure crop**:
 An image of a Verified Figure cut from its region on its page of the Specification, recorded with its provenance (page, region, source, verdict or agreement). Only Verified Figures have one; a Figure not verified yet may have a **provisional crop** of the region found for it, which Chunks carry marked unverified (ADR 0017).
@@ -64,7 +56,7 @@ Every Figure of a Specification with its number, caption, page and region, locat
 The human check of each Figure in the registry: either confirming its region and caption pairing, or drawing the right box.
 
 **Verified Figure**:
-A Figure trusted downstream: a human confirmed its current region and caption pairing on the card of a Requirement or question citing it, or docling's crop and the region found from its caption agree (*auto-checked*). A card citing a Figure cannot be accepted until it is a Verified Figure (ADR 0017).
+A Figure trusted downstream: a human confirmed its current region and caption pairing on the card of a Requirement or question citing it. Conversions made with docling also hold *auto-checked* Figures, where two readings agreed (ADR 0018). A card citing a Figure cannot be accepted until it is a Verified Figure (ADR 0017).
 _Avoid_: Checked figure, approved figure
 
 **Table registry**:
@@ -74,11 +66,11 @@ Every Table part of a Specification with its number (if captioned), caption, Cla
 The human check of each Table part's converted grid against the page: either confirming the grid, or marking it wrong and writing the right cells.
 
 **Verified Table**:
-A Table part whose current converted grid a human has confirmed, or whose cells the reviewer wrote instead, or whose grid docling and the PDF's own rules read the same (*auto-checked*). A card citing a Table cannot be accepted until it is verified (ADR 0017). Only a human-confirmed grid is table gold.
+A Table part whose current converted grid a human has confirmed, or whose cells the reviewer wrote instead. Conversions made with docling also hold *auto-checked* Tables, where two readings agreed (ADR 0018). A card citing a Table cannot be accepted until it is verified (ADR 0017). Only a human-confirmed grid is table gold.
 _Avoid_: Checked table, approved table
 
 **Rebuilt**:
-Said of a Table or formula whose content comes from the PDF's own lines and character positions, by fixed rules, and not from a parser's model. The parser only says where it is. It still needs a human to verify it.
+Said of a Table or formula whose content comes from the PDF's own lines and character positions, by fixed rules, and not from a model. It still needs a human to verify it where a Requirement or question cites it.
 
 **Table proposal**:
 The last resort, for a Table the rules cannot rebuild: cells prepared for a Table known to be converted wrong, shown in Table review for the reviewer to accept. It verifies nothing until accepted.
@@ -87,7 +79,7 @@ The last resort, for a Table the rules cannot rebuild: cells prepared for a Tabl
 The human check of the LaTeX converted for each formula against the page: either confirming it, or marking it wrong and writing the right LaTeX.
 
 **Verified Formula**:
-A formula whose current converted LaTeX a human has confirmed in Formula review, or whose LaTeX the reviewer wrote or accepted instead. Only Verified Formulas go downstream.
+A formula whose current converted LaTeX a human has confirmed in Formula review, or whose LaTeX the reviewer wrote or accepted instead. A card citing a formula cannot be accepted until it is verified (ADR 0017).
 _Avoid_: Checked formula, approved formula
 
 **Formula proposal**:
@@ -134,10 +126,6 @@ Bringing the Requirements of all Chunks to one set: merging those one checker ca
 **Mining gold**:
 What a human marked by hand in a few Clauses as obliging a design: sentences, Table rows and Figures. Recall is measured against it.
 
-**Held-back Clause**:
-A Clause no Requirement may be derived from for now, such as a Mining gold Clause a human has not labelled yet.
-_Avoid_: Excluded Clause, skipped Clause
-
 ## Requirements
 
 **Requirement**:
@@ -175,5 +163,5 @@ _Avoid_: Implicit requirement
 A Requirement a digital testbench cannot check, such as one on the physical layer. It is kept, but marked.
 
 **Grounding**:
-Tying a Requirement to the printed text it rests on (`bvp-ground`). Each citation must name a sentence, Table or Figure that exists and binds; code looks its text up, and that text is itself traced to the printed page.
+Tying a Requirement to the printed text it rests on (`bvp ground`). Each citation must name a sentence, Table or Figure that exists and binds; code looks its text up, and that text is itself traced to the printed page.
 _Avoid_: Validation, verification (overloaded with RTL verification)

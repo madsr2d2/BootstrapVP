@@ -44,7 +44,7 @@ Skip if `bvp/out/conversion/specification-profile.json` already exists for this 
 
 ## Step 2 — Convert & Stage 1 Text Check
 
-Figures, Tables and formulas are **not** reviewed here: those the parser and the PDF's own rules read the same are trusted as they are, and the rest are checked later, on the cards of the Requirements that cite them (ADR 0017). Stage 1 only clears what still blocks derivation: unexplained text misses, numbering faults, and formulas with no place on a page.
+Figures, Tables and formulas are **not** reviewed here: the user checks them later, on the cards of the Requirements that cite them (ADR 0017). Stage 1 only clears what still blocks derivation: unexplained text misses, numbering faults, and formulas with no place on a page.
 
 1. Run deterministic conversion:
    ```sh
@@ -65,7 +65,7 @@ Figures, Tables and formulas are **not** reviewed here: those the parser and the
    bvp bundle
    bvp chunks
    ```
-2. **Agree token caps with the user** before running any LLM calls: show the Chunk list, character/figure counts, and suggested caps (rule of thumb: 55,000–90,000 tokens per 15,000-character Chunk with figures, plus a join cap). Confirm `--harness` (`claude`, `agy`, `gemini`, or custom command) and `--model` if not already configured via `BVP_HARNESS` / `BVP_MODEL`.
+2. **Agree token caps with the user** before running any LLM calls: show the Chunk list, character/figure counts, and suggested caps (rule of thumb: 55,000–90,000 tokens per 15,000-character Chunk with figures, plus a join cap). Confirm `--harness` (`claude`, `agy`, `gemini`, `opencode`, or custom command) and `--model` if not already configured via `BVP_HARNESS` / `BVP_MODEL`.
 3. Derive Chunks (resumable if a run stops at `--cap` with exit code 3; `--jobs N` derives several at once):
    ```sh
    bvp derive <number> [<number> ... | all] [--jobs <n>] --cap <tokens> [--harness <harness>] [--model <model>]
@@ -82,7 +82,7 @@ Figures, Tables and formulas are **not** reviewed here: those the parser and the
 
 ## Step 4 — Stage 2 Live Questions & Requirements Review Gate
 
-1. Ensure `bvp review --serve` is running in the background and give the user `http://127.0.0.1:8765/#questions` (resolve **Questions** first, then **Requirements**). There are no Figures, Tables or Formulas tabs. On a Requirement or Question card, a cited source shows *auto-checked* (two readings agree), *verified*, or *to verify*; clicking it opens its review beside the card (box editor, grid, LaTeX) with **✓ Verify source** and **💬 Discuss**. A card cannot be accepted while a source it cites is *to verify*; the server refuses it otherwise. Uncited sources are never reviewed.
+1. Ensure `bvp review --serve` is running in the background and give the user `http://127.0.0.1:8765/#questions` (resolve **Questions** first, then **Requirements**). There are no Figures, Tables or Formulas tabs. On a Requirement or Question card, a cited source shows *to verify* or *verified* (or *auto-checked*, in conversions made before ADR 0018); clicking it opens its review beside the card (box editor, grid, LaTeX) with **✓ Verify source** and **💬 Discuss**. A card cannot be accepted while a source it cites is *to verify*; the server refuses it otherwise. Uncited sources are never reviewed.
 2. Run `bvp review wait`:
    - Clicking **✓ Accept** saves directly into `bvp/local/requirements.toml`.
    - On a `DISCUSS` event (**💬 Discuss with agent**), discuss in chat and apply agreed edits only via the guarded CLI:

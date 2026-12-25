@@ -29,7 +29,7 @@ The *"bootstrap"* framing is intentional and honest: senior DV engineers rightly
 ## 3. Architectural Constitution (Invariants)
 
 1. **Deterministic Python for fidelity; Agent skills for judgment.**
-   All PDF parsing, table/formula rebuilding, text traceability, citation grounding, ID stability, and file I/O live in pure Python (`src/bvp/`). The Python package holds **zero LLM API keys** and makes **zero LLM calls** ([ADR 0004](adr/0004-cpu-only-pipeline-vision-through-claude.md), [ADR 0009](adr/0009-mining-is-skill-driven-and-exactly-grounded.md), [ADR 0012](adr/0012-requirements-are-derived-from-chunks.md)).
+   All PDF parsing (PyMuPDF only, no machine-learning models, [ADR 0018](adr/0018-conversion-uses-pymupdf-alone.md)), table/formula rebuilding, text traceability, citation grounding, ID stability, and file I/O live in pure Python (`src/bvp/`). The Python package holds **zero LLM API keys** and never calls a model API: `bvp derive`, `bvp join` and `bvp revise` start the coding-agent harness the engineer already uses ([ADR 0004](adr/0004-cpu-only-pipeline-vision-through-claude.md), [ADR 0009](adr/0009-mining-is-skill-driven-and-exactly-grounded.md), [ADR 0012](adr/0012-requirements-are-derived-from-chunks.md)).
 
 2. **Agent harness is the control plane; Browser UI is the visual lens.**
    Developers work in their coding agent (`agy`, Claude Code, OpenCode, Gemini CLI) via thin skills (`skills/bootstrap-pv/SKILL.md`, `skills/bvp/SKILL.md`, `skills/bvp-derive/SKILL.md`) anchored on live `bvp --help` and `bvp status` — e.g. invoking `/bootstrap-pv @my-standard.pdf` inside their RTL/project repo. The browser UI (`bvp review --serve`) opens on demand only for visual tasks terminals do poorly (figure crops, wide tables, KaTeX formulas, and side-by-side highlighted PDF review) and hands control back to the agent cleanly via **Finish review → Agent**.
@@ -47,10 +47,10 @@ The *"bootstrap"* framing is intentional and honest: senior DV engineers rightly
    Document house style (caption regexes, list glyphs, informative openers, `shall`/`MUST`/`RULE` vocabularies) lives in ~25-line `SpecificationProfile` TOML files (`bvp/profiles/` in user repos, `specs/profiles/` here) — bootstrapped and pre-flight checked deterministically by `bvp profile` — never hardcoded in Python. Parser changes are tested simultaneously against **ISO 11898-1**, **Wishbone B4**, **OASIS MQTT 5.0**, and **IETF RFC 9110** (`tests/test_multi_standard.py`) to prevent single-standard overfitting.
 
 6. **Harness-agnostic.**
-   All derivation commands (`bvp derive`, `bvp join`, `bvp revise`) accept `--harness` (`claude`, `agy`, `gemini`, or any custom command speaking JSON over stdin/stdout), `--model`, and `--step-model STEP=MODEL`.
+   All derivation commands (`bvp derive`, `bvp join`, `bvp revise`) accept `--harness` (`claude`, `agy`, `gemini`, `opencode`, or any custom command speaking JSON over stdin/stdout), `--model`, and `--step-model STEP=MODEL`.
 
 7. **Local-first privacy ([ADR 0001](adr/0001-licensed-specifications-stay-local.md)).**
-   Licensed PDFs and everything derived from them stay in gitignored paths (`bvp/local/`, `bvp/out/` via `bvp/.gitignore`, or `specs/local/`, `out/` here). The review server refuses to bind to public network addresses. All public demos, CI fixtures, and examples use public-domain or open standards.
+   Licensed PDFs and everything derived from them stay in gitignored paths (`bvp/local/`, `bvp/out/` via `bvp/.gitignore`, or `specs/local/`, `out/` here). The review server refuses to bind to public network addresses. All public demos, test fixtures, and examples use public-domain or open standards.
 
 ---
 
@@ -68,7 +68,7 @@ The *"bootstrap"* framing is intentional and honest: senior DV engineers rightly
 | Specification | Style | Measured Result |
 | :--- | :--- | :--- |
 | **Wishbone B4** *(public domain, 128 pp.)* | Label-marked (`RULE` / `RECOMMENDATION` / `PERMISSION`) | **100% recall & exact strength** on all 42 printed binding blocks (`19/19 RULE`, `5/5 RECOMMENDATION`, `18/18 PERMISSION`); `0` false positives from unlabelled narrative prose. |
-| **ISO 11898-1 (CAN XL)** *(100+ pp., local)* | ISO verbal-form (`shall` / `should` / `may`), dense tables & formulas | Compressed **1,153** sentence-level fragments → **151** checker-sized Requirements (`79` black box), **557/563 (98.9%)** binding sentences cited, `0` refused/unchecked, `0` Annex A bleed. |
+| **ISO 11898-1 (CAN XL)** *(100+ pp., local)* | ISO verbal-form (`shall` / `should` / `may`), dense tables & formulas | In the first full run (2026-12, docling-era conversion), compressed **1,153** sentence-level fragments → **151** checker-sized Requirements (`79` black box), **557/563 (98.9%)** binding sentences cited, `0` refused/unchecked, `0` Annex A bleed. |
 | **Multi-standard parser suite** | ISO 11898-1, Wishbone B4, OASIS MQTT 5.0, IETF RFC 9110 | `bvp profile check` passes with **0 warnings** across all 4 standards; `bvp profile draft` reproduces each house style in ~11s total with zero LLM calls. |
 
 ---
@@ -76,6 +76,6 @@ The *"bootstrap"* framing is intentional and honest: senior DV engineers rightly
 ## 6. Known Risks & Roadmap Priorities
 
 1. **Time-to-first-"aha!" for new users**: A full 100-page spec takes ~1 hour and ~2–3M tokens (a bargain vs. 2 engineer-weeks, but slow for a first-time evaluator). Provide a fast **3-minute Wishbone B4 quickstart** and committed public example (`examples/wishbone-b4/requirements.toml`, [#31](https://github.com/madsr2d2/BootstrapVP/issues/31)).
-2. **Stage 1 conversion gate friction**: Keep onboarding smooth for fresh PDFs without weakening fidelity guarantees. Figures, Tables and formulas that two independent readings agree on are trusted as they are; the rest are checked on the cards of the Requirements that cite them, and uncited ones not at all ([ADR 0017](adr/0017-sources-are-verified-on-requirement-cards.md)). Text misses and numbering faults still gate derivation.
+2. **Stage 1 conversion gate friction**: Keep onboarding smooth for fresh PDFs without weakening fidelity guarantees. Figures, Tables and formulas are checked on the cards of the Requirements that cite them, and uncited ones not at all ([ADR 0017](adr/0017-sources-are-verified-on-requirement-cards.md)). Since the move to PyMuPDF alone every cited one needs a human check, as there is no second reading to clear the easy ones ([ADR 0018](adr/0018-conversion-uses-pymupdf-alone.md)). Text misses and numbering faults still gate derivation.
 3. **One-off bootstrap vs. recurring daily value**: Bootstrapping a Verification Plan is a high-value one-off per spec/IP; **Half 2 — Testbench Auditing ([ADR 0013](adr/0013-testbench-auditing-is-skill-driven-and-tag-based.md), [#29](https://github.com/madsr2d2/BootstrapVP/issues/29))** is the recurring CI/PR workflow that makes teams keep using the tool every week.
 4. **Export ([#28](https://github.com/madsr2d2/BootstrapVP/issues/28)) & Public Launch ([#31](https://github.com/madsr2d2/BootstrapVP/issues/31))**: Add one-way export to StrictDoc / ReqIF ahead of public launch.

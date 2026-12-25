@@ -1,5 +1,7 @@
 # PDF-to-Markdown Extraction Workflow (`norma`)
 
+> **Historical, do not follow.** This is the first plan, written before the project was called BootstrapVP. Conversion works differently now: see [ADR 0018](docs/adr/0018-conversion-uses-pymupdf-alone.md) and the [README](README.md).
+
 ## 1. Objective
 
 Convert dense, born-digital technical specifications (such as ISO 11898-1:2024) into **clean, structurally accurate, provenance-tagged Markdown**. This intermediate Markdown representation must preserve exact clause hierarchies, merged-cell bit-field tables, mathematical formulas, and page anchors so downstream LLM mining and deterministic grounding (`rapidfuzz`) operate reliably.

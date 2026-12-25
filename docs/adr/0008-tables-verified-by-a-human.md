@@ -1,6 +1,8 @@
 # Tables are verified by a human, like Figures
 
-> Revised by [ADR 0017](0017-sources-are-verified-on-requirement-cards.md): a Table whose grid docling and the PDF's rules read the same is trusted with no human; any other goes to Mining marked unverified and is checked on the cards of the Requirements citing it, which cannot be accepted before.
+> Revised by [ADR 0017](0017-sources-are-verified-on-requirement-cards.md): a Table goes into Chunks marked unverified and is checked on the cards of the Requirements citing it, which cannot be accepted before.
+>
+> Since [ADR 0018](0018-conversion-uses-pymupdf-alone.md) docling and its table engines are gone, and grids come from our own rules. `bvp-score`, `load_mining_clauses` and the choice of engine below are history.
 
 A Table's grid goes to Mining only once a human has confirmed it in Table review, or written its cells instead. The grids reviewed this way are the table gold that ADRs 0002 and 0003 have been waiting for. Decided in a grilling session on #7 (2026-12-12).
 

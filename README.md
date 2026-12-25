@@ -55,7 +55,7 @@ flowchart LR
 ```
 
 1. **Control surface (Your Agent Harness + Skills)** — Talk to your agent in the terminal (`/bootstrap-pv @my-standard.pdf`, `skills/bvp/SKILL.md`, `skills/bvp-derive/SKILL.md`). The agent runs `bvp status`, orchestrates conversion/derivation/revision, and edits testbenches.
-2. **Deterministic Engine (`bvp` CLI)** — Pure Python, CPU-only, zero LLM keys. Handles profiling, PDF conversion, traceability, chunking, citation grounding, and stable IDs.
+2. **Deterministic Engine (`bvp` CLI)** — Pure Python, CPU-only, no machine-learning models, zero LLM keys ([ADR 0018](docs/adr/0018-conversion-uses-pymupdf-alone.md)). Handles profiling, PDF conversion, traceability, chunking, citation grounding, and stable IDs.
 3. **Visual Gate (`bvp review --serve`)** — A local, private-network-only browser UI for the things terminals can't do well: reviewing Requirements side-by-side with the **highlighted PDF**, and verifying the figure crops, wide tables and KaTeX formulas each one cites right on its card (plus a one-click **Raw PDF** toggle). Leave a `review_note` on any Requirement, click **Finish review → Agent**, and let `bvp revise` update only the flagged Requirements.
 
 ---
@@ -93,8 +93,7 @@ bvp join all --cap 900000 --harness agy --step-model write=gemini-4-neon-low
 bvp ground bvp/out/join/answer.json --of all
 
 # 7. Stage 2 Visual Gate: review Requirements & Open Questions beside the highlighted PDF,
-#    checking, on the Requirement's card, each cited figure, table or formula that the
-#    parser and the PDF's own rules read differently (ADR 0017)
+#    checking each cited figure, table and formula on the Requirement's card (ADR 0017, 0018)
 bvp review --serve   # open http://127.0.0.1:8765/#requirements
 
 # 8. Revise only Requirements you marked "Needs revision" with a note for the model
@@ -106,7 +105,7 @@ bvp revise --cap 120000 --harness agy
 ## Multi-Standard & Harness-Agnostic
 
 - **Standard-neutral by design**: House style (caption regexes, list glyphs, informative openers, and `shall`/`MUST`/`RULE` vocabularies) lives in ~25-line TOML files under [specs/profiles/](specs/profiles/) — verified across **ISO 11898-1**, **Wishbone B4**, **OASIS MQTT 5.0**, and **IETF RFC 9110**.
-- **Harness-agnostic**: Every LLM command (`bvp derive`, `bvp join`, `bvp revise`) accepts `--harness` (`claude`, `agy`, `gemini`, or a custom shell command speaking JSON over stdin/stdout), `--model`, and `--step-model STEP=MODEL` (or `BVP_HARNESS` / `BVP_MODEL` / `BVP_STEP_MODELS` env vars).
+- **Harness-agnostic**: Every LLM command (`bvp derive`, `bvp join`, `bvp revise`) accepts `--harness` (`claude`, `agy`, `gemini`, `opencode`, or a custom shell command speaking JSON over stdin/stdout), `--model`, and `--step-model STEP=MODEL` (or `BVP_HARNESS` / `BVP_MODEL` / `BVP_STEP_MODELS` env vars).
 - **Local-first privacy ([ADR 0001](docs/adr/0001-licensed-specifications-stay-local.md))**: Licensed PDFs and all derived text stay in gitignored paths (`bvp/local/`, `bvp/out/` via auto-generated `bvp/.gitignore`, or `specs/local/`, `out/` in this repo). The review server refuses to bind to public addresses.
 
 ---
@@ -126,10 +125,9 @@ bvp revise --cap 120000 --harness agy
 | `bvp join` | Join derived Chunk Requirements into one deduplicated set |
 | `bvp ground` | Ground derived/joined Requirements into `bvp/local/requirements.toml` |
 | `bvp revise` | Revise Requirements marked `needs_revision` using human review notes |
-| `bvp score` | Score Conversion fidelity against hand-checked gold |
-| `bvp bench` | Benchmark Table & formula rebuild rules against rivals and docling |
+| `bvp bench` | Benchmark Table & formula rebuild rules against PyMuPDF's own Table finder |
 
-*(All individual `bvp-*` commands remain available as direct aliases.)*
+*(Each command except `status` is also installed under its own name, such as `bvp-convert`.)*
 
 ---
 
@@ -137,5 +135,5 @@ bvp revise --cap 120000 --harness agy
 
 - [docs/CHARTER.md](docs/CHARTER.md) — Living project charter, positioning, architectural constitution, and proof points.
 - [GLOSSARY.md](GLOSSARY.md) — Shared domain terminology across code, skills, and issues.
-- [docs/adr/](docs/adr/) — Architecture Decision Records ([ADR 0012](docs/adr/0012-requirements-are-derived-from-chunks.md) chunk derivation, [ADR 0013](docs/adr/0013-testbench-auditing-is-skill-driven-and-tag-based.md) testbench auditing).
+- [docs/adr/](docs/adr/) — Architecture Decision Records ([ADR 0012](docs/adr/0012-requirements-are-derived-from-chunks.md) chunk derivation, [ADR 0017](docs/adr/0017-sources-are-verified-on-requirement-cards.md) source checks, [ADR 0018](docs/adr/0018-conversion-uses-pymupdf-alone.md) PyMuPDF-only conversion, [ADR 0013](docs/adr/0013-testbench-auditing-is-skill-driven-and-tag-based.md) testbench auditing).
 - [skills/bootstrap-pv/SKILL.md](skills/bootstrap-pv/SKILL.md), [skills/bvp/SKILL.md](skills/bvp/SKILL.md), & [skills/bvp-derive/SKILL.md](skills/bvp-derive/SKILL.md) — Agent skill definitions.

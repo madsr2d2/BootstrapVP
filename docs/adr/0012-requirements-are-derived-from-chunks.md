@@ -1,6 +1,8 @@
 # Requirements are derived from large chunks and checked against what they cite
 
-A model reads a Chunk of a Specification in one go: whole neighbouring Clauses, up to a size limit, with its Tables and Figures, and writes the Requirements a verification engineer would put in a test plan. Each Requirement cites the sentences, Tables and Figures it rests on. Code checks the citations, a fresh model checks each Requirement against the text it cites, and the chunks' Requirements are then joined into one set. This replaces Mining one Clause at a time (ADR 0009). Decided on 2026-12-13, after prototypes on the maintainer's local branch `prototype/bvp-distil`.
+A model reads a Chunk of a Specification in one go: whole neighbouring Clauses, up to a size limit, with its Tables and Figures, and writes the Requirements a verification engineer would put in a test plan. Each Requirement cites the sentences, Tables and Figures it rests on. Code checks the citations, a fresh model checks each Requirement against the text it cites, and the chunks' Requirements are then joined into one set. This replaces Mining one Clause at a time (ADR 0009). Decided on 2026-12-13, after prototypes on the maintainer's local branch `prototype/canary-distil`.
+
+> **Changed since:** nothing is held back any more: every Clause goes into a Chunk, and `specs/held-back.toml` is gone. The prompts and scripts moved from the skill into `bvp.derive` (`bvp derive`, `bvp join`, `bvp revise`), which starts the harness you choose (`--harness`) and holds no API key. A run that stops leaves `unfinished.json`, not `answer.json`.
 
 ## Why
 

@@ -26,17 +26,17 @@ Use `bvp --help` (and `bvp <command> --help`) as the live reference rather than 
    - `bvp profile draft <pdf> --out bvp/profiles/<name>.toml`
    - `bvp profile check <pdf> bvp/profiles/<name>.toml` — **pause for the user to review the drafted TOML before converting**.
    - `bvp convert --pdf <pdf> --specification-profile bvp/profiles/<name>.toml`
-2. **Stage 1 text check** (only if needed): Figures, Tables and formulas are auto-checked, or checked later on Requirement cards (ADR 0017). If `bvp convert` reports numbering faults or `bvp bundle` refuses Clauses for unexplained text misses:
+2. **Stage 1 text check** (only if needed): Figures, Tables and formulas are checked later, on Requirement cards (ADR 0017). If `bvp convert` reports numbering faults or `bvp bundle` refuses Clauses for unexplained text misses:
    - Start `bvp review --serve` in the background (add `--host <private-ip>` only when prototyping from a phone) and give the user `http://127.0.0.1:8765/#texts`.
    - Run `bvp review wait`; on **💬 Discuss with agent** on a Text miss, discuss in chat and loop back to `bvp review wait`.
    - When the user clicks **Finish review** or **Pause review**, re-run `bvp convert` to apply the explanations.
 3. **Derive & join Requirements**:
    - Run `bvp bundle && bvp chunks`.
-   - Use `bvp derive`, `bvp join`, and `bvp ground` (see `bvp-derive` skill). All derivation commands support `--harness <claude|agy|gemini|command>`, `--model`, and `--step-model`.
+   - Use `bvp derive`, `bvp join`, and `bvp ground` (see `bvp-derive` skill). All derivation commands support `--harness <claude|agy|gemini|opencode|command>`, `--model`, and `--step-model`.
 4. **Stage 2 human gate (Questions & Requirements live review)**:
    - Start `bvp review --serve` in the background and give the user `http://127.0.0.1:8765/#questions` (resolve **Questions** first, then **Requirements**).
    - Run `bvp review wait`. Clicking **✓ Accept** in the browser saves directly into `bvp/local/requirements.toml` and advances to the next item.
-   - Only Questions and Requirements have tabs. A cited Figure, Table or formula that two readings did not agree on shows *to verify*; clicking it opens its review beside the card (**✓ Verify source**, **💬 Discuss**). The card cannot be accepted until it is verified. Uncited sources are never reviewed.
+   - Only Questions and Requirements have tabs. A cited Figure, Table or formula not checked yet shows *to verify*; clicking it opens its review beside the card (**✓ Verify source**, **💬 Discuss**). The card cannot be accepted until it is verified. Uncited sources are never reviewed.
    - A `DISCUSS` event on a Figure, Table or Formula from a card: discuss, then apply any proposal via `bvp review update table|formula ...`. After any source correction, run `bvp convert && bvp bundle && bvp chunks && bvp ground bvp/out/join/answer.json --of all`: Requirements citing a changed source reopen, and the output names the Chunks to derive again.
    - When the user clicks **💬 Discuss with agent** on a Question or Requirement, `bvp review wait` prints the item and exits:
      - Prompt the user for what is wrong and discuss until aligned in chat.

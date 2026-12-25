@@ -1,5 +1,7 @@
 # Default Conversion profile: ADR 0002 plus table images, 16 threads
 
+> **Superseded by [ADR 0018](0018-conversion-uses-pymupdf-alone.md)** (2026-12-24): docling and Conversion profiles are gone, and with them `DEFAULT_PROFILE`, `bvp.conversion.profiles` and the sweep. Kept as the record of what was measured.
+
 The default Conversion profile is `docling-table-images` (`DEFAULT_PROFILE` in `bvp.conversion.profiles`). It is ADR 0002's settings (no OCR, TableFormer v1 accurate with cell matching, picture images, formula enrichment) plus two levers: `generate_table_images` on and 16 inference threads. The docling adapter treats a captioned table with no cells as a Figure, with the table's image as its Figure crop (see **Figure** in `GLOSSARY.md`). *(Superseded by ADR 0008: the caption decides, so a table block is a Figure when its caption is `Figure N —`, with or without cells.)* We chose the profile by measurement: a sweep of named profiles, each one lever on top of its base, scored with the bake-off harness (`uv run bvp-bakeoff`) on ISO 11898-1. Scores, wall times and per-stage profiling are in `metrics/bakeoff.json`.
 
 ## Scores against #1

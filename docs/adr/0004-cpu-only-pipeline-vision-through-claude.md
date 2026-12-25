@@ -1,5 +1,7 @@
 # The pipeline runs on CPU; vision work goes to Claude
 
+> **Still holds, and goes further** ([ADR 0018](0018-conversion-uses-pymupdf-alone.md)): Conversion now runs no local model at all. Images go to whichever model the chosen harness runs (`--harness`), Claude by default.
+
 Every local model in the pipeline must run acceptably on CPU: the development machine has no GPU, and Conversion must be reproducible on a plain laptop or CI runner. We do not run local vision-language models. Where a step needs to read an image, such as transcribing a Figure crop whose labels are outlined paths with no text layer, it calls a Claude model from Claude Code. ADR 0001 already allows sending Figure crops to the Claude API, as long as the outputs stay local.
 
 The trigger was the Conversion sweep (#2, ADR 0003). docling's `granite_vision_table` engine, a local VLM for table structure, ran over an hour on CPU without finishing one Conversion, where the other 16-thread sweep entries took 3 to 4 minutes. Claude is already the agent driving the pipeline, so routing image reading to it adds no new dependency.

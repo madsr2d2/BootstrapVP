@@ -1,5 +1,7 @@
 # Conversion scoring is a harness beside the pipeline, not a stage in it
 
+> **Mostly history** ([ADR 0018](0018-conversion-uses-pymupdf-alone.md)): docling, `bvp.conversion.runner` and the `bvp-score` command are gone, so nothing writes `metrics/conversion-scores.json` any more. What still holds: production (`bvp.conversion`) imports nothing from evaluation (`bvp.evaluation`), whose one command is `bvp bench`.
+
 The parser comparison of #1 was called the bake-off: `bvp-bakeoff`, package `bvp.bakeoff`, scores in `metrics/bakeoff.json`. It outlived that comparison. It became the standing scorecard for Conversion: the profile sweep (#2), Figure scores (#4, #5) and traceability (#6). And production came to depend on it, because `bvp-convert` ran docling through `bvp.bakeoff.runners`.
 
 We split it along the line between running Conversion and judging it:

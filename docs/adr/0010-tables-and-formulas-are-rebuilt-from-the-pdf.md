@@ -1,5 +1,7 @@
 # Tables and formulas are rebuilt from the PDF by rules; models are the fallback
 
+> **The rules still hold; docling's part is gone** ([ADR 0018](0018-conversion-uses-pymupdf-alone.md)). PyMuPDF and our own rules now also find where a Table or formula is, which this ADR rejected under "Rebuilding without docling". There is no docling reading to fall back on where the rules refuse, and not every source needs a human, only those a Requirement or question cites (ADR 0017).
+
 docling's models read a Table's grid and a formula's LaTeX off an image. They got 4 of 27 Tables and 4 of 14 formulas of ISO 11898-1 wrong. The first answer was proposals: an AI wrote the right cells or LaTeX and a human accepted them. That worked once, but a second Specification would have needed the same hand work, and nothing in the repository could repeat it.
 
 A born-digital PDF already holds what the models guess at: the lines a Table is ruled with, the bar of each fraction, and the size, place and baseline of every character. So code now reads those (`bvp.conversion.rebuild`), in this order:

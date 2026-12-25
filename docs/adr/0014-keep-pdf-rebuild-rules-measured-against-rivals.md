@@ -1,5 +1,7 @@
 # Keep our PDF-rebuild rules, measured against docling and PyMuPDF
 
+> **The decision still holds: we keep our own rules.** docling is no longer the fallback or a rival, and `--pdf-parse-bench` is gone ([ADR 0018](0018-conversion-uses-pymupdf-alone.md)), so the docling rows and the `pdf-parse-bench` table below cannot be measured again. Tables ruled only between rows are now read with `Page.find_tables`. The project has no CI: `tests/test_rebuild_bench.py` runs with the local test suite.
+
 We keep `bvp.conversion.rebuild_tables` and `bvp.conversion.rebuild_formulas` as the primary extractors (ADR 0010), rather than replacing them with docling alone or an off-the-shelf rule-based Table extractor (`pymupdf`'s `Page.find_tables`). Decided on 2026-12-16, after benchmarking all three on a shared synthetic suite (dev + held-out) and on ISO 11898-1 (`uv run bvp bench`; counts in `metrics/rebuild-benchmark.json`).
 
 ## Why

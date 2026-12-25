@@ -1,5 +1,7 @@
 # Sources are checked only where they are cited, and only when two readings disagree
 
+> **Changed by [ADR 0018](0018-conversion-uses-pymupdf-alone.md)** (2026-12-24): docling was the second reading, and it is gone. In a new conversion no source is trusted by agreement, so every source a Requirement or question **cites** is checked by a human, on its card. Everything else here still holds. Where the text says "docling's crop", "grid" or "LaTeX", it means conversions made before that date.
+
 Stage 1 asked a reviewer to verify every Figure, Table and formula before any Requirement
 was derived, which is the friction the charter names as a risk: nothing can be derived
 until all of it is done, and each source is judged without knowing what it will be used
@@ -73,4 +75,5 @@ and a formula with no place on a page, which no one could review.
   derivation. The reviewer catches it on the card, and the fix reopens what it touched.
 - Changing the Figure fingerprint marks Requirements grounded before this change as citing
   a changed Figure on their next `bvp ground`; re-accept them once.
-- `bvp review update` (the agent's path) does not yet check cited sources before accepting.
+- `bvp review update` (the agent's path) cannot accept a Requirement at all, so only the review
+  server has to check cited sources.

@@ -1,5 +1,7 @@
 # Chunks carry the document's glossary as context only
 
+> **Changed since:** a Chunk's Markdown now carries only the glossary entries and abbreviations whose terms appear in it, not the whole glossary, to save tokens. `out/chunks/glossary.md` still holds all of it, and each Chunk's `glossary_fingerprint` is still that of the whole.
+
 Terms and abbreviations are used across many Clauses, while their defining Clauses are
 read as their own Chunks. A model reading a later Chunk should not have to guess what an
 acronym or defined term means, and splitting definitions across chunks should not weaken

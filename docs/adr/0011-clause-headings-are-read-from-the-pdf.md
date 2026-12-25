@@ -1,5 +1,7 @@
 # Clause headings are read from the PDF, and numbering is checked against it
 
+> **Still holds.** The parser is now PyMuPDF with our own rules, not docling ([ADR 0018](0018-conversion-uses-pymupdf-alone.md)), and `bvp-score` is gone. The records are still the same 311 Clauses with no fault.
+
 ISO 11898-1 prints a term's number (`3.34`) on a line of its own, above the term. docling reads most of these as separate headings, and the clause builder wanted a title beside the number, so only 5 of the 56 terms got a record. The other 51 sat inside the record before them. A Requirement's ID is tied to its Clause ID and permanent (ADR 0009), so this had to be right before Mining.
 
 ## Headings

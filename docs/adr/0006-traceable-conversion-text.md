@@ -1,5 +1,7 @@
 # Conversion text is traced to the PDF text layer: nothing invented, nothing lost
 
+> **The checks still hold; docling does not** ([ADR 0018](0018-conversion-uses-pymupdf-alone.md)). Every number below was measured on docling's output. `load_mining_clauses` is gone: `bvp bundle` applies the gate through `open_gate`. `bvp-score` and the bake-off are gone too. Today's converter leaves 3 misses on ISO 11898-1 and needs no repair there.
+
 Every converted block now carries all of docling's `(page, box)` spans, and two checks trace the text back to the Specification's own text layer (`bvp.conversion.traceability`). The whole-document word ratio (0.965 in ADR 0003) could hide a lost paragraph offset by a duplicated one; these checks cannot.
 
 - **Nothing invented.** Each text block, Clause heading, table cell and table caption must occur exactly in the characters printed inside its own box, under one fixed normalisation (`text_layer.normalise`). The normalisation covers Unicode compatibility forms, zero-width characters, soft hyphens and line-end hyphenation (a hyphen ending a printed line, which docling writes as `- `), dash and quote variants, a bullet glyph opening a line (written `-` in Markdown), Markdown emphasis and heading marks, and whitespace. There is no fuzzy threshold. The minus sign is not a hyphen. Each substitution used is counted. A Markdown list marker must stand for a list glyph the PDF prints, so a paragraph docling reads as a list item is a miss. A Figure caption must match the caption printed in the PDF.

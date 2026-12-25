@@ -1,6 +1,6 @@
 # Mining is skill-driven and exactly grounded
 
-> **Partly replaced by ADR 0012** (2026-12-13): Requirements are derived from Chunks and cite numbered sentences, Tables and Figures. One Clause at a time, copied quotes, prose only and the Critic pass no longer apply. Still valid: bvp makes no LLM calls, the Specification decides what binds, Clause bundles and Specification profiles. The code described here stands until the issues of ADR 0012 are built.
+> **Partly replaced by ADR 0012** (2026-12-13): Requirements are derived from Chunks and cite numbered sentences, Tables and Figures. One Clause at a time, copied quotes, prose only and the Critic pass no longer apply. ADR 0012 is built, so the Mining skill, `bvp-queue`, the Critic pass, the held-back list and Requirement IDs of the form `<Clause ID>/R<n>` are gone. Still valid: bvp holds no API keys, the Specification decides what binds, Clause bundles and Specification profiles. `bvp-score` is gone too ([ADR 0018](0018-conversion-uses-pymupdf-alone.md)).
 
 Mining is done by an Agent Skill that Claude Code runs over Clause bundles. bvp itself makes no LLM calls: deterministic commands write the bundles (`bvp-bundle`), and validate and ground what comes back (`bvp-ground`). A Requirement's verbatim quote must occur exactly in its own Clause's converted text, with no similarity threshold. Decided in a grilling session on 2026-12-12.
 
