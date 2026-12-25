@@ -23,7 +23,7 @@ from urllib.parse import parse_qs, urlparse
 
 from pydantic import ValidationError
 
-from bvp.review.tabs import RefusedVerdict, ReviewTab
+from bvp.review.tabs import CHANGED, RefusedVerdict, ReviewTab
 
 _API = "/api/verdicts/"  # followed by the tab's id
 _PAGE_API = re.compile(r"^/api/page/([1-9]\d*)\.png$")
@@ -366,7 +366,7 @@ class _ReviewHandler(SimpleHTTPRequestHandler):
             return
         with self.lock:
             if not tab.is_current(verdict):
-                self._reply(409, "it changed since this page was made; reload")
+                self._reply(409, CHANGED)
                 return
             try:
                 tab.record(verdict)

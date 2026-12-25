@@ -8,6 +8,7 @@ Requirements it keeps the bare Permissions, the open questions, and why a senten
 from __future__ import annotations
 
 import fcntl
+import hashlib
 import json
 import math
 import os
@@ -148,6 +149,12 @@ class Requirement(DerivedRequirement):
     @property
     def number(self) -> int:
         return int(self.id.removeprefix("R"))
+
+    @property
+    def fingerprint(self) -> str:
+        """Of all that was derived: what a human judged, so that no verdict lands on other text."""
+        said = json.dumps(_derived(self), ensure_ascii=False)
+        return hashlib.sha256(said.encode()).hexdigest()[:16]
 
     def clause(self, clause_of: ClauseOf) -> str:
         """The Clause most of the sentences it cites stand in, the first of equals; of the Tables

@@ -574,6 +574,7 @@ def requirement_cards(
         cards.append(
             {
                 "id": req.id,
+                "fingerprint": req.fingerprint,
                 "name": req.name,
                 "strength": req.strength,
                 "rule": req.rule,

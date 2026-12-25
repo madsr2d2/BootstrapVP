@@ -18,7 +18,14 @@ from bvp.conversion.formula_review import RegisteredFormula
 from bvp.conversion.specification_profile import figure_order
 from bvp.conversion.table_registry import RegisteredTable
 from bvp.conversion.traceability import Miss
-from bvp.mining.requirements import Scope, Status, read_requirements, requirements_lock, write_requirements
+from bvp.mining.requirements import (
+    Requirement,
+    Scope,
+    Status,
+    read_requirements,
+    requirements_lock,
+    write_requirements,
+)
 
 
 class RefusedVerdict(Exception):
@@ -105,6 +112,8 @@ class RequirementVerdict(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
     id: str
+    fingerprint: str | None = None
+    """Of the Requirement as the reviewer saw it; None where no page showed it."""
     status: Status | None = None
     rejection_reason: str = ""
     review_note: str = ""
@@ -131,6 +140,15 @@ class QuestionVerdict(BaseModel):
     question: str
     answer: str = ""
     accepted: bool = False
+
+
+CHANGED = "it changed since this page was made; reload"
+
+
+def _judges(verdict: RequirementVerdict, requirement: Requirement) -> bool:
+    """Whether ``verdict`` was given on this Requirement as it stands now. Its ID alone does not
+    tell: deleting one gives its number to the next."""
+    return verdict.id == requirement.id and verdict.fingerprint in (None, requirement.fingerprint)
 
 
 def requirement_tab(
@@ -167,13 +185,13 @@ def requirement_tab(
         ]
 
     def is_current(verdict: RequirementVerdict) -> bool:
-        return any(r.id == verdict.id for r in read_requirements(path).requirement)
+        return any(_judges(verdict, r) for r in read_requirements(path).requirement)
 
     def record(verdict: RequirementVerdict) -> None:
         with requirements_lock(path):
             file = read_requirements(path)
             for index, requirement in enumerate(file.requirement):
-                if requirement.id == verdict.id:
+                if _judges(verdict, requirement):  # an agent may have edited it just now
                     updates: dict[str, object] = {}
                     accepting = verdict.status == "accepted" and requirement.status != "accepted"
                     if accepting and unverified_sources and (left := unverified_sources(requirement.cites)):
@@ -212,16 +230,18 @@ def requirement_tab(
                             updates["scope_reason"] = ""
                     file.requirement[index] = requirement.model_copy(update=updates)
                     break
+            else:
+                raise RefusedVerdict(CHANGED)
             write_requirements(path, file)
 
     def import_saved(entries: list[dict]) -> tuple[list[str], list[str]]:
         imported, skipped = [], []
         for entry in entries:
             verdict = RequirementVerdict.model_validate(entry)
-            if is_current(verdict):
+            try:
                 record(verdict)
                 imported.append(verdict.id)
-            else:
+            except RefusedVerdict:
                 skipped.append(verdict.id)
         return imported, skipped
 
@@ -261,6 +281,9 @@ def question_tab(
             for index, question in enumerate(file.question):
                 if question.question == verdict.question:
                     ans = verdict.answer.strip()
+                    # The page only shows an answer: another one is what the agent recorded since.
+                    if ans and question.answer not in ("", ans):
+                        raise RefusedVerdict(CHANGED)
                     accepting = bool(verdict.accepted and ans) and not question.accepted
                     if accepting and unverified_sources and (left := unverified_sources(question.cites)):
                         raise RefusedVerdict(

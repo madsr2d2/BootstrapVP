@@ -24,7 +24,7 @@ from bvp.mining.requirements import (
 )
 from bvp.review.page import question_cards, requirement_cards, write_review_page
 from bvp.review.server import make_server
-from bvp.review.tabs import RefusedVerdict, RequirementVerdict, question_tab, requirement_tab
+from bvp.review.tabs import QuestionVerdict, RefusedVerdict, RequirementVerdict, question_tab, requirement_tab
 from fake_claude import FakeClaude, faithful, repair, requirement
 from specification_profiles import ISO
 
@@ -509,3 +509,108 @@ def test_cited_figures_tables_and_formulas_map_to_their_review_cards():
         "7-2": {"tab": "formulas", "keys": ["7 #2"]},
         "5-1": None,
     }
+
+
+def _revising(tmp_path: Path, *sentences: str) -> tuple[Path, list[str]]:
+    """The sample Requirements with R1 to revise, and the options to revise them with.
+
+    Clause 6.2 holds only ``sentences``."""
+    clause = BundleClause(
+        clause_id="6.2", title="Doors", page_start=1, page_end=1, subclauses=[], figures=[],
+        blocks=[BundleBlock(kind="text", markdown=s, page=1, informative=False) for s in sentences],
+    )
+    write_bundles({0: ClauseBundle(clause=clause)}, tmp_path / "bundles")
+    (tmp_path / "conv").mkdir()
+    record_specification_profile(ISO, tmp_path / "conv")
+    write_chunks([
+        "--bundles", str(tmp_path / "bundles"), "--conversion", str(tmp_path / "conv"),
+        "--out", str(tmp_path / "chunks"),
+    ])
+    req_path = _sample_requirements(tmp_path / "requirements.toml")
+    file = read_requirements(req_path)
+    file.requirement[0] = file.requirement[0].model_copy(
+        update={"status": "needs_revision", "review_note": "Say at most."}
+    )
+    write_requirements(req_path, file)
+    return req_path, [
+        "--cap", "100000", "--requirements", str(req_path), "--chunks", str(tmp_path / "chunks"),
+        "--conversion", str(tmp_path / "conv"), "--out", str(tmp_path / "revise"),
+    ]
+
+
+REVISED = requirement("6.2-1", id="R1", rule="The door closes in 5 s at most.", coverage=[])
+
+
+def test_revise_keeps_what_does_not_ground_any_more(tmp_path):
+    fake = FakeClaude(tmp_path)
+    req_path, options = _revising(tmp_path, "The door shall close in 5 s.")  # R2 and the Permission cite more
+    done = fake.run_script("revise.py", *options, replies=(repair(REVISED), faithful("R1")))
+    assert done.returncode == 0, done.stderr
+    after = read_requirements(req_path)
+    r1, r2 = after.requirement
+    assert (r1.id, r1.rule) == ("R1", REVISED["rule"])
+    # Kept, and to review again, as what it cites is gone.
+    assert (r2.id, r2.rule, r2.status, r2.stale_sources) == ("R2", "It locks.", "needs_review", ["6.2-2"])
+    assert [p.permission for p in after.permission] == ["It may creak."]
+
+
+def _revise_while(tmp_path, monkeypatch, meanwhile) -> tuple[int, Path]:
+    """Run ``bvp revise`` with ``meanwhile(path)`` done to the file during the model call."""
+    from bvp.derive import revise
+    from bvp.derive.steps import Model
+
+    req_path, options = _revising(tmp_path, "The door shall close in 5 s.", "It shall lock.", "It may creak.")
+    replies = iter([repair(REVISED), faithful("R1")])
+
+    def ask(self, step, *_, **__):
+        if step == "repair":
+            meanwhile(req_path)
+        return next(replies)
+
+    monkeypatch.setattr(Model, "ask", ask)
+    return revise.main(options), req_path
+
+
+def test_a_review_given_while_revise_runs_is_kept(tmp_path, monkeypatch):
+    def reject(path):
+        requirement_tab(path).record(RequirementVerdict(id="R2", status="rejected", rejection_reason="Twice."))
+
+    code, req_path = _revise_while(tmp_path, monkeypatch, reject)
+    r1, r2 = read_requirements(req_path).requirement
+    assert code == 0 and r1.rule == REVISED["rule"] and r2.status == "rejected"
+
+
+def test_revise_writes_nothing_over_text_edited_while_it_ran(tmp_path, monkeypatch):
+    def edit(path):
+        file = read_requirements(path)
+        file.requirement[1].rule = "It locks at once."
+        write_requirements(path, file)
+
+    code, req_path = _revise_while(tmp_path, monkeypatch, edit)
+    r1, r2 = read_requirements(req_path).requirement
+    assert code == 3 and r1.status == "needs_revision" and r2.rule == "It locks at once."
+
+
+def test_a_verdict_does_not_land_on_text_the_reviewer_did_not_see(tmp_path):
+    req_path = _sample_requirements(tmp_path / "requirements.toml")
+    [card, _] = requirement_cards(req_path, SAMPLE_PDF, tmp_path / "chunks", tmp_path / "conv")
+    seen = RequirementVerdict(id="R1", fingerprint=card["fingerprint"], status="accepted")
+    file = read_requirements(req_path)
+    file.requirement[0].rule = "The door closes in 9 s."
+    write_requirements(req_path, file)
+    tab = requirement_tab(req_path)
+    assert not tab.is_current(seen)
+    with pytest.raises(RefusedVerdict, match="changed"):
+        tab.record(seen)
+    assert read_requirements(req_path).requirement[0].status == "needs_review"
+
+
+def test_an_accept_does_not_bring_back_an_answer_the_agent_replaced(tmp_path):
+    req_path = _sample_requirements(tmp_path / "requirements.toml")
+    tab = question_tab(req_path)
+    file = read_requirements(req_path)
+    file.question[0].answer = "Only on fault."
+    write_requirements(req_path, file)
+    with pytest.raises(RefusedVerdict, match="changed"):
+        tab.record(QuestionVerdict(question="Does it beep?", answer="Never.", accepted=True))
+    assert read_requirements(req_path).question[0].answer == "Only on fault."

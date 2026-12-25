@@ -1348,6 +1348,7 @@ const REQUIREMENTS = {
       const nextScope = curScope === "out_of_scope" ? "in_scope" : "out_of_scope";
       const payload = {
         id: card.id,
+        fingerprint: card.fingerprint,
         scope: nextScope,
         scope_reason: nextScope === "in_scope" ? "" : (existing.scope_reason !== undefined ? existing.scope_reason : card.scope_reason) || "",
         review_note: existing.review_note || "",
@@ -1368,6 +1369,7 @@ const REQUIREMENTS = {
     const v = tab.verdict(card);
     return {
       id: card.id,
+      fingerprint: card.fingerprint,
       status: "accepted",
       rejection_reason: "",
       review_note: "",
@@ -1379,6 +1381,7 @@ const REQUIREMENTS = {
     const v = tab.verdict(card);
     return {
       id: card.id,
+      fingerprint: card.fingerprint,
       status: "needs_review",
       rejection_reason: "",
       review_note: "",

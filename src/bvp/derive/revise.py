@@ -11,7 +11,9 @@ loop on only those Requirements, and writes the updated Requirements back direct
 from __future__ import annotations
 
 import argparse
+import copy
 import sys
+from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -25,14 +27,16 @@ from bvp.derive.steps import (
 
 from bvp.conversion.specification_profile import recorded_specification_profile
 from bvp.mining.chunks import Chunk
-from bvp.mining.grounding import Citable, ground
+from bvp.mining.grounding import Citable, Finding, ground
 from bvp.mining.references import clause_label
 from bvp.mining.requirements import (
     KeptQuestion,
     Permission,
     Requirement,
+    RequirementsFile,
     _derived,
     read_requirements,
+    requirements_lock,
     write_requirements,
 )
 from bvp.mining.sources import sync_sources
@@ -47,6 +51,10 @@ class Revision(RequirementSet):
         clauses = {c for r in wrong.values() for c in self._clauses(r)}
         permissions = [p for p in self.answer["permissions"] if set(p["requirements"]) & set(wrong)]
         return {i: r for i, r in others.items() if clauses & self._clauses(r)}, permissions
+
+    def by_code(self, found: Iterable[Finding]) -> list[dict]:
+        """Only on what changed: the rest was settled before."""
+        return super().by_code(f for f in found if f.about in self.unchecked)
 
     def judged_elsewhere(self, label: str) -> bool:
         return label in {clause_label(i) for i in self.citable.clause_ids}
@@ -65,81 +73,42 @@ class Revision(RequirementSet):
         self.settle()
 
 
-def main(argv: list[str] | None = None) -> int:
-    ws = resolve_workspace()
-    parser = argparse.ArgumentParser(
-        prog="bvp revise",
-        description=__doc__,
-        formatter_class=argparse.RawDescriptionHelpFormatter,
-    )
-    parser.add_argument("--cap", type=int, required=True, help="tokens this revision pass may take")
-    add_model_arguments(parser)
-    parser.add_argument("--requirements", type=Path, default=ws.requirements)
-    parser.add_argument("--chunks", type=Path, default=ws.chunks)
-    parser.add_argument("--conversion", type=Path, default=ws.conversion)
-    parser.add_argument("--out", type=Path, default=ws.revise)
-    args = parse_model_arguments(parser, argv)
+def _notes(file: RequirementsFile) -> list[tuple[str, str]]:
+    return [(r.id, r.review_note) for r in file.requirement if r.status == "needs_revision"]
 
-    if not args.requirements.exists():
-        print(f"No requirements file at {args.requirements}", file=sys.stderr)
-        return 2
-    profile = recorded_specification_profile(args.conversion)
-    if profile is None:
-        print(f"No Specification profile in {args.conversion}: run bvp-convert first", file=sys.stderr)
-        return 2
 
-    req_file = read_requirements(args.requirements)
-    to_revise = [(r.id, r.review_note) for r in req_file.requirement if r.status == "needs_revision"]
-    if not to_revise:
-        print(f"No Requirements marked needs_revision in {args.requirements}.")
-        return 0
-
-    chunks = [Chunk.model_validate_json(p.read_text()) for p in sorted(args.chunks.glob("*.json"))]
-    citable = Citable(chunks, profile.normative_vocabulary)
-    stale = sync_sources(req_file, citable.fingerprints)
-    answer = {
-        "requirements": [
-            {"id": r.id} | r.model_dump(
-                by_alias=True,
-                exclude={
-                    "id", "pages", "status", "rejection_reason", "review_note", "scope",
-                    "scope_reason", "source_fingerprints", "stale_sources",
-                },
-            )
-            for r in req_file.requirement
-        ],
-        "permissions": [p.model_dump(by_alias=True) for p in req_file.permission],
-        "questions": [q.model_dump(by_alias=True, include={"question", "context", "cites"}) for q in req_file.question],
-        "uncited": [u.model_dump() for u in req_file.uncited],
+def _handed_in(file: RequirementsFile) -> dict:
+    """The file as a model's answer: all but the reviews."""
+    review = {
+        "id", "pages", "status", "rejection_reason", "review_note", "scope", "scope_reason",
+        "source_fingerprints", "stale_sources",
+    }  # fmt: skip
+    return {
+        "requirements": [{"id": r.id} | r.model_dump(by_alias=True, exclude=review) for r in file.requirement],
+        "permissions": [p.model_dump(by_alias=True) for p in file.permission],
+        "questions": [q.model_dump(by_alias=True, include={"question", "context", "cites"}) for q in file.question],
+        "uncited": [u.model_dump() for u in file.uncited],
     }
 
-    ws.ensure_gitignore_for(args.out, args.requirements)
-    args.out.mkdir(parents=True, exist_ok=True)
-    revision = Revision(
-        chunks=chunks,
-        crops=args.chunks,
-        citable=citable,
-        model=model_from(args, args.out),
-        answer=answer,
-    )
-    try:
-        revision.run(to_revise)
-    except Stopped as stopped:
-        print(f"Stopped: {stopped}", file=sys.stderr)
-        revision.unfinished = True
-        revision.report("Human revision", args.out)
-        return 3
 
-    # Ground revised answer and merge changes back into requirements.toml, preserving untouched reviews.
-    grounded, _ = ground(revision.answer, citable)
+def _merge(req_file: RequirementsFile, revision: Revision) -> None:
+    """Put the revised answer into ``req_file``, and leave alone the reviews of what it did not touch."""
+    grounded, _ = ground(revision.answer, revision.citable)
     by_key = {gr.key: gr for gr in grounded.requirements}
+    # What was refused is still handed in; what a repair removed is not.
+    refused = {r["id"] for r in revision.answer["requirements"]} - set(by_key)
     old_by_id = {r.id: r for r in req_file.requirement}
-    revised_ids = {rid for rid, _ in to_revise}
+    revised_ids = {rid for rid, _ in _notes(req_file)}
     updated_reqs: list[Requirement] = []
     seen_ids: set[str] = set()
     id_map: dict[str, str] = {}
 
     for old in req_file.requirement:
+        if old.id in refused:
+            print(f"Kept {old.id} as it was: its text does not ground")
+            id_map[old.id] = old.id
+            updated_reqs.append(old)
+            continue
         if old.id not in by_key:
             continue  # removed by repair
         gr = by_key[old.id]
@@ -184,6 +153,7 @@ def main(argv: list[str] | None = None) -> int:
         )
 
     req_file.requirement = updated_reqs
+    handed_in = {p.get("permission") for p in revision.answer["permissions"]}
     req_file.permission = [
         Permission(
             permission=p.permission,
@@ -192,6 +162,10 @@ def main(argv: list[str] | None = None) -> int:
             requirements=[id_map[i] for i in p.requirements if i in id_map],
         )
         for p in grounded.permissions
+    ] + [
+        p.model_copy(update={"requirements": [i for i in p.requirements if i in id_map]})
+        for p in req_file.permission
+        if p.permission in handed_in - {g.permission for g in grounded.permissions}
     ]
     for question in req_file.question:
         question.rename({r.id: r.id for r in req_file.requirement})
@@ -203,7 +177,71 @@ def main(argv: list[str] | None = None) -> int:
         if q.question not in existing_questions:
             req_file.question.append(KeptQuestion(question=q.question, context=q.context, cites=q.cites))
             existing_questions.add(q.question)
-    write_requirements(args.requirements, req_file)
+
+
+def main(argv: list[str] | None = None) -> int:
+    ws = resolve_workspace()
+    parser = argparse.ArgumentParser(
+        prog="bvp revise",
+        description=__doc__,
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    parser.add_argument("--cap", type=int, required=True, help="tokens this revision pass may take")
+    add_model_arguments(parser)
+    parser.add_argument("--requirements", type=Path, default=ws.requirements)
+    parser.add_argument("--chunks", type=Path, default=ws.chunks)
+    parser.add_argument("--conversion", type=Path, default=ws.conversion)
+    parser.add_argument("--out", type=Path, default=ws.revise)
+    args = parse_model_arguments(parser, argv)
+
+    if not args.requirements.exists():
+        print(f"No requirements file at {args.requirements}", file=sys.stderr)
+        return 2
+    profile = recorded_specification_profile(args.conversion)
+    if profile is None:
+        print(f"No Specification profile in {args.conversion}: run bvp-convert first", file=sys.stderr)
+        return 2
+
+    req_file = read_requirements(args.requirements)
+    to_revise = _notes(req_file)
+    if not to_revise:
+        print(f"No Requirements marked needs_revision in {args.requirements}.")
+        return 0
+
+    chunks = [Chunk.model_validate_json(p.read_text()) for p in sorted(args.chunks.glob("*.json"))]
+    citable = Citable(chunks, profile.normative_vocabulary)
+    answer = _handed_in(req_file)
+
+    ws.ensure_gitignore_for(args.out, args.requirements)
+    args.out.mkdir(parents=True, exist_ok=True)
+    revision = Revision(
+        chunks=chunks,
+        crops=args.chunks,
+        citable=citable,
+        model=model_from(args, args.out),
+        answer=copy.deepcopy(answer),  # repairs change it in place
+    )
+    try:
+        revision.run(to_revise)
+    except Stopped as stopped:
+        print(f"Stopped: {stopped}", file=sys.stderr)
+        revision.unfinished = True
+        revision.report("Human revision", args.out)
+        return 3
+
+    # The model took minutes, in which a human or an agent may have worked on the file.
+    with requirements_lock(args.requirements):
+        now = read_requirements(args.requirements)
+        stale = sync_sources(now, citable.fingerprints)
+        if (_handed_in(now), _notes(now)) != (answer, to_revise):
+            print(
+                f"Nothing written: {args.requirements} changed meanwhile. "
+                "Run again: replies to what is unchanged are kept.",
+                file=sys.stderr,
+            )
+            return 3
+        _merge(now, revision)
+        write_requirements(args.requirements, now)
     revision.report(
         "Human revision",
         args.out,
