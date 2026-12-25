@@ -20,7 +20,7 @@ Keeping `bvp` to audited Requirement derivation plus skill-driven testbench audi
   2. **Requirements to Testbench Audit:** Deterministic code scans a testbench for Requirement ID tags (e.g. `BVP: R12`), reports untagged Requirements (coverage gaps), and hands each tagged checker's entry point alongside its Requirement and cited Specification evidence to an agent skill that judges whether the checker actually verifies the Requirement.
 - **Language- and framework-agnostic tagging:** Tags live in ordinary source comments (Python, VHDL, SystemVerilog, C, etc.) using a simple configurable pattern, rather than requiring a `bvp` runtime import in the testbench.
 - **Agent-driven code inspection:** Because the audit runs as a coding-agent skill, deterministic code supplies the entry point (file, line, Requirement, and cited Specification text, Tables, and Figures) and the agent follows helpers, constants, and surrounding scoreboard logic in the repo as needed.
-- **Static audit distinguishes logic from stimulus:** The audit judges whether checker logic matches the Requirement (`rule`, `when`, `passes`, `watches`, `parameters`), and flags where static inspection alone cannot prove that a test actually exercises the trigger.
+- **Static audit distinguishes logic from stimulus:** The audit judges whether checker logic matches the Requirement (`rule`, `trigger`, `monitor`, `coverage`), and flags where static inspection alone cannot prove that a test actually exercises the trigger.
 - **Same trust boundary as Deriving:** `bvp` itself makes no LLM calls, and licensed Specification text stays local (ADR 0001).
 
 ## Consequences
