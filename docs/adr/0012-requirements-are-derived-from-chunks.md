@@ -1,6 +1,6 @@
 # Requirements are derived from large chunks and checked against what they cite
 
-A model reads a Chunk of a Specification in one go: whole neighbouring Clauses, up to a size limit, with its Tables and Figures, and writes the Requirements a verification engineer would put in a test plan. Each Requirement cites the sentences, Tables and Figures it rests on. Code checks the citations, a fresh model checks each Requirement against the text it cites, and the chunks' Requirements are then joined into one set. This replaces Mining one Clause at a time (ADR 0009). Decided on 2026-12-13, after prototypes on the maintainer's local branch `prototype/canary-distil`.
+A model reads a Chunk of a Specification in one go: whole neighbouring Clauses, up to a size limit, with its Tables and Figures, and writes the Requirements a verification engineer would put in a test plan. Each Requirement cites the sentences, Tables and Figures it rests on. Code checks the citations, a fresh model checks each Requirement against the text it cites, and the chunks' Requirements are then joined into one set. This replaces Mining one Clause at a time (ADR 0009). Decided on 2026-12-13, after prototypes on a local branch, since deleted.
 
 > **Changed since:** nothing is held back any more: every Clause goes into a Chunk, and `specs/held-back.toml` is gone. The prompts and scripts moved from the skill into `bvp.derive` (`bvp derive`, `bvp join`, `bvp revise`), which starts the harness you choose (`--harness`) and holds no API key. A run that stops leaves `unfinished.json`, not `answer.json`.
 
@@ -38,7 +38,7 @@ The first prototype runs together took about 290,000 tokens. The last row took 1
 
 ## Consequences
 
-- `requirements.toml` gets a new schema. The 1,153 mined Requirements stay as a local comparison and are not migrated.
+- `requirements.toml` gets a new schema. The 1,153 mined Requirements are not migrated. They stayed as a local comparison until 2026-12-25.
 - **An ID is `R<n>`, in printed order** by the Clause that most of the cited sentences stand in, then the first sentence cited there. It is `<Clause ID>/R<n>` no more: a joined Requirement rests on many Clauses, and one of them in its name misleads. `from` shows them all, so the Clause used for the order is no field of its own. Numbers are given anew with each run until `bvp-ground --freeze` makes them final, when the whole Specification is joined. After that a new Requirement gets the next free number.
 - **`requirements.toml` is the only place where Requirements are read and reviewed.** Deriving and joining write working files with labels of their own, and a short report on the run.
 - Held-back Clauses stay out of every Chunk, as before. No Requirement may be derived from them until their gold is labelled.
@@ -65,7 +65,7 @@ The first prototype runs together took about 290,000 tokens. The last row took 1
 - **An ID is kept by likeness**: shared citations and shared wording of name and pass sentence count alike, and the most alike are paired first. Neither does alone. Two Requirements may cite the same sentence, and two reads word the same thing differently.
 - **Grounding a Chunk again replaces what came from its Clauses.** A review holds while the text is the same. A Requirement no longer derived goes, unless a human accepted or rejected it.
 - **A Requirement's Clause is the one most of the sentences it cites stand in.** It is mostly, not always, the one with the main rule.
-- **Mining's commands are gone**: `bvp-queue` and the `bvp-mine` skill. The 1,153 mined Requirements are kept locally as `mined-requirements.toml`.
+- **Mining's commands are gone**: `bvp-queue` and the `bvp-mine` skill. The 1,153 mined Requirements were kept locally as `mined-requirements.toml` until 2026-12-25, and then deleted.
 
 ## As built: deriving one Chunk (#23)
 
