@@ -46,6 +46,7 @@ from bvp.mining.requirements import (
     ClauseOf,
     DerivedRequirement,
     GroundedRequirement,
+    KeptQuestion,
     Requirement,
     RequirementsFile,
     Scope,
@@ -53,6 +54,7 @@ from bvp.mining.requirements import (
     read_requirements,
     requirements_lock,
     write_requirements,
+    _derived,
 )
 from bvp.mining.sources import sync_sources
 from bvp.paths import resolve_workspace
@@ -171,12 +173,56 @@ def _read_existing(req_path: Path) -> RequirementsFile:
     return read_requirements(req_path)
 
 
+def _question_at(req_file: RequirementsFile, index: int) -> KeptQuestion:
+    if not 1 <= index <= len(req_file.question):
+        raise ValueError(f"Question index {index} out of range (1..{len(req_file.question)}).")
+    return req_file.question[index - 1]
+
+
+def _follows(req_file: RequirementsFile, index: int | None, req_ids: list[str]) -> None:
+    """Note on question ``index``, if one is given, that ``req_ids`` were edited to follow its answer."""
+    if index is None:
+        return
+    question = _question_at(req_file, index)
+    if not question.answer.strip():
+        raise ValueError(f"Question {index} has no answer yet: record it before editing what it affects.")
+    question.follow(req_ids)
+
+
+def _must_change(index: int | None, before: Requirement, after: Requirement) -> None:
+    """Refuse an edit said to follow from an answer that leaves the Requirement as it was."""
+    if index is None:
+        return
+    reviewed = ("scope", "scope_reason")
+    rejected = after.status == "rejected" and before.status != "rejected"
+    if not rejected and _derived(before) == _derived(after) and all(
+        getattr(before, name) == getattr(after, name) for name in reviewed
+    ):
+        raise ValueError(
+            f"This changes nothing in {before.id}. If the answer does not affect it, say why: "
+            f"question --index {index} --not-affected {before.id}=REASON"
+        )
+
+
+def search_requirements(requirements: list[Requirement], terms: list[str]) -> dict[str, str]:
+    """The text around the first of ``terms`` found in each Requirement that holds one, by ID."""
+    found = {}
+    for r in requirements:
+        text = " ".join(" ".join([r.name, r.rule, r.trigger, *r.monitor, *r.coverage]).split())
+        starts = [(at, term) for term in terms if (at := text.lower().find(term.lower())) >= 0]
+        if starts:
+            at, term = min(starts)
+            found[r.id] = text[max(0, at - 80) : at + len(term) + 80]
+    return found
+
+
 def update_requirement(
     req_path: Path,
     req_id: str,
     *,
     patch: dict[str, object] | None = None,
     reject_reason: str | None = None,
+    for_question: int | None = None,
     chunks_dir: Path = DEFAULT_CHUNKS,
     conversion_dir: Path = DEFAULT_CONVERSION,
 ) -> tuple[Requirement, list[str]]:
@@ -218,7 +264,9 @@ def update_requirement(
                         }
                     }
                 )
+            _must_change(for_question, existing, updated)
             req_file.requirement[idx] = updated
+            _follows(req_file, for_question, [req_id])
             _commit_requirements(req_path, req_file)
             return updated, _stale_warnings(stale)
 
@@ -246,7 +294,9 @@ def update_requirement(
             source_fingerprints=gr.source_fingerprints,
             **gr.requirement.model_dump(),
         )
+        _must_change(for_question, existing, updated)
         req_file.requirement[idx] = updated
+        _follows(req_file, for_question, [req_id])
         _commit_requirements(req_path, req_file)
         return updated, warnings
 
@@ -255,6 +305,7 @@ def add_requirement(
     req_path: Path,
     *,
     data: dict[str, object],
+    for_question: int | None = None,
     chunks_dir: Path = DEFAULT_CHUNKS,
     conversion_dir: Path = DEFAULT_CONVERSION,
 ) -> tuple[Requirement, list[str]]:
@@ -278,6 +329,7 @@ def add_requirement(
             **gr.requirement.model_dump(),
         )
         req_file.requirement.append(added)
+        _follows(req_file, for_question, [temp_id])
         renamed = _commit_requirements(req_path, req_file, clause_of=citable.clause_of, renumber=True)
         final_id = renamed.get(temp_id, temp_id)
         final = next(r for r in req_file.requirement if r.id == final_id)
@@ -291,6 +343,7 @@ def merge_requirements(
     drop_ids: list[str],
     *,
     patch: dict[str, object],
+    for_question: int | None = None,
     chunks_dir: Path = DEFAULT_CHUNKS,
     conversion_dir: Path = DEFAULT_CONVERSION,
 ) -> tuple[Requirement, list[str]]:
@@ -343,6 +396,11 @@ def merge_requirements(
             )
             for p in req_file.permission
         ]
+        into = {r.id: r.id for r in req_file.requirement} | dict.fromkeys(unique_drops, keep_id)
+        for question in req_file.question:
+            question.rename(into)
+            question.reopen({keep_id})
+        _follows(req_file, for_question, [keep_id])
         renamed = _commit_requirements(req_path, req_file, clause_of=citable.clause_of, renumber=True)
         final_id = renamed.get(keep_id, keep_id)
         final = next(r for r in req_file.requirement if r.id == final_id)
@@ -354,6 +412,7 @@ def delete_requirement(
     req_path: Path,
     req_id: str,
     *,
+    for_question: int | None = None,
     chunks_dir: Path = DEFAULT_CHUNKS,
     conversion_dir: Path = DEFAULT_CONVERSION,
 ) -> dict[str, str]:
@@ -368,6 +427,9 @@ def delete_requirement(
             p.model_copy(update={"requirements": [i for i in p.requirements if i != req_id]})
             for p in req_file.permission
         ]
+        for question in req_file.question:
+            question.rename({r.id: r.id for r in req_file.requirement})
+        _follows(req_file, for_question, [])
         clause_of: ClauseOf | None = None
         if not req_file.frozen:
             clause_of = _load_citable(chunks_dir, conversion_dir).clause_of
@@ -380,6 +442,7 @@ def set_requirement_scope(
     *,
     scope: Scope,
     reason: str = "",
+    for_question: int | None = None,
 ) -> list[Requirement]:
     """Mark one or more Requirements as ``in_scope`` or ``out_of_scope`` without touching ``status``."""
     if not req_ids:
@@ -398,8 +461,10 @@ def set_requirement_scope(
             req = req_file.requirement[idx].model_copy(
                 update={"scope": scope, "scope_reason": cleaned_reason}
             )
+            _must_change(for_question, req_file.requirement[idx], req)
             req_file.requirement[idx] = req
             updated.append(req)
+        _follows(req_file, for_question, [r.id for r in updated])
         _commit_requirements(req_path, req_file)
         return updated
 
@@ -407,33 +472,59 @@ def set_requirement_scope(
 def update_question(
     req_path: Path,
     *,
-    answer: str,
+    answer: str | None = None,
     index: int | None = None,
     question: str | None = None,
-    accept: bool = False,
-) -> str:
-    """Record a discussed answer for one Open Question in ``requirements.toml``."""
+    to_check: list[str] | None = None,
+    not_affected: dict[str, str] | None = None,
+    recheck: bool = False,
+    search: list[str] | None = None,
+) -> KeptQuestion:
+    """Record a discussed answer for one Open Question, or what checking its candidates found.
+
+    ``to_check`` are candidates besides those that share a citation with the question;
+    ``not_affected`` gives the reason for each one the answer leaves as it is. Without ``answer``
+    the recorded one stays. A new answer has every candidate checked again, and so has ``recheck``.
+    ``search`` are the terms the other Requirements were searched for. Only the human accepts.
+    """
     if (index is None) == (question is None):
         raise ValueError("Provide either --index (1-based) or --question.")
     with requirements_lock(req_path):
         req_file = _read_existing(req_path)
-
         if index is not None:
-            if not 1 <= index <= len(req_file.question):
-                raise ValueError(f"Question index {index} out of range (1..{len(req_file.question)}).")
-            idx = index - 1
+            kept = _question_at(req_file, index)
         else:
-            assert question is not None
-            idx = next((i for i, q in enumerate(req_file.question) if q.question == question), None)
-            if idx is None:
+            found = next((q for q in req_file.question if q.question == question), None)
+            if found is None:
                 raise ValueError(f"Open Question not found: {question!r}")
+            kept = found
 
-        cleaned = answer.strip()
-        req_file.question[idx] = req_file.question[idx].model_copy(
-            update={"answer": cleaned, "accepted": bool(accept and cleaned)}
-        )
+        known = {r.id for r in req_file.requirement}
+        if unknown := [i for i in [*(to_check or []), *(not_affected or {})] if i not in known]:
+            raise ValueError(f"Requirement {unknown[0]!r} not found in {req_path}")
+        if answer is not None:
+            kept.accepted = kept.accepted and kept.answer == answer.strip()
+            kept.give(answer)
+        if bare := [i for i, why in (not_affected or {}).items() if not why.strip()]:
+            raise ValueError(f"Say why the answer does not affect {bare[0]}.")
+        terms = [" ".join(term.split()) for term in search or []]
+        if any(len(term) < 3 for term in terms):
+            raise ValueError("Search for terms of at least 3 characters.")
+        if (to_check or not_affected or terms) and not kept.answer:
+            raise ValueError("Record an answer before saying what it affects.")
+        if recheck:
+            kept.check_again({*kept.updated, *kept.not_affected})
+            kept.searched = []
+        kept.searched = list(dict.fromkeys([*kept.searched, *terms]))
+        if to_check:
+            done = {*kept.updated, *kept.not_affected}
+            kept.to_check = list(dict.fromkeys([*kept.to_check, *(i for i in to_check if i not in done)]))
+        if not_affected:
+            kept.leave({i: why.strip() for i, why in not_affected.items()})
+        kept.accepted = bool(kept.answer and kept.accepted)
+        kept.checked = bool(kept.accepted and kept.searched and not kept.unchecked(req_file.requirement))
         _commit_requirements(req_path, req_file)
-        return req_file.question[idx].question
+        return kept
 
 
 def propose_table(
@@ -512,6 +603,60 @@ def _formula_fingerprint_for(key: str, pdf: Path, spec_profile: Path) -> str:
     return formula_fingerprint(formulas[key])
 
 
+def _reasons(pairs: list[str]) -> dict[str, str]:
+    """``R4=why`` pairs as a dict."""
+    reasons = {}
+    for pair in pairs:
+        req_id, equals, why = pair.partition("=")
+        if not equals or not why.strip():
+            raise ValueError(f"Give each as ID=REASON, saying why the answer does not affect it: {pair!r}")
+        reasons[req_id.strip()] = why.strip()
+    return reasons
+
+
+def _change_question(args: argparse.Namespace) -> None:
+    kept = update_question(
+        args.requirements, answer=args.answer, index=args.index, question=args.question,
+        to_check=args.to_check, not_affected=_reasons(args.not_affected),
+        recheck=args.recheck, search=args.search,
+    )
+    print(f"Updated Open Question: {kept.question[:80]}")
+    if not kept.answer:
+        return
+    requirements = read_requirements(args.requirements).requirement
+    left = kept.unchecked(requirements)
+    if args.search:
+        found = search_requirements(requirements, args.search)
+        listed = kept.candidates(requirements)
+        names = {r.id: r.name for r in requirements}
+        others = {i: text for i, text in found.items() if i not in listed}
+        print(f"{len(found)} Requirements hold one of the terms, {len(others)} of them not listed for this question:")
+        for i, text in others.items():
+            print(f"  {i} {names[i]}: ...{text}...")
+        print("Read those that may be affected and edit the ones that are (--for-question). The others need no reason.")
+    if args.not_affected or args.search:
+        print(f"Still to check: {', '.join(left)}" if left else "Every candidate is checked.")
+        if not kept.searched:
+            print("Still to do: --search TERM..., for affected Requirements that cite other passages.")
+        return
+    print(
+        "Now carry the answer through, without waiting for the user. These Requirements MAY be affected; "
+        "judge each against the answer:"
+        if left else "No Requirement cites the same passages."
+    )
+    for r in requirements:
+        if r.id in left:
+            print(f"  {r.id} {r.name} [{r.strength}]\n    rule: {r.rule}\n    trigger: {r.trigger}")
+            if r.coverage:
+                print(f"    coverage: {'; '.join(r.coverage)}")
+    print(
+        "- Affected: edit it with `bvp review update requirement|merge|delete|scope ... --for-question <N>`.\n"
+        "- Not affected: `bvp review update question --index <N> --not-affected R4=\"why\" R7=\"why\"`.\n"
+        "- Then search all Requirements by topic: `bvp review update question --index <N> --search \"term\" \"other term\"`, "
+        "and edit those affected the same way. The user cannot accept before this is done."
+    )
+
+
 def _load_json_arg(raw: str) -> object:
     text = sys.stdin.read() if raw == "-" else raw
     try:
@@ -571,11 +716,29 @@ def main(argv: list[str] | None = None) -> int:
     p_scope.add_argument("--reason", default="", help="Optional reason (e.g. deferred feature)")
     p_scope.add_argument("--requirements", type=Path, default=ws.requirements)
 
-    p_q = sub.add_parser("question", help="Record an answer to an Open Question")
+    for edits in (p_req, p_add, p_merge, p_del, p_scope):
+        edits.add_argument(
+            "--for-question", type=int, metavar="N",
+            help="1-based index of the answered question this edit follows from",
+        )
+
+    p_q = sub.add_parser("question", help="Record an answer to an Open Question, or list or rule out what it may affect")
     p_q.add_argument("--index", type=int, help="1-based question index")
     p_q.add_argument("--question", help="Exact question text")
-    p_q.add_argument("--answer", required=True, help="Agreed answer (empty string clears)")
-    p_q.add_argument("--accept", action="store_true", help="Also mark the question accepted")
+    p_q.add_argument("--answer", help="Agreed answer (empty string clears)")
+    p_q.add_argument(
+        "--to-check", nargs="+", metavar="ID", default=[],
+        help="more Requirements the answer may affect, besides those citing the same passages",
+    )
+    p_q.add_argument(
+        "--not-affected", nargs="+", metavar="ID=REASON", default=[],
+        help="Requirements checked and left as they are, each with the reason",
+    )
+    p_q.add_argument("--recheck", action="store_true", help="Have every Requirement checked against the answer again")
+    p_q.add_argument(
+        "--search", nargs="+", metavar="TERM", default=[],
+        help="search all Requirements for these terms, and record that it was done",
+    )
     p_q.add_argument("--requirements", type=Path, default=ws.requirements)
 
     p_tbl = sub.add_parser("table", help="Write a validated Table proposal for human acceptance")
@@ -601,7 +764,7 @@ def main(argv: list[str] | None = None) -> int:
         if args.kind == "requirement":
             if args.reject:
                 updated, warnings = update_requirement(
-                    args.requirements, args.id, reject_reason=args.reason,
+                    args.requirements, args.id, reject_reason=args.reason, for_question=args.for_question,
                     chunks_dir=args.chunks, conversion_dir=args.conversion,
                 )
                 print(f"Rejected {updated.id}: {updated.rejection_reason}")
@@ -614,7 +777,7 @@ def main(argv: list[str] | None = None) -> int:
                 if not isinstance(patch, dict):
                     raise ValueError("--json must decode to a JSON object.")
                 updated, warnings = update_requirement(
-                    args.requirements, args.id, patch=patch,
+                    args.requirements, args.id, patch=patch, for_question=args.for_question,
                     chunks_dir=args.chunks, conversion_dir=args.conversion,
                 )
                 print(f"Updated {updated.id} (status=needs_review, pages={updated.pages}).")
@@ -625,7 +788,8 @@ def main(argv: list[str] | None = None) -> int:
             if not isinstance(data, dict):
                 raise ValueError("--json must decode to a JSON object.")
             added, warnings = add_requirement(
-                args.requirements, data=data, chunks_dir=args.chunks, conversion_dir=args.conversion
+                args.requirements, data=data, for_question=args.for_question,
+                chunks_dir=args.chunks, conversion_dir=args.conversion,
             )
             print(f"Added {added.id} (status=needs_review, pages={added.pages}).")
             for warning in warnings:
@@ -635,7 +799,7 @@ def main(argv: list[str] | None = None) -> int:
             if not isinstance(patch, dict):
                 raise ValueError("--json must decode to a JSON object.")
             merged, warnings = merge_requirements(
-                args.requirements, args.keep_id, args.drop_ids, patch=patch,
+                args.requirements, args.keep_id, args.drop_ids, patch=patch, for_question=args.for_question,
                 chunks_dir=args.chunks, conversion_dir=args.conversion,
             )
             print(f"Merged into {merged.id} (status=needs_review, pages={merged.pages}).")
@@ -643,25 +807,20 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"Warning: {warning}", file=sys.stderr)
         elif args.kind == "delete":
             renamed = delete_requirement(
-                args.requirements, args.id, chunks_dir=args.chunks, conversion_dir=args.conversion
+                args.requirements, args.id, for_question=args.for_question,
+                chunks_dir=args.chunks, conversion_dir=args.conversion,
             )
             note = f" (renumbered {len(renamed)} remaining)" if renamed else ""
             print(f"Deleted {args.id}{note}.")
         elif args.kind == "scope":
             target_scope: Scope = "out_of_scope" if args.out_of_scope else "in_scope"
             changed = set_requirement_scope(
-                args.requirements, args.ids, scope=target_scope, reason=args.reason
+                args.requirements, args.ids, scope=target_scope, reason=args.reason,
+                for_question=args.for_question,
             )
             print(f"Set scope={target_scope} on {', '.join(r.id for r in changed)}.")
         elif args.kind == "question":
-            q_text = update_question(
-                args.requirements,
-                answer=args.answer,
-                index=args.index,
-                question=args.question,
-                accept=args.accept,
-            )
-            print(f"Updated Open Question: {q_text[:80]}")
+            _change_question(args)
         elif args.kind == "table":
             cells = _load_json_arg(args.cells_json)
             if not isinstance(cells, list):

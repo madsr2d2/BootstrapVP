@@ -158,6 +158,9 @@ _Avoid_: Optional requirement
 **Open question**:
 A point a Specification leaves unclear, recorded instead of decided.
 
+**Affected Requirement**:
+A Requirement that has to change because of the answer to an Open question. Those that share a citation with the question are only candidates: once the answer is agreed, the agent checks each, edits the affected ones and gives a reason for the others. It also searches all Requirements by topic for affected ones that cite other passages. The answer can be accepted once none is unchecked and the search is done.
+
 **Normative level**:
 The strength of a Requirement's obligation: `SHALL` (shall, shall not), `SHOULD` (should, should not) or `MAY` (may, need not). "Can" and "cannot" state possibility or capability, not an obligation, and never make a Requirement.
 

@@ -1,9 +1,8 @@
 """Generate the review page: a static, mobile-first HTML page and its images.
 
 It has one tab per thing reviewed: the Figures' regions, the Tables' grids, the formulas'
-LaTeX and the text misses. KaTeX, which draws the LaTeX, is copied beside the page. The page works opened from disk, with no server: verdicts are kept in the
-browser and saved as one download per tab (``figure-review.json``, ``table-review.json``,
-``formula-review.json``, ``text-explanations.json``). When served by ``bvp.review.server`` (development only), it saves each verdict to the server instead. Everything it shows
+LaTeX and the text misses. KaTeX, which draws the LaTeX, is copied beside the page. Served by ``bvp.review.server``,
+it saves each verdict at once; opened from disk, it can only be read. Everything it shows
 derives from the licensed Specification, so it lives under the gitignored ``out/``
 (ADR 0001).
 """
@@ -611,6 +610,7 @@ def question_cards(
     file = read_requirements(requirements_path)
     if cites_index is None:
         cites_index = _citation_index(pdf, chunks_dir, conversion_dir)
+    names = {r.id: r.name for r in file.requirement}
     cards = []
     for idx, q in enumerate(file.question, start=1):
         citations = [
@@ -629,6 +629,17 @@ def question_cards(
                 "context": q.context,
                 "answer": q.answer,
                 "accepted": q.accepted,
+                "searched": q.searched,
+                "affected": [
+                    {
+                        "id": i,
+                        "name": names[i],
+                        "outcome": "updated" if i in q.updated
+                        else "not_affected" if i in q.not_affected else "open",
+                        "reason": q.not_affected.get(i, ""),
+                    }
+                    for i in q.candidates(file.requirement)
+                ],
                 "citations": citations,
                 "verdict": verdict,
             }

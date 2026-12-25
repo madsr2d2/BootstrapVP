@@ -267,9 +267,21 @@ def question_tab(
                             f"This question cites sources not verified yet: {', '.join(left)}. "
                             "Verify them on its card first."
                         )
-                    file.question[index] = question.model_copy(
-                        update={"answer": ans, "accepted": bool(verdict.accepted and ans)}
-                    )
+                    kept = question.model_copy(update={"accepted": bool(verdict.accepted and ans)})
+                    kept.give(ans)
+                    left = kept.unchecked(file.requirement)
+                    if accepting and left:
+                        raise RefusedVerdict(
+                            f"The agent has not checked these Requirements against the answer yet: "
+                            f"{', '.join(left)}."
+                        )
+                    if accepting and not kept.searched:
+                        raise RefusedVerdict(
+                            "The agent has not searched the other Requirements for this answer's topic yet."
+                        )
+                    if kept.accepted and kept.searched and not left:
+                        kept.checked = True
+                    file.question[index] = kept
                     break
             write_requirements(path, file)
 
@@ -277,10 +289,13 @@ def question_tab(
         imported, skipped = [], []
         for entry in entries:
             verdict = QuestionVerdict.model_validate(entry)
-            if is_current(verdict):
+            if not is_current(verdict):
+                skipped.append(verdict.question[:40])
+                continue
+            try:
                 record(verdict)
                 imported.append(verdict.question[:40])
-            else:
+            except RefusedVerdict:
                 skipped.append(verdict.question[:40])
         return imported, skipped
 

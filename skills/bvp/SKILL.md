@@ -40,7 +40,13 @@ Use `bvp --help` (and `bvp <command> --help`) as the live reference rather than 
    - A `DISCUSS` event on a Figure, Table or Formula from a card: discuss, then apply any proposal via `bvp review update table|formula ...`. After any source correction, run `bvp convert && bvp bundle && bvp chunks && bvp ground bvp/out/join/answer.json --of all`: Requirements citing a changed source reopen, and the output names the Chunks to derive again.
    - When the user clicks **💬 Discuss with agent** on a Question or Requirement, `bvp review wait` prints the item and exits:
      - Prompt the user for what is wrong and discuss until aligned in chat.
-     - **When resolving a Question:** record the agreed answer via `bvp review update question`, **AND always search `requirements.toml` (by shared citations/clauses and topic keywords) for any affected Requirements** so you can propose and apply any needed updates/additions/scope changes via `bvp review update`.
+     - **When resolving a Question:** the user never edits; you do, from the discussion. Once the answer is agreed, record it: `bvp review update question --index <N> --answer "..."`. It prints the Requirements that cite the same passages. In the same turn, without asking again, carry the answer through:
+       1. Judge each listed Requirement. Being listed does not mean it is affected: many are not.
+       2. Edit each affected one (`requirement`, `add`, `merge`, `delete` or `scope`) with `--for-question <N>`. Change only what the answer changes; an edit that changes nothing is refused.
+       3. Rule out the others, each with a short reason: `bvp review update question --index <N> --not-affected R4="..." R7="..."`.
+       4. Search all Requirements by topic for affected ones that were not listed: `bvp review update question --index <N> --search "term" "other term"`. Use the words the Specification uses for what the answer changes. Edit those affected the same way. The terms show on the card.
+       5. Tell the user in a few lines what you changed, then run `bvp review wait`. It refuses to wait while a listed Requirement is unchecked or the search is not done, and **✓ Accept** is refused too. Edited Requirements return to `needs_review`. `add`, `merge` and `delete` renumber IDs until frozen, so read them again after each.
+     - An `APPLY-ANSWER` event is a Question already answered: do not discuss it. `bvp review update question --index <N>` lists what is still to check; start at step 1.
      - **Guardrail — NEVER hand-edit `requirements.toml` or verdict files.** Always apply agreed edits via the guarded CLI (all operations validate schemas, ground citations, respect `frozen` ID numbering, reset edited items to `needs_review`, and live-refresh the browser):
        - Update a Requirement (resets status to `needs_review`):
          `bvp review update requirement <ID> --json '{"rule": "...", ...}'`

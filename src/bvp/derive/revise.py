@@ -25,6 +25,7 @@ from bvp.mining.requirements import (
     KeptQuestion,
     Permission,
     Requirement,
+    _derived,
     read_requirements,
     write_requirements,
 )
@@ -110,7 +111,7 @@ def main(argv: list[str] | None = None) -> int:
             for r in req_file.requirement
         ],
         "permissions": [p.model_dump(by_alias=True) for p in req_file.permission],
-        "questions": [q.model_dump(by_alias=True, exclude={"answer", "accepted"}) for q in req_file.question],
+        "questions": [q.model_dump(by_alias=True, include={"question", "context", "cites"}) for q in req_file.question],
         "uncited": [u.model_dump() for u in req_file.uncited],
     }
 
@@ -197,6 +198,11 @@ def main(argv: list[str] | None = None) -> int:
         )
         for p in grounded.permissions
     ]
+    for question in req_file.question:
+        question.rename({r.id: r.id for r in req_file.requirement})
+        question.reopen(
+            {r.id for r in req_file.requirement if r.id in old_by_id and _derived(r) != _derived(old_by_id[r.id])}
+        )
     existing_questions = {q.question for q in req_file.question}
     for q in grounded.questions:
         if q.question not in existing_questions:

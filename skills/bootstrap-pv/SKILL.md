@@ -86,7 +86,13 @@ Figures, Tables and formulas are **not** reviewed here: those the parser and the
 2. Run `bvp review wait`:
    - Clicking **✓ Accept** saves directly into `bvp/local/requirements.toml`.
    - On a `DISCUSS` event (**💬 Discuss with agent**), discuss in chat and apply agreed edits only via the guarded CLI:
-     - **When resolving a Question:** record the agreed answer with `bvp review update question --index <N> --answer "..."` (the user then explicitly clicks **✓ Accept** in the browser), **AND always search `bvp/local/requirements.toml` (by shared citations/clauses and topic keywords) for any Requirements affected by that decision.** Propose and apply any resulting edits (`requirement`, `add`, `scope`, `merge`, `delete`) via `bvp review update` — edited Requirements automatically reset to `needs_review` for human sign-off.
+     - **When resolving a Question:** the user never edits; you do, from the discussion. Once the answer is agreed, record it: `bvp review update question --index <N> --answer "..."`. It prints the Requirements that cite the same passages. In the same turn, without asking again, carry the answer through:
+       1. Judge each listed Requirement. Being listed does not mean it is affected: many are not.
+       2. Edit each affected one (`requirement`, `add`, `merge`, `delete` or `scope`) with `--for-question <N>`. Change only what the answer changes; an edit that changes nothing is refused.
+       3. Rule out the others, each with a short reason: `bvp review update question --index <N> --not-affected R4="..." R7="..."`.
+       4. Search all Requirements by topic for affected ones that were not listed: `bvp review update question --index <N> --search "term" "other term"`. Use the words the Specification uses for what the answer changes. Edit those affected the same way. The terms show on the card.
+       5. Tell the user in a few lines what you changed, then run `bvp review wait`. It refuses to wait while a listed Requirement is unchecked or the search is not done, and **✓ Accept** is refused too. Edited Requirements return to `needs_review`. `add`, `merge` and `delete` renumber IDs until frozen, so read them again after each.
+     - An `APPLY-ANSWER` event is a Question already answered: do not discuss it. `bvp review update question --index <N>` lists what is still to check; start at step 1.
      - `bvp review update requirement <ID> --json '{"rule": "...", ...}'`
      - `bvp review update requirement <ID> --reject --reason "..."`
      - `bvp review update add --json '{"name": "...", "rule": "...", ...}'`

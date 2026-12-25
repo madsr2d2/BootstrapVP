@@ -50,6 +50,9 @@ class _LiveState:
         self.cond = threading.Condition()
         self.agent_events: deque[dict] = deque()
         self.discussing: dict[str, str] | None = None
+        self.applying: list[str] = []
+        """Questions whose answer the agent was asked to carry through and has not finished."""
+        self._handed: str | None = None
         self.version: int = 0
         self.closed: bool = False
         self._watch_paths = list(watch_paths or [])
@@ -79,7 +82,12 @@ class _LiveState:
         self, tab_id: str, key: str, card: dict | None = None, *, action: str = "discuss"
     ) -> None:
         with self.cond:
-            self.discussing = {"tab": tab_id, "key": key, "action": action}
+            if action == "apply_answer":
+                if key in self.applying:
+                    return
+                self.applying.append(key)
+            else:
+                self.discussing = {"tab": tab_id, "key": key, "action": action}
             self.agent_events.append(
                 {"event": "reject", "tab": tab_id, "key": key, "action": action, "card": card or {}}
             )
@@ -116,19 +124,27 @@ class _LiveState:
     def next_agent_event(self, timeout: float | None = None) -> dict | None:
         deadline = None if timeout is None else time.monotonic() + timeout
         with self.cond:
+            if self._handed in self.applying:  # an agent that asks for more is done with the last one
+                self.applying.remove(self._handed)
+                self.version += 1
+                self.cond.notify_all()
+            self._handed = None
             while not self.agent_events and not self.closed:
                 remaining = None if deadline is None else deadline - time.monotonic()
                 if remaining is not None and remaining <= 0:
                     return None
                 self.cond.wait(timeout=remaining)
             if self.agent_events:
-                return self.agent_events.popleft()
+                event = self.agent_events.popleft()
+                self._handed = event["key"] if event.get("action") == "apply_answer" else None
+                return event
             return None
 
     def requeue_agent_event(self, event: dict) -> None:
         """Put an undelivered event back at the front when a stale waiter disconnects."""
         with self.cond:
             self.agent_events.appendleft(event)
+            self._handed = None
             self.cond.notify_all()
 
     def close(self) -> None:
@@ -221,10 +237,10 @@ class _ReviewHandler(SimpleHTTPRequestHandler):
             with self.lock:
                 cards = self.reload_cards() if self.reload_cards else {}
                 verdicts = {tid: [v.model_dump() for v in t.load()] for tid, t in self.tabs.items()}
-                discussing = self.state.discussing
+                discussing, applying = self.state.discussing, list(self.state.applying)
             self._reply(
                 200,
-                json.dumps({"cards": cards, "verdicts": verdicts, "discussing": discussing}),
+                json.dumps({"cards": cards, "verdicts": verdicts, "discussing": discussing, "applying": applying}),
                 "application/json",
             )
         elif path == "/api/events":

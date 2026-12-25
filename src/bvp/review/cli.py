@@ -1,8 +1,8 @@
 """``bvp-review``: write the review page for Figures, Tables, formulas and text misses.
 
-The text misses are those ``bvp-convert`` found, so run it first. Open ``out/review/index.html`` in a browser to review; press Save there, then load
-the downloaded verdicts with ``--import``. For remote review during development,
-``--serve`` serves the page on a private address and saves verdicts as they are made.
+The text misses are those ``bvp-convert`` found, so run it first. ``--serve`` serves the
+page on a private address and saves verdicts as they are made. ``out/review/index.html`` opened
+from disk only shows them. ``--import`` loads verdicts from a file.
 """
 
 from __future__ import annotations
@@ -109,7 +109,7 @@ def _format_reject_event(event: dict) -> str:
     key = event.get("key", "")
     action = str(event.get("action") or "discuss")
     card = event.get("card") or {}
-    tag = "AUTO-ANSWER" if action == "auto_answer" else "DISCUSS"
+    tag = {"auto_answer": "AUTO-ANSWER", "apply_answer": "APPLY-ANSWER"}.get(action, "DISCUSS")
     lines = [f"{tag} [{tab}] {key}"]
     for field in (
         "index",
@@ -139,14 +139,47 @@ def _format_reject_event(event: dict) -> str:
             label = f"[{c.get('id')}] (p.{c.get('page')})"
             body = str(c.get("text") or "").strip()
             lines.append(f"    {label}: {body}" if body else f"    {label}")
+    if affected := [a for a in card.get("affected") or () if isinstance(a, dict)]:
+        lines.append(f"  may affect: {', '.join(f'{a.get("id")} ({a.get("outcome")})' for a in affected)}")
     if action == "auto_answer":
         lines.append(
             "Draft the best grounded answer from the cited passages and apply it immediately with "
-            "`bvp review update question --index <N> --answer ...` (leave unaccepted for human review; no confirmation turn needed)."
+            "`bvp review update question --index <N> --answer ...` (leave unaccepted for human review; no confirmation turn needed). "
+            "Then at once check every Requirement it lists and edit those the answer affects."
+        )
+    elif action == "apply_answer":
+        done = card.get("searched") and all(a.get("outcome") != "open" for a in card.get("affected") or ())
+        again = " --recheck" if done else ""
+        lines.append(
+            f"The answer is agreed; do not discuss it again. Run `bvp review update question --index <N>{again}` "
+            "to list the Requirements still to check, then edit those it affects."
+        )
+    elif tab == "questions":
+        lines.append(
+            "Discuss with the user until the answer is agreed. Record it with `bvp review update question "
+            "--index <N> --answer ...`, then at once check every Requirement it lists and edit those the answer affects."
         )
     else:
         lines.append("Prompt the user for what is wrong, discuss until aligned, then apply edits with `bvp review update ...`.")
     return "\n".join(lines)
+
+
+def _unfinished(base: str) -> list[str]:
+    """What the agent still has to check for the answers it recorded, as lines to print."""
+    try:
+        with urllib.request.urlopen(f"{base}/api/cards", timeout=60) as resp:
+            questions = json.loads(resp.read().decode()).get("cards", {}).get("questions") or []
+    except (OSError, ValueError):
+        return []  # waiting itself reports a server that cannot be reached
+    return [
+        f"  Q{card['index']}: {', '.join(left)}"
+        for card in questions
+        if card.get("answer") and not card.get("accepted")
+        and (
+            left := [a["id"] for a in card.get("affected") or () if a["outcome"] == "open"]
+            + ([] if card.get("searched") else ["topic search (--search TERM...)"])
+        )
+    ]
 
 
 def wait_main(argv: list[str] | None = None) -> int:
@@ -160,7 +193,13 @@ def wait_main(argv: list[str] | None = None) -> int:
     parser.add_argument("--timeout", type=float, default=None, help="Optional timeout in seconds")
     args = parser.parse_args(argv)
 
-    url = f"http://{args.host}:{args.port}/api/next-event"
+    base = f"http://{args.host}:{args.port}"
+    if unfinished := _unfinished(base):
+        print("Not waiting: this is still to do for the recorded answers.")
+        print("\n".join(unfinished))
+        print("Edit each one it affects (--for-question <N>), rule out the rest (--not-affected ID=REASON), search the others (--search TERM...), then wait again.")
+        return 3
+    url = f"{base}/api/next-event"
     if args.timeout is not None:
         url += f"?timeout={args.timeout}"
     try:

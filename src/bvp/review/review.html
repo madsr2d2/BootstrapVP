@@ -103,13 +103,10 @@
   .statusbar.done-all { color: var(--ok); font-weight: 600; background: #dafbe1; }
   footer { display: grid; grid-template-columns: 1fr 3fr 1fr; gap: 8px; padding: 10px 12px calc(10px + env(safe-area-inset-bottom)); }
   footer.has-auto { grid-template-columns: 1fr 1.6fr 1.4fr 1fr; }
-  footer.offline { grid-template-columns: 1fr 2fr 1.2fr 1fr; }
-  footer.offline.has-auto { grid-template-columns: 1fr 1.4fr 1.2fr 1fr 1fr; }
   footer button { padding: 14px 8px; border-radius: 8px; border: 1px solid var(--line); background: #fff; font-size: 16px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   #wrong { background: var(--edit); color: #fff; border-color: var(--edit); }
   #wrong.discussing, #auto-answer.discussing { background: #fff8c5; color: #5c3d00; border-color: var(--warn); font-weight: 600; }
   #auto-answer { background: #fff; color: var(--edit); border-color: var(--edit); }
-  #save { display: none; }
   #msg { position: fixed; left: 12px; right: 12px; bottom: 112px; z-index: 4; padding: 10px; border-radius: 6px;
          background: #1f2328; color: #fff; display: none; }
   .converted { white-space: pre-wrap; overflow-wrap: anywhere; background: #fff; border: 1px solid var(--line); padding: 8px; margin: 0; font: inherit; }
@@ -143,6 +140,8 @@
   .spec-row dt { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin-bottom: 4px; }
   .spec-row dd { margin: 0; min-width: 0; color: #1f2328; }
   .spec-tags { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .aff-list { display: grid; gap: 6px; }
+  .aff-mark { justify-self: start; font-size: 13px; padding: 3px 10px; border-radius: 6px; border: 1px solid var(--line); background: #f6f8fa; cursor: pointer; }
   .status-switches { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
   .accept-toggle { display: inline-flex; align-items: center; gap: 7px; font-size: 13px; font-weight: 500; padding: 3px 10px 3px 6px; border-radius: 6px; border: 1px solid var(--line); background: #f6f8fa; color: var(--muted); cursor: pointer; }
   .accept-toggle:hover { border-color: #1f2328; color: #1f2328; }
@@ -194,7 +193,6 @@
     <button id="prev" type="button" aria-label="Previous">◀</button>
     <button id="wrong" type="button">💬 Discuss with agent</button>
     <button id="auto-answer" type="button" hidden>✨ Auto-answer</button>
-    <button id="save" type="button">Save verdicts</button>
     <button id="next" type="button" aria-label="Next">▶</button>
   </footer>
 </div>
@@ -212,6 +210,7 @@ const MIN_SIZE = 0.01;  // smallest box side, as a fraction of the page
 const $ = (id) => document.getElementById(id);
 
 let discussing = null;  // { tab, key } when the reviewer clicked Reject to chat in terminal
+let applying = [];  // questions whose answer the agent was asked to carry through
 
 function flash(text) {
   const msg = $("msg");
@@ -238,12 +237,11 @@ class Tab {
   constructor(kind) {
     this.kind = kind;
     this.cards = JSON.parse($(kind.id).textContent);
-    this.storeKey = `bvp-${kind.file.replace(".json", "")}:${location.pathname}`;
     this.api = `api/verdicts/${kind.id}`;
     this.verdicts = {};
     this.position = 0;
-    this.served = false;   // true when a review server saves verdicts for us
-    this.unsaved = false;  // opened from disk: verdicts not yet downloaded
+    // From a review server, also while it cannot be reached; opened from disk the page only shows.
+    this.served = location.protocol.startsWith("http");
     this.entered = null;   // key of the card on screen
   }
   verdict(card) { return this.verdicts[this.kind.key(card)]; }
@@ -302,49 +300,30 @@ class Tab {
 
   async start() {
     for (const card of this.cards) if (card.verdict) this.verdicts[this.kind.key(card)] = card.verdict;
-    try {
-      const response = await fetch(this.api);
-      if (response.ok) {
-        this.served = true;
-        for (const v of await response.json()) this.verdicts[this.kind.verdictKey(v)] = v;
-      }
-    } catch (_) { /* opened from disk */ }
-    if (this.served) { this.position = this.firstTodo(); return; }
-    // Verdicts kept in this browser win only where they are newer than the page's own.
-    for (const v of Object.values(JSON.parse(localStorage.getItem(this.storeKey) || "{}"))) {
-      const known = this.verdicts[this.kind.verdictKey(v)];
-      if (!known || !known.reviewed_at || v.reviewed_at > known.reviewed_at) this.verdicts[this.kind.verdictKey(v)] = v;
+    if (this.served) {
+      const response = await fetch(this.api).catch(() => null);
+      if (response && response.ok) for (const v of await response.json()) this.verdicts[this.kind.verdictKey(v)] = v;
     }
     this.position = this.firstTodo();
   }
 
   // Store a verdict; false if the server refused it.
   async store(verdict) {
-    if (this.served) {
-      const response = await fetch(this.api, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(verdict),
-      }).catch(() => null);
-      if (!response || !response.ok) {
-        flash(`Not saved: ${response ? await response.text() : "server unreachable"}`);
-        return false;
-      }
-    } else {
-      this.unsaved = true;
+    if (!this.served) {
+      flash("Not saved: open the page from `bvp review --serve`.");
+      return false;
+    }
+    const response = await fetch(this.api, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(verdict),
+    }).catch(() => null);
+    if (!response || !response.ok) {
+      flash(`Not saved: ${response ? await response.text() : "server unreachable"}`);
+      return false;
     }
     this.verdicts[this.kind.verdictKey(verdict)] = verdict;
-    if (!this.served) localStorage.setItem(this.storeKey, JSON.stringify(this.verdicts));
     return true;
-  }
-
-  save() {
-    const list = this.cards.map((card) => this.verdict(card)).filter(Boolean);
-    const link = document.createElement("a");
-    link.href = URL.createObjectURL(new Blob([JSON.stringify(list, null, 1)], { type: "application/json" }));
-    link.download = this.kind.file;
-    link.click();
-    this.unsaved = false;
   }
 }
 
@@ -531,7 +510,6 @@ const FIGURES = {
       note: "",
     };
   },
-  said: (v) => `Figure ${v.number}: ${v.region ? "accepted with your box" : "accepted"}`,
 };
 
 
@@ -601,7 +579,6 @@ const TABLES = {
     }
     return { key: card.key, fingerprint: card.fingerprint, correct: true, cells: null, note: "" };
   },
-  said: (v) => `${v.key}: ${v.cells ? "proposal accepted" : "accepted"}`,
 };
 
 // ---------------------------------------------------------------------------
@@ -680,7 +657,6 @@ const FORMULAS = {
     }
     return { key: card.key, fingerprint: card.fingerprint, correct: true, latex: null, note: "" };
   },
-  said: (v) => `${v.key}: ${v.latex ? "proposal accepted" : "accepted"}`,
 };
 
 // ---------------------------------------------------------------------------
@@ -758,7 +734,6 @@ const TEXTS = {
     return { page: card.page, box: card.box, kind: card.kind, fingerprint: card.fingerprint,
              must_fix: false, reason, note: "" };
   },
-  said: (v) => `Explained: ${v.reason}`,
 };
 
 // ---------------------------------------------------------------------------
@@ -1144,7 +1119,6 @@ function bindSourcePanel(card, rerender) {
     if (!verdict) return;
     if (await t.store({ ...verdict, reviewed_at: new Date().toISOString() })) {
       editing = false;
-      flash(t.kind.said(verdict));
       rerender();
     }
   };
@@ -1412,8 +1386,50 @@ const REQUIREMENTS = {
       scope_reason: (v && v.scope_reason !== undefined ? v.scope_reason : card.scope_reason) || "",
     };
   },
-  said: (v) => `${v.id} accepted`,
 };
+
+// The Requirements an answer may affect. The agent checks each once the answer is agreed: it edits
+// those that are affected and says why the others are not. Nothing here is edited by hand.
+const openAffected = (card) => (card.affected || []).filter((a) => a.outcome === "open").map((a) => a.id);
+
+function affectedHtml(card, answer) {
+  const affected = card.affected || [];
+  const left = openAffected(card).length;
+  const words = { updated: "updated", not_affected: "not affected", open: answer ? "not checked yet" : "may be affected" };
+  const rows = ["updated", "open", "not_affected"].flatMap((o) => affected.filter((a) => a.outcome === o)).map((a) => {
+    const pill = { open: "unreviewed", updated: "verified" }[a.outcome] || "";
+    return `<button type="button" class="cite-item ${a.outcome === "open" ? "unverified" : ""}" data-req="${escapeHtml(a.id)}" title="Open this Requirement">
+      <div class="cite-head">${escapeHtml(a.id)} · ${escapeHtml(a.name)}<span class="pill ${pill}">${words[a.outcome]}</span></div>
+      ${a.reason ? `<div class="cite-text">${escapeHtml(a.reason)}</div>` : ""}
+    </button>`;
+  }).join("");
+  const busy = applying.includes(card.question);
+  const searched = card.searched || [];
+  let hint;
+  if (!affected.length) hint = "No Requirement cites the same passages.";
+  else if (!answer) hint = "These cite the same passages. The agent checks them once the answer is agreed.";
+  else if (left) hint = `The agent has checked ${affected.length - left} of ${affected.length}.`;
+  else hint = `All checked: ${affected.filter((a) => a.outcome === "updated").length} updated, ${affected.filter((a) => a.outcome === "not_affected").length} not affected.`;
+  if (answer) hint += searched.length
+    ? ` Searched all requirements for: ${searched.map((t) => `“${escapeHtml(t)}”`).join(", ")}.`
+    : " Not searched by topic yet.";
+  const run = answer && tab.served
+    ? `<button type="button" id="apply-answer" class="aff-mark" ${busy ? "disabled" : ""}>${busy ? "Agent is checking…" : left || !searched.length ? "Have the agent check and update" : "Have the agent check again"}</button>`
+    : "";
+  return `<div class="aff-list"><span class="hint">${hint}</span>${run}${rows ? `<div class="cite-list">${rows}</div>` : ""}</div>`;
+}
+
+// Put a card on screen, also when the filters hide it.
+function openCard(tabId, match) {
+  const find = () => activeDeck().findIndex((it) => it.t.kind.id === tabId && match(it.card));
+  let position = find();
+  if (position < 0) { resetReqFilters(); position = find(); }
+  if (position < 0) return;
+  deckPos = position;
+  tab.entered = null;
+  render();
+  window.scrollTo(0, 0);
+}
 
 const QUESTIONS = {
   id: "questions", title: "Questions", nouns: "questions", file: "questions-review.json",
@@ -1443,6 +1459,7 @@ const QUESTIONS = {
     const statusHtml = `<div class="status-switches">
       ${canAcc ? `<button type="button" id="toggle-q-accept" class="accept-toggle ${isAccepted ? "on" : ""}" role="switch" aria-checked="${isAccepted}" title="Toggle accepted verdict"><span class="track"></span>${isAccepted ? "Accepted" : "Needs review"}</button>` : `<span class="hint">Discuss with agent to answer</span>`}
       ${unverifiedN ? `<span class="pill unreviewed">${unverifiedN} source${unverifiedN > 1 ? "s" : ""} to verify</span>` : ""}
+      ${answer.trim() && openAffected(card).length ? `<span class="pill unreviewed">${openAffected(card).length} to check by agent</span>` : ""}
     </div>`;
     const qRows = [
       row("ID", `<code>Q${card.index}</code>`),
@@ -1451,6 +1468,7 @@ const QUESTIONS = {
     ];
     if (card.context) qRows.push(row("Context", formatRuleHtml(card.context)));
     if (answer) qRows.push(row("Answer", formatRuleHtml(answer)));
+    qRows.push(row("Affects", affectedHtml(card, answer.trim())));
     const qDrawer = `<div class="drawer">
       <button type="button" id="toggle-req" class="drawer-head ${drawerState.req ? "open" : ""}" aria-expanded="${drawerState.req}">
         <span class="chev">▸</span><span>Question Q${card.index}</span><span class="drawer-right"><span class="truncate">${escapeHtml(card.question)}</span></span>
@@ -1467,18 +1485,33 @@ const QUESTIONS = {
   bind(card) {
     bindPdfPane(card, () => render());
     if ($("toggle-req")) $("toggle-req").onclick = () => { drawerState.req = !drawerState.req; render(); };
+    for (const button of document.querySelectorAll("[data-req]")) {
+      button.onclick = () => openCard("requirements", (c) => c.id === button.dataset.req);
+    }
+    if ($("apply-answer")) $("apply-answer").onclick = () => requestReject(card, "apply_answer");
     const acc = $("toggle-q-accept");
     if (acc) acc.onclick = async () => {
       const isAccepted = tab.status(card) === "verified";
       const verdict = isAccepted ? QUESTIONS.unaccept(card) : QUESTIONS.accept(card);
       if (!verdict) return;
-      if (await tab.store({ ...verdict, reviewed_at: new Date().toISOString() })) render();
+      if (await tab.store({ ...verdict, reviewed_at: new Date().toISOString() })) {
+        if (tab.served) await refreshFromServer(); else render();
+      }
     };
   },
   accept(card) {
     const left = card.citations.filter((c) => !sourceVerified(c)).map((c) => c.id);
     if (left.length) {
       flash(`Verify its sources first: ${left.join(", ")}. Click each to review it here.`);
+      return null;
+    }
+    const affected = openAffected(card);
+    if (affected.length) {
+      flash(`The agent has not checked these against the answer yet: ${affected.join(", ")}.`);
+      return null;
+    }
+    if (!(card.searched || []).length) {
+      flash("The agent has not searched the other Requirements for this answer's topic yet.");
       return null;
     }
     const v = tab.verdict(card);
@@ -1491,7 +1524,6 @@ const QUESTIONS = {
     const answer = ((v && v.answer) || card.answer || "").trim();
     return { question: card.question, answer, accepted: false };
   },
-  said: () => "Answer accepted",
 };
 
 // ---------------------------------------------------------------------------
@@ -1538,9 +1570,6 @@ function render() {
   const textTab = tabs.find((t) => t.kind.id === "texts");
   const deck = activeDeck();
   const totalAll = reqTab.cards.length + qTab.cards.length + (textTab ? textTab.cards.length : 0);
-  const served = tabs.some((t) => t.served);
-  $("save").style.display = served ? "none" : "block";
-  $("footer").className = served ? "" : "offline";
   const leftParts = [];
   let leftTotal = 0;
   for (const t of navTabs()) {
@@ -1714,7 +1743,8 @@ async function requestReject(card, action = "discuss") {
     flash("Could not reach the review server.");
     return;
   }
-  discussing = { tab: tab.kind.id, key, action };
+  if (action === "apply_answer") applying = [...applying, key];
+  else discussing = { tab: tab.kind.id, key, action };
   render();
 }
 
@@ -1732,6 +1762,7 @@ async function refreshFromServer() {
     }
   }
   discussing = data.discussing || null;
+  applying = data.applying || [];
   let kept = false;
   if (currentKey !== null) {
     const deck = activeDeck();
@@ -1753,6 +1784,10 @@ function connectLiveEvents() {
   if (typeof EventSource === "undefined") return;
   let lastVersion = null;
   const es = new EventSource("api/events");
+  // The server may have come back with other data, and counts its versions from 0 again.
+  let lost = false;
+  es.onerror = () => { if (!lost) flash("Lost the review server; reconnecting. Nothing is saved meanwhile."); lost = true; };
+  es.onopen = () => { if (lost) { lost = false; lastVersion = null; refreshFromServer(); } };
   es.onmessage = (ev) => {
     let ver = ev.data;
     try { ver = JSON.parse(ev.data).version; } catch (_) {}
@@ -1782,7 +1817,7 @@ $("auto-answer").onclick = async () => {
     if (await tab.store({ question: card.question, answer: "", accepted: false, reviewed_at: new Date().toISOString() })) {
       card.answer = "";
       card.accepted = false;
-      render();
+      await refreshFromServer();
     }
     return;
   }
@@ -1790,8 +1825,6 @@ $("auto-answer").onclick = async () => {
 };
 $("prev").onclick = () => step(-1);
 $("next").onclick = () => step(1);
-$("save").onclick = () => { tab.save(); render(); };
-window.addEventListener("beforeunload", (e) => { if (tabs.some((t) => t.unsaved)) e.preventDefault(); });
 
 Promise.all(tabs.map((t) => t.start())).then(async () => {
   if (tabs.some((t) => t.served)) {
@@ -1807,6 +1840,7 @@ Promise.all(tabs.map((t) => t.start())).then(async () => {
         t.position = t.firstTodo();
       }
       discussing = data.discussing || null;
+  applying = data.applying || [];
     }
   }
   const deck = activeDeck();

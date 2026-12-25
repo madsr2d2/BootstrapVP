@@ -174,6 +174,76 @@ class KeptQuestion(OpenQuestion):
 
     answer: str = ""
     accepted: bool = False
+    to_check: list[str] = []
+    """Requirements the answer may affect, besides those that share a citation with the question."""
+    updated: list[str] = []
+    """The Requirements the answer affected: the agent edited them to follow it."""
+    not_affected: dict[str, str] = {}
+    """Those the agent checked and left as they are, each with the reason."""
+    searched: list[str] = []
+    """What all Requirements were searched for, to find affected ones that share no citation."""
+    checked: bool = False
+    """Whether the answer was accepted with every candidate checked; no more are suggested then."""
+
+    @model_validator(mode="after")
+    def _consistent(self) -> KeptQuestion:
+        if both := [i for i in self.updated if i in self.not_affected]:
+            raise ValueError(f"{both[0]} is both updated and not affected")
+        return self
+
+    def candidates(self, requirements: list[Requirement]) -> list[str]:
+        """The Requirements the answer may affect, in the order of the file."""
+        named = {*self.to_check, *self.updated, *self.not_affected}
+        cites = set() if self.checked else set(self.cites)
+        return [r.id for r in requirements if r.id in named or cites & set(r.cites)]
+
+    def unchecked(self, requirements: list[Requirement]) -> list[str]:
+        """The candidates neither updated nor found not to be affected."""
+        return [
+            i for i in self.candidates(requirements) if i not in self.updated and i not in self.not_affected
+        ]
+
+    def give(self, answer: str) -> None:
+        """Take ``answer``; if it is a new one, every candidate is to be checked again."""
+        if answer.strip() != self.answer:
+            self.answer = answer.strip()
+            self.searched = []
+            self.check_again({*self.updated, *self.not_affected})
+
+    def follow(self, ids: list[str]) -> None:
+        """Note that ``ids`` were edited to follow the answer."""
+        self.updated = list(dict.fromkeys([*self.updated, *ids]))
+        self.not_affected = {i: why for i, why in self.not_affected.items() if i not in ids}
+        self.to_check = [i for i in self.to_check if i not in ids]
+
+    def leave(self, reasons: dict[str, str]) -> None:
+        """Note that the answer does not affect the Requirements in ``reasons``, and why."""
+        self.not_affected = {**self.not_affected, **reasons}
+        self.updated = [i for i in self.updated if i not in reasons]
+        self.to_check = [i for i in self.to_check if i not in reasons]
+
+    def rename(self, names: dict[str, str]) -> None:
+        """Call each Requirement by its new name in ``names``, and forget those not in it."""
+        self.to_check = list(dict.fromkeys(names[i] for i in self.to_check if i in names))
+        self.updated = list(dict.fromkeys(names[i] for i in self.updated if i in names))
+        self.not_affected = {
+            names[i]: why
+            for i, why in self.not_affected.items()
+            if i in names and names[i] not in self.updated
+        }
+
+    def reopen(self, ids: set[str]) -> None:
+        """Have ``ids`` checked again, as their text is not what it was when they were checked."""
+        if again := ids & {*self.to_check, *self.updated, *self.not_affected}:
+            self.check_again(again)
+            self.accepted = False
+
+    def check_again(self, ids: set[str]) -> None:
+        """Make ``ids`` unchecked candidates."""
+        self.to_check = list(dict.fromkeys([*self.to_check, *sorted(ids)]))
+        self.updated = [i for i in self.updated if i not in ids]
+        self.not_affected = {i: why for i, why in self.not_affected.items() if i not in ids}
+        self.checked = False
 
 
 class KeptUncited(Uncited):
@@ -225,6 +295,11 @@ class RequirementsFile(BaseModel):
         for permission in self.permission:
             if unknown := [i for i in permission.requirements if i not in seen]:
                 raise ValueError(f"a permission names the unknown Requirement {unknown[0]}")
+        for question in self.question:
+            if unknown := [
+                i for i in [*question.to_check, *question.updated, *question.not_affected] if i not in seen
+            ]:
+                raise ValueError(f"a question names the unknown Requirement {unknown[0]}")
         return self
 
     def replace(
@@ -275,17 +350,18 @@ class RequirementsFile(BaseModel):
             )
             for p in grounded.permissions
         ]  # fmt: skip
-        answers = {q.question: (q.answer, q.accepted) for q in self.question if q.answer.strip() or q.accepted}
+        asked = {q.question: q for q in self.question}
         self.question = [q for q in self.question if not any(map(lies_in, q.cites))] + [
-            KeptQuestion(
-                question=q.question,
-                context=q.context,
-                cites=q.cites,
-                answer=answers.get(q.question, ("", False))[0],
-                accepted=answers.get(q.question, ("", False))[1],
-            )
+            asked[q.question].model_copy(update={"cites": q.cites, "context": q.context})
+            if q.question in asked
+            else KeptQuestion(**q.model_dump())
             for q in grounded.questions
         ]
+        was = {r.id: _derived(r) for r in before}
+        anew = {r.id for r in now if r.id in was and _derived(r) != was[r.id]}
+        for question in self.question:
+            question.rename({i: i for i in kept})
+            question.reopen(anew)
         self.uncited = [u for u in self.uncited if not lies_in(u.sentence)] + [
             KeptUncited(sentence=u.sentence, why=u.why) for u in grounded.uncited
         ]
@@ -301,6 +377,8 @@ class RequirementsFile(BaseModel):
             requirement.id = renamed[requirement.id]
         for permission in self.permission:
             permission.requirements = [renamed[i] for i in permission.requirements]
+        for question in self.question:
+            question.rename(renamed)
         self.last_number = len(self.requirement)
         return renamed
 
@@ -342,6 +420,11 @@ def _alike(one: DerivedRequirement, other: DerivedRequirement) -> float:
 
 def _wording(requirement: DerivedRequirement) -> list[str]:
     return re.findall(r"\w+", f"{requirement.name} {requirement.rule}".lower())
+
+
+def _derived(requirement: Requirement) -> dict[str, object]:
+    """What was derived of it, without its review."""
+    return {name: getattr(requirement, name) for name in DerivedRequirement.model_fields}
 
 
 def _update(old: Requirement, new: GroundedRequirement, notes: list[tuple[str, str]]) -> Requirement:
@@ -436,7 +519,11 @@ def write_requirements(path: Path, requirements: RequirementsFile) -> None:
         ("[[uncited]]", requirements.uncited),
     ):
         for item in items:
-            parts.append(_table(heading, item.model_dump(by_alias=True)))
+            values = item.model_dump(by_alias=True)
+            for name in ("to_check", "updated", "not_affected", "searched", "checked"):
+                if not values.get(name):
+                    values.pop(name, None)  # said only once there is something to say
+            parts.append(_table(heading, values))
     path.parent.mkdir(parents=True, exist_ok=True)
     if path.exists():
         bak_tmp = path.with_name(f".{path.name}.{os.getpid()}.{threading.get_ident()}.bak.tmp")

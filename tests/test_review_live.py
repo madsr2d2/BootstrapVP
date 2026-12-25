@@ -504,19 +504,15 @@ def test_format_reject_event_includes_index_and_citation_text():
     assert "no confirmation turn needed" in auto
 
 
-def test_update_question_accept_flag_and_requeue(tmp_path):
+def test_update_question_never_accepts_and_requeue(tmp_path):
     from bvp.review.server import _LiveState
     from bvp.review.update import update_question
 
     req_path, _, _ = _setup_workspace(tmp_path)
-    update_question(req_path, index=1, answer="Yes, within 5 ms.", accept=True)
+    update_question(req_path, index=1, answer="Yes, within 5 ms.")
     saved = read_requirements(req_path)
     assert saved.question[0].answer == "Yes, within 5 ms."
-    assert saved.question[0].accepted is True
-
-    # Empty answer never marks accepted even with accept=True.
-    update_question(req_path, index=1, answer="", accept=True)
-    assert read_requirements(req_path).question[0].accepted is False
+    assert saved.question[0].accepted is False
 
     state = _LiveState()
     state.push_reject("questions", "Q1", {"index": 1}, action="auto_answer")
