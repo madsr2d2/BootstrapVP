@@ -285,7 +285,9 @@ def test_a_stopped_join_leaves_the_set_of_the_chunks_it_finished(skill):
     costly = verdicts("M1", tokens=195_000)
     done = skill.run(match(["001/R1", "002/R1"]), BOTH, costly, chunks="1 2 3")
     assert done.returncode == 3 and "1 Chunks are still to do" in done.stderr
-    assert list(skill.joined()) == ["M1", "001/R2", "002/R2"]
+    assert not (skill.root / "join/answer.json").exists()  # nothing takes it for a finished set
+    left = json.loads((skill.root / "join/unfinished.json").read_text())
+    assert [r["id"] for r in left["requirements"]] == ["M1", "001/R2", "002/R2"]
 
 
 def test_two_orders_are_compared(skill):

@@ -1,12 +1,13 @@
 """Join the Requirements of several Chunks into one set, for the bvp-derive skill.
 
-    uv run python skills/bvp-derive/join.py 010 011 012 --cap 150000
-    uv run python skills/bvp-derive/join.py all --cap 900000 --reverse --against out/join
+    bvp join 010 011 012 --cap 150000
+    bvp join all --cap 900000 --reverse --against out/join
 
 It folds in the Chunks in printed order, several at a time: a model says
 which belong together, the merged ones are written from their original parts, and what changed is
 compared with the text and repaired. A last match looks through the whole list. Replies are kept as
-``derive.py`` keeps them, so a stopped run, or one with a Chunk more, goes on where the last one was.
+``bvp derive`` keeps them, so a stopped run, or one with a Chunk more, goes on where the last one was.
+A stopped run leaves ``unfinished.json``, never ``answer.json``.
 Everything written is licensed text and stays under ``out/`` (ADR 0001); only counts are printed.
 """
 
@@ -551,7 +552,7 @@ def main(argv: list[str] | None = None) -> int:
 
     profile = recorded_specification_profile(args.conversion)
     if profile is None:
-        print(f"No Specification profile in {args.conversion}: run bvp-convert", file=sys.stderr)
+        print(f"No Specification profile in {args.conversion}: run bvp convert", file=sys.stderr)
         return 2
     wanted = {number.zfill(3) for number in args.chunks}
     derived: list[tuple[str, Chunk, dict]] = []
@@ -588,6 +589,7 @@ def main(argv: list[str] | None = None) -> int:
     done: list[str] = []
     stopped = None
     folds = together(derived, args.at_once)
+    join.unfinished = True
     try:
         for fold in folds:
             join.fold(fold)
@@ -596,6 +598,7 @@ def main(argv: list[str] | None = None) -> int:
         if len(folds) > 2:
             join.look_through()
         join.consolidate_questions()
+        join.unfinished = False
         join.write(", ".join(done), out)
     except Stopped as why:
         stopped = why
