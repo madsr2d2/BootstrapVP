@@ -11,7 +11,7 @@ from bvp.mining.bundles import (
 )  # fmt: skip
 from bvp.mining.chunks import sentences
 from bvp.mining.chunks_cli import main
-from bvp.mining.render import write_bundles
+from bvp.mining.render import _what_binds, write_bundles
 from specification_profiles import ISO, WISHBONE
 
 GRID = [["Field", "Size"], ["ID", "11"]]
@@ -307,3 +307,32 @@ def test_the_profile_says_what_binds(chunks):
 )
 def test_text_is_cut_into_sentences(printed, cut):
     assert sentences(printed) == cut
+
+
+def test_a_clause_that_only_explains_is_left_out_unless_referred_to(chunks):
+    chunks.profile = ISO.model_copy(update={"informative_clauses": ["6.2", "6.3"]})
+    history, colour = (
+        clause(i, text(f"About {i}.", informative=True), informative=True) for i in ("6.2", "6.3")
+    )
+    chunks.run(
+        clause("6", "Doors of lifts."),
+        ClauseBundle(clause=clause("6.1", "It shall close, see 6.3."), clauses=[colour]),
+        history, colour, clause("6.4", "It shall open."),
+    )  # fmt: skip
+    assert chunks.cut() == [["6", "6.1", "6.4"]]
+    [chunk] = chunks.read()
+    assert [c["clause_id"] for c in chunk["context"]] == ["6.3"]
+    assert "About 6.2." not in chunks.markdown()
+
+
+def test_a_chunk_shows_the_text_of_the_clauses_it_lies_under(chunks):
+    chunks.run(clause("6", "Only for lifts."), clause("6.1", "x" * 90), clause("6.2", "y" * 90))
+    assert chunks.cut()[-1] == ["6.2"]
+    assert [c["clause_id"] for c in chunks.read()[-1]["context"]] == ["6"]
+
+
+def test_a_verbal_form_vocabulary_lets_other_words_bind_and_a_label_vocabulary_does_not():
+    words = ISO.normative_vocabulary.model_copy(update={"declarative": False})
+    labels = words.model_copy(update={"marked_by": "label"})
+    assert "something is an error: that is SHALL" in _what_binds(words)
+    assert _what_binds(labels).endswith("Text without such a label imposes nothing.")

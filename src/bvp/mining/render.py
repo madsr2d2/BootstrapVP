@@ -104,8 +104,13 @@ def _what_binds(vocabulary: NormativeVocabulary) -> str:
             "A plain statement of what a conforming design does, with none of these words, is SHALL. "
             "Other modal words, such as \"can\", impose nothing."
         )
+    elif vocabulary.marked_by == "verbal form":
+        rest = (
+            "Text without such a verbal form imposes nothing, unless it says in other words what a "
+            "conforming design does or never does, such as that something is an error: that is SHALL."
+        )
     else:
-        rest = f"Text without such a {vocabulary.marked_by} imposes nothing."
+        rest = "Text without such a label imposes nothing."
     return f"What binds, by {vocabulary.marked_by}: {levels}. {rest}"
 
 

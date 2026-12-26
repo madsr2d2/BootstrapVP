@@ -2,7 +2,7 @@
 
 from bvp.conversion.clauses import build_clause_records
 from bvp.conversion.records import FRONT_MATTER, Element, Span
-from specification_profiles import ISO
+from specification_profiles import ISO, MQTT, RFC
 
 
 def heading(text: str, page: int) -> Element:
@@ -215,3 +215,46 @@ def test_a_bold_run_in_heading_opens_its_clause_and_the_rest_of_the_paragraph_is
     ]
     assert records[1].markdown == "A start mark opens each packet."
     assert records[2].markdown == "The elements follow.\n\n**2** of the bits are **reserved**."
+
+
+def test_a_label_on_its_own_line_marks_the_paragraph_below_it():
+    records = build_clause_records(
+        [
+            heading("4.2 Doors", 40),
+            text("Non-normative comment", 40),
+            text("1042", 40),  # a printed line number
+            text("Doors are useful.", 40),
+            text("The door is red.", 40),
+        ], MQTT
+    )
+    assert [b.informative for b in records[0].blocks] == [True, True, True, False]
+
+
+def test_a_word_that_binds_keeps_a_note_citable_only_where_such_words_decide():
+    elements = [heading("4 Doors", 40), text("Note: A door MAY stay open.", 40), text("Note: Doors are red.", 40)]
+    assert [b.informative for b in build_clause_records(elements, RFC)[0].blocks] == [False, True]
+    note = [heading("4 Doors", 40), text("NOTE The door may stay open.", 40)]
+    assert [b.informative for b in build_clause_records(note, ISO)[0].blocks] == [True]
+
+
+def test_an_appendix_is_an_annex_with_its_title_joined():
+    records = build_clause_records(
+        [
+            heading("Appendix B. Mandatory statements (non-", 121),
+            text("3900", 121),
+            heading("normative)", 121),
+            text("The door is red.", 121),
+            heading("Appendix C. New features", 136),
+            heading("(non-normative)", 136),
+            heading("Doors", 136),
+        ], MQTT
+    )
+    assert [(r.clause_id, r.title) for r in records] == [
+        ("Annex B", "Mandatory statements (non- normative)"),
+        ("Annex C", "New features (non-normative)"),
+    ]
+    assert records[1].markdown == "Doors"
+
+
+def test_a_date_is_no_clause():
+    assert build_clause_records([heading("07 March 2019", 1)], MQTT)[0].clause_id == "front-matter"

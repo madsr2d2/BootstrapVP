@@ -21,7 +21,7 @@ from bvp.conversion.clause_gate import ClauseGate, ConvertedTable, RefusedClause
 from bvp.conversion.clauses import parent_clause, plain
 from bvp.conversion.figure_crops import FigureCrop
 from bvp.conversion.grid import Grid
-from bvp.conversion.informative import is_informative
+from bvp.conversion.informative import clause_role
 from bvp.conversion.records import FRONT_MATTER, Block, ClauseRecord
 from bvp.conversion.specification_profile import FigureNumber, SpecificationProfile
 from bvp.mining.references import Reference, find_references
@@ -29,7 +29,6 @@ from bvp.mining.sources import clause_fingerprint, crop_fingerprint
 
 NOT_FOUND = "not found in the converted Specification"
 FIGURE_UNCROPPED = "no region found for it: draw its box in Figure review"
-
 
 
 class BundleBlock(BaseModel):
@@ -77,7 +76,7 @@ class BundleClause(BaseModel):
     subclauses: list[str]
     """The ID and title of each direct sub-clause: its text is not part of this one's."""
     informative: bool = False
-    """Whether it is in an informative Annex, where nothing binds, a Figure included."""
+    """Whether nothing in it binds, a Figure included."""
     source_fingerprint: str = ""
     """Fingerprint of this Clause bundle as a cited source."""
 
@@ -162,8 +161,8 @@ class _Specification:
         ]
 
     def is_informative(self, clause_id: str) -> bool:
-        """Whether the Clause is listed in ``informative_clauses`` or in an informative Annex."""
-        return is_informative(clause_id, self.titles, self.profile)
+        """Whether nothing in the Clause binds, by its title or the profile."""
+        return clause_role(clause_id, self.titles, self.profile) != "binds"
 
     def table_parts(self, number: str) -> list[ConvertedTable]:
         """Every part of ``Table <number>``, in the order printed."""

@@ -15,6 +15,7 @@ specification text and derived outputs stay local (ADR 0001):
     └── out/                    # gitignored (regenerable pipeline artifacts)
         ├── cache/
         ├── conversion/
+        ├── select/
         ├── bundles/
         ├── chunks/
         ├── derive/
@@ -122,6 +123,10 @@ class Workspace:
     @property
     def chunks(self) -> Path:
         return self.out_dir / "chunks"
+
+    @property
+    def select(self) -> Path:
+        return self.out_dir / "select"
 
     @property
     def derive(self) -> Path:

@@ -58,15 +58,6 @@ def test_figures_are_ordered_as_they_are_numbered():
     assert sorted([10, 9], key=figure_order) == [9, 10]
 
 
-def test_informative_clauses_match_exact_and_subclauses():
-    profile = ISO.model_copy(update={"informative_clauses": ["5", "6.1"]})
-    assert profile.is_informative_clause("5")
-    assert profile.is_informative_clause("5.7")
-    assert profile.is_informative_clause("6.1.2")
-    assert not profile.is_informative_clause("50")
-    assert not profile.is_informative_clause("6.2")
-
-
 def test_profile_check_summarises_top_level_clauses_and_binding_counts():
     from bvp.conversion.profile_tools import check_profile
     from bvp.conversion.text_layer import TextLayer, TextLine

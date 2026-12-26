@@ -647,6 +647,11 @@ def load_elements(
 
             # 2b. Horizontal-only (booktabs) Tables via PyMuPDF's Page.find_tables.
             for tbox in _horizontal_table_boxes(layer.rules.get(page, []), claimed):
+                if any(  # a rule under a heading and one of a Table below frame no Table
+                    _line_size(ln) > body_size and _is_clause_heading(ln.text) and centre_in(ln.bbox, tbox, 0)
+                    for ln in page_lines
+                ):
+                    continue
                 found = _pymupdf_table_grid(doc[page - 1], page, tbox)
                 if found is not None:
                     grid, cells = found

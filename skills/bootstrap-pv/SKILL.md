@@ -39,7 +39,7 @@ Skip if `bvp/out/conversion/specification-profile.json` already exists for this 
    bvp profile check <pdf> bvp/profiles/<name>.toml
    ```
    *(This also initializes `bvp/.gitignore` and records the active PDF and profile in `bvp/local/state.toml`.)*
-2. **Stop and ask the user to review `bvp/profiles/<name>.toml`.** Show the drafted TOML and the `bvp profile check` counts, top-level clause table (`informative_clauses`), and warnings. The profile governs all deterministic caption matching, informative clauses/blocks, list glyphs, and normative vocabulary, so wait for explicit approval before converting.
+2. **Stop and ask the user to review `bvp/profiles/<name>.toml`.** Show the drafted TOML and the `bvp profile check` counts, top-level clause table, and warnings. The profile governs all deterministic caption matching, informative clauses/blocks, list glyphs, and normative vocabulary, so wait for explicit approval before converting.
 3. If the user requests adjustments, edit `bvp/profiles/<name>.toml`, re-run `bvp profile check <pdf> bvp/profiles/<name>.toml`, and confirm again.
 
 ## Step 2 — Convert & Stage 1 Text Check
@@ -61,7 +61,8 @@ Figures, Tables and formulas are **not** reviewed here: the user checks them lat
 
 ## Step 3 — Bundle, Chunk, Derive, Join & Ground
 
-1. Prepare Clauses and Chunks (unverified Tables and Figures are carried, marked `verified: false`):
+1. Select the Clauses to derive from (ADR 0019): agree a cap with the user, about 60,000 tokens, and run `bvp select --cap <tokens>`. **Stop and show the user** the proposed roles and every `Look at` line. Correct `bvp/out/select/selection.toml` as they say, then run `bvp select --approve`. A Clause left out by mistake loses Requirements silently, so never approve for them.
+   Then prepare Clauses and Chunks (unverified Tables and Figures are carried, marked `verified: false`):
    ```sh
    bvp bundle
    bvp chunks

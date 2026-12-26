@@ -35,6 +35,10 @@ _Avoid_: Mandatory text
 A block a Specification marks as non-binding, such as an ISO `NOTE` or `EXAMPLE` or a Wishbone `OBSERVATION`. It explains but imposes no obligation.
 _Avoid_: Note text, non-normative text
 
+**Clause role**:
+What a Clause is to the Requirements: it *binds*, or it only *explains*, which means it is background (ADR 0019). Requirements are derived from every Clause that is not background.
+_Avoid_: Clause type, relevance
+
 ## Pipeline stages
 
 **Conversion**:
@@ -44,6 +48,10 @@ _Avoid_: Extraction, digestion, parsing (parsing is one step inside Conversion)
 **Specification profile**:
 A Specification's house style: how it writes Figure and Table captions, how it marks Informative blocks, its list glyphs, and its Normative vocabulary. Each Specification has its own; the converter itself has no settings (ADR 0018).
 _Avoid_: Spec config
+
+**Selection**:
+Giving each Clause its role: a model proposes, code checks, a human approves (`bvp select`). The approved roles are part of the Specification profile.
+_Avoid_: Filtering, exclusion step
 
 **Figure crop**:
 An image of a Verified Figure cut from its region on its page of the Specification, recorded with its provenance (page, region, source, verdict or agreement). Only Verified Figures have one; a Figure not verified yet may have a **provisional crop** of the region found for it, which Chunks carry marked unverified (ADR 0017).

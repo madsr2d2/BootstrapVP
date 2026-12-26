@@ -12,10 +12,10 @@ from bvp.conversion.records import FRONT_MATTER, Block, ClauseRecord, Element, F
 from bvp.conversion.specification_profile import SpecificationProfile
 
 _HEADING = re.compile(
-    r"^(?P<id>\d+(?:\.\d+)*|Annex [A-Z]|[A-Z](?:\.\d+)+)\.?\s+(?P<title>\S.*)$"
+    r"^(?P<id>(?!0\d)\d+(?:\.\d+)*|Annex [A-Z]|Appendix [A-Z](?!\s+[–—-])|[A-Z](?:\.\d+)+)\.?\s+(?P<title>\S.*)$"
 )
-_ANNEX_STATUS = re.compile(r"^\((?:normative|informative)\)$", re.I)
-_BARE_ANNEX = re.compile(r"^Annex [A-Z]$")
+_ANNEX_STATUS = re.compile(r"^\((?:normative|informative|non-?normative)\)$", re.I)
+_BARE_ANNEX = re.compile(r"^(?:Annex|Appendix) [A-Z]$")
 # A text line made only of bold runs, e.g. "**6.4.1** **Overview**".
 _WHOLLY_BOLD = re.compile(r"^(?:\*\*[^*\n]+\*\*\s*)+$")
 # Bold runs opening a paragraph, then the paragraph's own text: "**6.6.8 SOF** SOF shall ..."
@@ -43,6 +43,11 @@ def _is_heading_like(element: Element) -> bool:
     )
 
 
+def as_clause_id(printed: str) -> str:
+    """The Clause ID a printed one stands for: an Appendix is an Annex by another name."""
+    return printed.replace("Appendix ", "Annex ")
+
+
 def clause_heading(element: Element) -> tuple[str, str] | None:
     """(Clause ID, title) if this element opens a Clause."""
     if element.clause_id:
@@ -51,9 +56,9 @@ def clause_heading(element: Element) -> tuple[str, str] | None:
         return None
     text = plain(element.text)
     if _BARE_ANNEX.match(text):
-        return text, ""
+        return as_clause_id(text), ""
     match = _HEADING.match(text)
-    return (match["id"], match["title"]) if match else None
+    return (as_clause_id(match["id"]), match["title"]) if match else None
 
 
 def parent_clause(clause_id: str) -> str | None:
@@ -184,15 +189,26 @@ def clause_record_at(records: list[ClauseRecord], page: int, top: float) -> Clau
 def with_informative_marks(
     records: list[ClauseRecord], profile: SpecificationProfile
 ) -> list[ClauseRecord]:
-    """The records with each block marked informative or not, as its Specification labels it."""
+    """The records with each block marked informative or not, as its Specification labels it.
+
+    Where only the words of the Normative vocabulary bind, a labelled block that uses one is not
+    marked: RFC 9110 grants a MAY in a Note. ISO allows no requirement in a NOTE.
+    """
     runs_on = profile.informative_blocks.extent == "until next binding label"
 
     def marked(blocks: list[Block]) -> list[Block]:
         out, running = [], False
+        after_label = False  # a label on a line of its own marks the paragraph below it
         for block in blocks:
             opening = plain(block.markdown) if block.kind == "text" else ""
             labelled = profile.opens_informative(opening)
-            running = labelled or (runs_on and running and not profile.opens_binding(opening))
+            if runs_on:
+                running = labelled or (running and not profile.opens_binding(opening))
+            else:
+                binds = not profile.normative_vocabulary.declarative and profile.binding_words(opening)
+                running = (labelled or after_label) and not binds
+                if not opening.isdigit():  # a printed line number may stand between
+                    after_label = profile.is_informative_label(opening)
             out.append(block.model_copy(update={"informative": running}))
         return out
 
@@ -220,8 +236,9 @@ def build_clause_records(
         return record
 
     # An Annex heading may arrive split: "Annex A", "(normative)", then its title. ISO prints
-    # the second in plain type, so it need not look like a heading.
-    annex_title_open = False
+    # the second in plain type, so it need not look like a heading. Where the title comes first,
+    # only its status or the rest of an open bracket still belongs to it.
+    annex_title_open = titled = False
     for item in _with_figures(_split_run_in_headings(elements), profile):
         if isinstance(item, FigureEntry):
             annex_title_open = False
@@ -231,7 +248,7 @@ def build_clause_records(
         heading = clause_heading(item)
         if heading:
             clause_id, title = heading
-            annex_title_open = clause_id.startswith("Annex") and not title
+            annex_title_open, titled = clause_id.startswith("Annex"), bool(title)
             if not records or records[-1].clause_id != clause_id:
                 records.append(
                     ClauseRecord(
@@ -243,13 +260,15 @@ def build_clause_records(
                     )
                 )
             continue
-        if annex_title_open and (
-            _is_heading_like(item) or (item.kind == "text" and _ANNEX_STATUS.match(plain(item.text)))
-        ):
-            records[-1].title = f"{records[-1].title} {plain(item.text)}".strip()
+        text = plain(item.text)
+        in_title = annex_title_open and item.kind in ("text", "heading")
+        rest = _is_heading_like(item) and (not titled or "(" in records[-1].title.rpartition(")")[2])
+        if in_title and (rest or _ANNEX_STATUS.match(text)):
+            records[-1].title = f"{records[-1].title} {text}".strip()
             records[-1].heading_provenance = records[-1].heading_provenance + item.provenance
             continue
-        annex_title_open = False
+        if not text.isdigit():  # a printed line number may stand between
+            annex_title_open = False
         if not item.text.strip():
             continue
         current(item.page).blocks.append(_block(item))

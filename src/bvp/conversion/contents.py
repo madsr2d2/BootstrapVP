@@ -4,9 +4,10 @@ from __future__ import annotations
 
 import re
 
-from bvp.conversion.text_layer import LEADER, TextLayer
+from bvp.conversion.clauses import as_clause_id
+from bvp.conversion.text_layer import LEADER, TextLayer, masked
 
-_CONTENTS_ID = re.compile(r"^(?P<id>\d+(?:\.\d+)*|Annex [A-Z])(?:\s+(?P<rest>.*))?$")
+_CONTENTS_ID = re.compile(r"^(?P<id>(?!0\d)\d+(?:\.\d+)*|(?:Annex|Appendix) [A-Z])\.?(?:\s+(?P<rest>.*))?$")
 
 
 def _norm(text: str) -> str:
@@ -41,15 +42,26 @@ def contents_entries(text: str) -> list[tuple[str, str, str]]:
                     break
                 match = None
         if match:
-            entries.append((match["id"], _norm(match["rest"]), leader["page"]))
+            entries.append((as_clause_id(match["id"]), _norm(match["rest"]), leader["page"]))
     return entries
+
+
+def contents_pages(layer: TextLayer) -> list[str]:
+    """The text of each page of the contents list, without its running headers and footers."""
+    running = layer.running_lines()
+    return [
+        "\n".join(
+            o.text for o in layer.lines(page) if not (layer.in_margin(o) and masked(o.text) in running)
+        )
+        for page in sorted(layer.pages)
+        if layer.is_contents_page(page)
+    ]
 
 
 def contents_clause_ids(layer: TextLayer) -> list[str]:
     """The Clause ID of each numbered or Annex entry, in the order listed."""
     return [
         clause_id
-        for page in sorted(layer.pages)
-        if layer.is_contents_page(page)
-        for clause_id, _, _ in contents_entries("\n".join(o.text for o in layer.lines(page)))
+        for text in contents_pages(layer)
+        for clause_id, _, _ in contents_entries(text)
     ]

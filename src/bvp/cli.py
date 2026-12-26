@@ -22,6 +22,7 @@ _SUBCOMMANDS: dict[str, tuple[str, str]] = {
     "profile": ("bvp.conversion.profile_tools", "Draft or check a Specification profile against a PDF"),
     "convert": ("bvp.conversion.cli", "Convert a Specification PDF with deterministic checks"),
     "review": ("bvp.review.cli", "Build or serve the unified browser review UI"),
+    "select": ("bvp.derive.select", "Propose and approve which Clauses Requirements are derived from"),
     "bundle": ("bvp.mining.cli", "Bundle Clauses that pass the gate with what they refer to"),
     "chunks": ("bvp.mining.chunks_cli", "Assemble Clause bundles into derivation Chunks"),
     "derive": ("bvp.derive.derive", "Derive, compare, and repair Requirements for one Chunk"),
@@ -37,12 +38,14 @@ Pipeline order (agent-free or agent-driven):
   2. bvp profile check <pdf> bvp/profiles/<name>.toml
   3. bvp convert --pdf <pdf> --specification-profile bvp/profiles/<name>.toml
   4. bvp review --serve              # Stage 1, only if text misses are left to explain
-  5. bvp bundle && bvp chunks        # Prepare Clauses for derivation
-  6. bvp derive <chunk> [chunk ... | all] [--jobs N] --cap <tokens> --harness <claude|agy|gemini|opencode>
+  5. bvp select --cap <tokens>       # Propose which Clauses to derive from; correct it, then
+     bvp select --approve
+  6. bvp bundle && bvp chunks        # Prepare Clauses for derivation
+  7. bvp derive <chunk> [chunk ... | all] [--jobs N] --cap <tokens> --harness <claude|agy|gemini|opencode>
      bvp join all --cap <tokens> --harness <claude|agy|gemini|opencode>
-  7. bvp ground bvp/out/join/answer.json --of <chunks>
-  8. bvp review --serve              # Stage 2: questions, Requirements and the sources they cite
-  9. bvp revise --cap <tokens> --harness <claude|agy|gemini|opencode>
+  8. bvp ground bvp/out/join/answer.json --of <chunks>
+  9. bvp review --serve              # Stage 2: questions, Requirements and the sources they cite
+ 10. bvp revise --cap <tokens> --harness <claude|agy|gemini|opencode>
 
 Run ``bvp <command> --help`` for options on any subcommand.
 """
@@ -90,7 +93,7 @@ def status_command(argv: list[str] | None = None) -> int:
     if not args.requirements.exists():
         print(f"Requirements:  none yet ({args.requirements} not found)")
         if not chunk_files:
-            print("Next step:     bvp bundle && bvp chunks  # bvp review --serve first if text misses are left")
+            print("Next step:     bvp select, then bvp bundle && bvp chunks  # bvp review --serve first if text misses are left")
         else:
             print(
                 f"Next step:     bvp derive <chunk> --cap <tokens>, then bvp join all --cap <tokens> "

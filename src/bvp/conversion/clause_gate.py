@@ -21,6 +21,7 @@ from pathlib import Path
 from pydantic import BaseModel
 
 from bvp.conversion.clause_numbering import NumberingFault
+from bvp.conversion.export import load_records
 from bvp.conversion.figure_review import TRUSTED
 from bvp.conversion.formula_review import (
     FormulaVerdict,
@@ -324,9 +325,7 @@ def open_gate(
     if formula_review["records_digest"] != _records_digest(records_dir):
         raise UnverifiedFormulas("Formula review is stale: rerun bvp convert")
     numbering_faults = _load_numbering(records_dir, numbering_path)
-    records = [
-        ClauseRecord.model_validate(r) for r in json.loads((records_dir / CLAUSES_JSON).read_text())
-    ]
+    records = load_records(records_dir)
     tables = [ConvertedTable.model_validate(t) for t in review["tables"]]
     table_verdicts = load_table_verdicts(table_verdicts_path)
     formula_verdicts = load_formula_verdicts(formula_verdicts_path)

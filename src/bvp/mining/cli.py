@@ -80,6 +80,8 @@ def main(argv: list[str] | None = None) -> int:
     )
     write_bundles(bundles, args.out)
 
+    if not profile.informative_clauses:
+        print("Only what a title calls informative is left out: run bvp select to choose the Clauses.")
     print(f"{len(bundles)} of {len(bundles) + len(refused)} Clauses bundled.")
     for clause in refused:
         print(f"Refused, no bundle: {clause.clause_id}")

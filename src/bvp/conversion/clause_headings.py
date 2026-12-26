@@ -13,11 +13,11 @@ import re
 from collections import Counter
 from dataclasses import dataclass
 
-from bvp.conversion.clauses import clause_heading, plain
+from bvp.conversion.clauses import as_clause_id, clause_heading, plain
 from bvp.conversion.records import BBox, Element, Span, centre_in
 from bvp.conversion.text_layer import LEADER, RUNNING_PAGES, TextLayer, TextLine, normalise
 
-_CLAUSE_ID = re.compile(r"^(?P<id>Annex [A-Z]|\d+(?:\.\d+)*|[A-Z](?:\.\d+)+)\.?(?:\s|$)")
+_CLAUSE_ID = re.compile(r"^(?P<id>Annex [A-Z]|Appendix [A-Z](?!\s+[–—-])|(?!0\d)\d+(?:\.\d+)*|[A-Z](?:\.\d+)+)\.?(?:\s|$)")
 _LIST_MARKER = re.compile(r"^- ")
 
 _AT_MARGIN = 2.0
@@ -91,7 +91,7 @@ def printed_headings(layer: TextLayer) -> list[PrintedHeading]:
             text = " ".join(" ".join(o.text for o in row).split())
             if row[0] is not line or not all(o.bold for o in row) or LEADER.search(text):
                 continue
-            centred_annex = match["id"].startswith("Annex") and text == match["id"]
+            centred_annex = match["id"].startswith("A") and "." not in match["id"] and text == match["id"]
             if abs(line.bbox[0] - margins[page % 2]) > _AT_MARGIN and not centred_annex:
                 continue
             page_number = text.isdigit()
@@ -99,7 +99,7 @@ def printed_headings(layer: TextLayer) -> list[PrintedHeading]:
                 continue
             if _in_ruled_grid(line, layer):
                 continue
-            headings.append(PrintedHeading(match["id"], text, page, line.bbox))
+            headings.append(PrintedHeading(as_clause_id(match["id"]), text, page, line.bbox))
     return headings
 
 
@@ -111,7 +111,7 @@ def near_headings(layer: TextLayer) -> list[PrintedHeading]:
     """
     certain = {(h.page, h.bbox) for h in printed_headings(layer)}
     return [
-        PrintedHeading(match["id"], line.text, page, line.bbox)
+        PrintedHeading(as_clause_id(match["id"]), line.text, page, line.bbox)
         for page in sorted(layer.pages)
         if not layer.is_contents_page(page)
         for line in layer.lines(page)
@@ -181,7 +181,7 @@ def with_printed_headings(elements: list[Element], layer: TextLayer) -> list[Ele
             out.append(element)
             continue
         text = _LIST_MARKER.sub("", plain(element.text))
-        title, provenance = text[len(heading.clause_id) :].strip(), element.provenance
+        title, provenance = _CLAUSE_ID.sub("", text, count=1).strip(), element.provenance
         after = elements[index + 1] if index + 1 < len(elements) else None
         if (
             not title

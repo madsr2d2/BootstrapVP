@@ -16,6 +16,7 @@ from typing import Literal
 from pydantic import BaseModel
 
 from bvp.conversion.clauses import parent_clause, plain
+from bvp.conversion.informative import clause_role
 from bvp.conversion.specification_profile import SpecificationProfile
 from bvp.mining.bundles import BundleBlock, BundleClause, BundleFigure, ClauseBundle, Omission
 from bvp.mining.sources import clause_fingerprint, evidence_fingerprint
@@ -82,12 +83,16 @@ def build_chunks(
 ) -> list[Chunk]:
     """Every bundled Clause, in exactly one Chunk, in printed order.
 
+    A Clause that only explains is left out of a Chunk where others bind, unless they refer to it.
+
     A Chunk has at most ``characters`` of text of its own, unless one Clause alone has more.
     ``bundles`` are in printed order.
     """
+    titles = {clause_id: b.clause.title for clause_id, b in bundles.items()}
+    explains = {i for i in bundles if clause_role(i, titles, profile) == "explains"}
     return [
-        _Assembler(bundles, profile, piece).chunk()
-        for piece in _cut(bundles, characters)
+        _Assembler(bundles, profile, _without(piece, explains, bundles), explains).chunk()
+        for piece in _cut(bundles, characters, explains)
     ]
 
 
@@ -122,11 +127,18 @@ class _Piece:
     """Made of whole sections of one level, so that it may take in the next one."""
 
 
-def _cut(bundles: dict[str, ClauseBundle], characters: int) -> list[_Piece]:
+def _without(piece: _Piece, explains: set[str], bundles: dict[str, ClauseBundle]) -> _Piece:
+    """The piece without the Clauses that only explain, or as it is where nothing binds."""
+    if any(not bundles[i].clause.informative for i in piece.clause_ids):
+        piece.clause_ids = [i for i in piece.clause_ids if i not in explains]
+    return piece
+
+
+def _cut(bundles: dict[str, ClauseBundle], characters: int, explains: set[str]) -> list[_Piece]:
     sections: dict[str, _Section] = {}
     top: list[_Section] = []
     for clause_id, bundle in bundles.items():
-        size = sum(len(b.markdown) for b in bundle.clause.blocks)
+        size = 0 if clause_id in explains else sum(len(b.markdown) for b in bundle.clause.blocks)
         section = sections[clause_id] = _Section(clause_id, size)
         above = parent_clause(clause_id)
         while above is not None and above not in sections:  # the gate refused it
@@ -169,10 +181,12 @@ class _Assembler:
         bundles: dict[str, ClauseBundle],
         profile: SpecificationProfile,
         piece: _Piece,
+        explains: set[str],
     ) -> None:
         self.bundles = bundles
         self.profile = profile
         self.piece = piece
+        self.explains = explains
         self.printed_in = {
             str(f.number): b.clause for b in bundles.values() for f in b.clause.figures
         }
@@ -184,7 +198,7 @@ class _Assembler:
         clauses = [self._clause(b.clause) for b in own]
         figures = {str(f.number): f for b in own for f in b.clause.figures}
         before = set(self.evidence)
-        context: dict[str, BundleClause] = {}
+        context = {c.clause_id: c for b in own for c in self._above(b.clause.clause_id)}
         for bundle in own:
             for clause in bundle.clauses:
                 if clause.clause_id not in self.piece.clause_ids:
@@ -208,6 +222,15 @@ class _Assembler:
             evidence=list(self.evidence.values()),
             figures=list(figures.values()),
         )
+
+    def _above(self, clause_id: str) -> Iterator[BundleClause]:
+        """The Clauses it lies under, which say what it is about and when it applies."""
+        above = parent_clause(clause_id)
+        while above is not None:
+            found = self.bundles.get(above)
+            if found and found.clause.blocks and above not in (*self.piece.clause_ids, *self.explains):
+                yield found.clause
+            above = parent_clause(above)
 
     def _omit(self, reference: str, reason: str) -> None:
         self.omitted.setdefault((reference, reason), Omission(reference=reference, reason=reason))

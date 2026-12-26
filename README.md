@@ -79,24 +79,28 @@ bvp convert --pdf path/to/spec.pdf --specification-profile bvp/profiles/my-spec.
 # 3. Stage 1 text check, only if convert or bundle report text misses or numbering faults
 bvp review --serve   # open http://127.0.0.1:8765/#texts
 
-# 4. Bundle clauses (unverified tables and figures marked as such) and cut them into chunks
+# 4. Let a model propose which clauses to leave out, correct bvp/out/select/selection.toml, approve it
+bvp select --cap 60000 --harness agy
+bvp select --approve
+
+# 5. Bundle clauses (unverified tables and figures marked as such) and cut them into chunks
 bvp bundle
 bvp chunks
 
-# 5. Derive & join Requirements using your preferred harness & model
+# 6. Derive & join Requirements using your preferred harness & model
 #    Supported harnesses: claude | agy | gemini | opencode | "<custom command>"
 bvp derive 001 --cap 150000 --harness agy --model gemini-4-neon-medium
 bvp derive 002 003 --jobs 2 --cap 150000 --harness agy --model gemini-4-neon-medium
 bvp join all --cap 900000 --harness agy --step-model write=gemini-4-neon-low
 
-# 6. Ground into bvp/local/requirements.toml (single source of truth)
+# 7. Ground into bvp/local/requirements.toml (single source of truth)
 bvp ground bvp/out/join/answer.json --of all
 
-# 7. Stage 2 Visual Gate: review Requirements & Open Questions beside the highlighted PDF,
+# 8. Stage 2 Visual Gate: review Requirements & Open Questions beside the highlighted PDF,
 #    checking each cited figure, table and formula on the Requirement's card (ADR 0017, 0018)
 bvp review --serve   # open http://127.0.0.1:8765/#requirements
 
-# 8. Revise only Requirements you marked "Needs revision" with a note for the model
+# 9. Revise only Requirements you marked "Needs revision" with a note for the model
 bvp revise --cap 120000 --harness agy
 ```
 
@@ -105,7 +109,7 @@ bvp revise --cap 120000 --harness agy
 ## Multi-Standard & Harness-Agnostic
 
 - **Standard-neutral by design**: House style (caption regexes, list glyphs, informative openers, and `shall`/`MUST`/`RULE` vocabularies) lives in ~25-line TOML files under [specs/profiles/](specs/profiles/) — verified across **ISO 11898-1**, **Wishbone B4**, **OASIS MQTT 5.0**, and **IETF RFC 9110**.
-- **Harness-agnostic**: Every LLM command (`bvp derive`, `bvp join`, `bvp revise`) accepts `--harness` (`claude`, `agy`, `gemini`, `opencode`, or a custom shell command speaking JSON over stdin/stdout), `--model`, and `--step-model STEP=MODEL` (or `BVP_HARNESS` / `BVP_MODEL` / `BVP_STEP_MODELS` env vars).
+- **Harness-agnostic**: Every LLM command (`bvp select`, `bvp derive`, `bvp join`, `bvp revise`) accepts `--harness` (`claude`, `agy`, `gemini`, `opencode`, or a custom shell command speaking JSON over stdin/stdout), `--model`, and `--step-model STEP=MODEL` (or `BVP_HARNESS` / `BVP_MODEL` / `BVP_STEP_MODELS` env vars).
 - **Local-first privacy ([ADR 0001](docs/adr/0001-licensed-specifications-stay-local.md))**: Licensed PDFs and all derived text stay in gitignored paths (`bvp/local/`, `bvp/out/` via auto-generated `bvp/.gitignore`, or `specs/local/`, `out/` in this repo). The review server refuses to bind to public addresses.
 
 ---
@@ -119,6 +123,7 @@ bvp revise --cap 120000 --harness agy
 | `bvp profile` | `draft` or `check` a Specification profile TOML against a PDF |
 | `bvp convert` | Convert a Specification PDF with deterministic rebuilds & traceability |
 | `bvp review` | Build or `--serve` the unified two-stage browser review UI |
+| `bvp select` | Propose and approve which Clauses Requirements are derived from ([ADR 0019](docs/adr/0019-a-model-proposes-the-clauses-to-derive-from.md)) |
 | `bvp bundle` | Write Clause bundles for Clauses that pass the Conversion gate |
 | `bvp chunks` | Assemble Clause bundles into Chunks for Requirement derivation |
 | `bvp derive` | Derive, compare, and repair Requirements for one Chunk |

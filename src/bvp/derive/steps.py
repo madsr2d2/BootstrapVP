@@ -55,7 +55,7 @@ ROUNDS = 2
 
 CHARACTERS_PER_TOKEN = 2.15
 """The least seen in five derivations, where it was 2.16 to 2.55: an estimate must not be low."""
-ROOM = {"derive": 25_000, "compare": 6_000, "repair": 6_000, "match": 12_000, "write": 4_000}
+ROOM = {"derive": 25_000, "compare": 6_000, "repair": 6_000, "match": 12_000, "write": 4_000, "select": 12_000}
 """Tokens a reply may take, reasoning included."""
 _SHARED_RULES_STEPS = frozenset({"derive", "compare", "repair"})
 

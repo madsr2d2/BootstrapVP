@@ -39,3 +39,8 @@ def write_records(records: list[ClauseRecord], directory: Path) -> None:
     (directory / "clauses.json").write_text(
         json.dumps([record.model_dump() for record in records], indent=1)
     )
+
+
+def load_records(directory: Path) -> list[ClauseRecord]:
+    """The records ``write_records`` wrote there."""
+    return [ClauseRecord.model_validate(r) for r in json.loads((directory / "clauses.json").read_text())]

@@ -19,7 +19,7 @@ ReferenceKind = Literal["clause", "table", "figure"]
 _PART = r"(?:0|[1-9]\d*)"
 _DOTTED = rf"(?:[A-Z]|{_PART})(?:\.{_PART})+"
 _ID = rf"(?:{_DOTTED}|{_PART}|[A-Z]\b)"
-_WORD = r"(?:Table|Figure|(?:[Ss]ub-?)?[Cc]lause|Annex)"
+_WORD = r"(?:Table|Figure|(?:[Ss]ub-?)?[Cc]lause|Annex|Appendix)"
 _TO = r"(?: to |[–-])"
 _SEPARATOR = rf"(?:, (?:and |or )?| (?:and|or) |{_TO})"
 # With its whole number, but not the full stop ending a sentence.

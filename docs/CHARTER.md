@@ -47,7 +47,7 @@ The *"bootstrap"* framing is intentional and honest: senior DV engineers rightly
    Document house style (caption regexes, list glyphs, informative openers, `shall`/`MUST`/`RULE` vocabularies) lives in ~25-line `SpecificationProfile` TOML files (`bvp/profiles/` in user repos, `specs/profiles/` here) — bootstrapped and pre-flight checked deterministically by `bvp profile` — never hardcoded in Python. Parser changes are tested simultaneously against **ISO 11898-1**, **Wishbone B4**, **OASIS MQTT 5.0**, and **IETF RFC 9110** (`tests/test_multi_standard.py`) to prevent single-standard overfitting.
 
 6. **Harness-agnostic.**
-   All derivation commands (`bvp derive`, `bvp join`, `bvp revise`) accept `--harness` (`claude`, `agy`, `gemini`, `opencode`, or any custom command speaking JSON over stdin/stdout), `--model`, and `--step-model STEP=MODEL`.
+   All commands that call a model (`bvp select`, `bvp derive`, `bvp join`, `bvp revise`) accept `--harness` (`claude`, `agy`, `gemini`, `opencode`, or any custom command speaking JSON over stdin/stdout), `--model`, and `--step-model STEP=MODEL`.
 
 7. **Local-first privacy ([ADR 0001](adr/0001-licensed-specifications-stay-local.md)).**
    Licensed PDFs and everything derived from them stay in gitignored paths (`bvp/local/`, `bvp/out/` via `bvp/.gitignore`, or `specs/local/`, `out/` here). The review server refuses to bind to public network addresses. All public demos, test fixtures, and examples use public-domain or open standards.

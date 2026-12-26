@@ -70,7 +70,7 @@ MissCategory = Literal[
 _PAGE_NUMBER = re.compile(r"^(?:\d+|[ivxlcdm]+)$", re.I)
 _PRIVATE_USE = re.compile("[-]")  # bracket pieces of typeset formulas
 _LIST_MARKER = re.compile(r"^- ")
-_HEADING_DOT = re.compile(r"^(\s*(?:Annex [A-Z]|[A-Z](?:\.\d+)+|\d+(?:\.\d+)*))\.(?=\s)")
+_HEADING_DOT = re.compile(r"^(\s*(?:(?:Annex|Appendix) [A-Z]|[A-Z](?:\.\d+)+|\d+(?:\.\d+)*))\.(?=\s)")
 _REPEATED_BAND = 0.25
 """Share of the page at top and bottom where repeated furniture may sit outside the margin."""
 _REPEATED_ROW = 4.0

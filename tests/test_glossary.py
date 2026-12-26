@@ -1,7 +1,7 @@
 """Glossary detection and rendering from verified Clause bundles."""
 
 from bvp.mining.bundles import BundleBlock, BundleClause, ClauseBundle
-from bvp.mining.glossary import build_glossary, glossary_for_text
+from bvp.mining.glossary import DEFAULT_GLOSSARY_HEADINGS, _matches, build_glossary, glossary_for_text
 from specification_profiles import ISO
 
 
@@ -91,3 +91,7 @@ def test_glossary_for_text_keeps_only_referenced_terms_and_abbreviation_rows():
     assert "| ACK | acknowledgement |" in filtered
     assert "| CRC |" not in filtered
     assert glossary_for_text(glossary, "No matching terms here.") == ""
+
+
+def test_a_glossary_of_terms_is_a_glossary():
+    assert _matches("Glossary of Term", DEFAULT_GLOSSARY_HEADINGS)

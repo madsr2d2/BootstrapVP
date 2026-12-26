@@ -430,7 +430,7 @@ def test_informative_clauses_in_profile_mark_clause_and_subclauses_informative(s
         clause("6", 200, text("It shall work.", 220)),
     )
     record_specification_profile(
-        ISO.model_copy(update={"informative_clauses": ["5"]}), spec.conversion
+        ISO.model_copy(update={"informative_clauses": ["5"], "binding_clauses": []}), spec.conversion
     )
     spec.bundle()
 

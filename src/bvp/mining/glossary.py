@@ -26,7 +26,7 @@ DEFAULT_GLOSSARY_HEADINGS = (
     r"symbols?\s+and\s+abbreviated\s+terms?",
     r"symbols?,?\s*.*abbreviations?.*",
     r"abbreviations?(?:\s+and\s+symbols?)?",
-    r"glossary",
+    r"glossary(?:\s+of\s+terms?)?",
     r"notation",
     r"terminology",
 )

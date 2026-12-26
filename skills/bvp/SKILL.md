@@ -31,6 +31,7 @@ Use `bvp --help` (and `bvp <command> --help`) as the live reference rather than 
    - Run `bvp review wait`; on **💬 Discuss with agent** on a Text miss, discuss in chat and loop back to `bvp review wait`.
    - When the user clicks **Finish review** or **Pause review**, re-run `bvp convert` to apply the explanations.
 3. **Derive & join Requirements**:
+   - Run `bvp select --cap <tokens>`, agreed with the user. Show the proposed roles and every `Look at` line, correct `bvp/out/select/selection.toml` as they say, and run `bvp select --approve` only once they approve (ADR 0019).
    - Run `bvp bundle && bvp chunks`.
    - Use `bvp derive`, `bvp join`, and `bvp ground` (see `bvp-derive` skill). All derivation commands support `--harness <claude|agy|gemini|opencode|command>`, `--model`, and `--step-model`.
 4. **Stage 2 human gate (Questions & Requirements live review)**:

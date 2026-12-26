@@ -81,7 +81,9 @@ def main(argv: list[str] | None = None) -> int:
             f"{path.name}: {len(chunk.clauses)} Clauses, {len(chunk.evidence)} citable, "
             f"{len(chunk.figures)} Figures, {len(path.read_text())} characters{empty}"
         )
-    print(f"{sum(len(c.clauses) for c in chunks)} of {len(bundles)} Clauses in {len(chunks)} Chunks.")
+    held = sum(len(c.clauses) for c in chunks)
+    left_out = f"; {len(bundles) - held} that only explain left out" if held < len(bundles) else ""
+    print(f"{held} of {len(bundles)} Clauses in {len(chunks)} Chunks{left_out}.")
     if glossary.available:
         headings = ", ".join(glossary.headings)
         print(

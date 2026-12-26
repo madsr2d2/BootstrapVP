@@ -19,7 +19,8 @@ from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from bvp.conversion.contents import contents_entries
+from bvp.conversion.contents import contents_entries, contents_pages
+from bvp.conversion.informative import clause_role
 from bvp.conversion.specification_profile import (
     InformativeBlocks,
     NormativeLevel,
@@ -205,9 +206,8 @@ def _clause_summaries(
     label_map = {lbl: n for n, lbl in enumerate(page_labels or [], start=1) if lbl}
     raw = [
         (cid, title, printed)
-        for page in sorted(layer.pages)
-        if layer.is_contents_page(page)
-        for cid, title, printed in contents_entries("\n".join(o.text for o in layer.lines(page)))
+        for text in contents_pages(layer)
+        for cid, title, printed in contents_entries(text)
         if "." not in cid
     ]
     top: list[tuple[str, str, int]] = []
@@ -239,7 +239,7 @@ def _clause_summaries(
                 page_start=start,
                 page_end=min(end, last_page),
                 binding=profile.binding_words("\n".join(body)).total(),
-                informative=profile.is_informative_clause(cid) or "(informative)" in title.lower(),
+                informative=clause_role(cid, {cid: title}, profile) != "binds",
             )
         )
     return summaries
@@ -323,11 +323,6 @@ def check_profile(
     return report
 
 
-def _is_candidate_informative(clause: ClauseSummary) -> bool:
-    """Whether a top-level Clause has fewer than 1 explicit binding word per page."""
-    return not clause.informative and clause.binding / max(1, clause.page_end - clause.page_start + 1) < 1.0
-
-
 def draft_profile(
     layer: TextLayer,
     name: str,
@@ -393,12 +388,7 @@ def draft_profile(
         informative_blocks=informative,
         normative_vocabulary=vocab,
     )
-    report = check_profile(layer, profile, page_labels=page_labels)
-    candidates = [c.clause_id for c in report.clauses if _is_candidate_informative(c)]
-    if candidates:
-        profile = profile.model_copy(update={"informative_clauses": candidates})
-        report = check_profile(layer, profile, page_labels=page_labels)
-    return profile, report
+    return profile, check_profile(layer, profile, page_labels=page_labels)
 
 
 def render_profile_toml(profile: SpecificationProfile, report: ProfileReport) -> str:
@@ -406,12 +396,6 @@ def render_profile_toml(profile: SpecificationProfile, report: ProfileReport) ->
     levels = "\n".join(
         f"{json.dumps(k)} = {json.dumps(v)}  # {report.normative.get(k, 0)}x"
         for k, v in profile.normative_vocabulary.levels.items()
-    )
-    inf_clauses = (
-        f"# Clauses with <1 explicit binding word/page (review before use).\n"
-        f"informative_clauses = {json.dumps(profile.informative_clauses)}\n\n"
-        if profile.informative_clauses
-        else ""
     )
     return (
         f"# Draft Specification profile for {profile.name} (review before use).\n"
@@ -421,7 +405,6 @@ def render_profile_toml(profile: SpecificationProfile, report: ProfileReport) ->
         f"# Matched {report.tables} table caption(s).\n"
         f"table_caption = '{profile.table_caption.pattern}'\n\n"
         f"list_glyphs = {json.dumps(profile.list_glyphs, ensure_ascii=False)}\n\n"
-        f"{inf_clauses}"
         f"[informative_blocks]\n"
         f"labels = {json.dumps(profile.informative_blocks.labels)}\n"
         f"extent = {json.dumps(profile.informative_blocks.extent)}\n\n"
@@ -483,11 +466,7 @@ def main(argv: list[str] | None = None) -> int:
         print("  Top-level Clauses (explicit binding words):")
         for c in report.clauses:
             pages = f"p. {c.page_start}" if c.page_start == c.page_end else f"pp. {c.page_start}-{c.page_end}"
-            tag = (
-                " [informative]"
-                if c.informative
-                else (" <-- candidate informative_clauses" if _is_candidate_informative(c) else "")
-            )
+            tag = " [left out]" if c.informative else ""
             print(f"    {c.clause_id:<8} {c.title[:44]:<44} {pages:<10} {c.binding:>4}x{tag}")
     if report.warnings:
         for warning in report.warnings:
