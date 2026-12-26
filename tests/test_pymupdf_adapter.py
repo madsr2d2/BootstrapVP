@@ -138,6 +138,30 @@ def test_a_note_and_an_annex_status_printed_apart_keep_their_marks(tmp_path: Pat
     assert [b.markdown for b in records[1].blocks] == ["Frames are useful."]
 
 
+def test_a_number_wrapped_to_the_next_line_stays_in_its_sentence_and_a_list_stays_a_list(tmp_path: Path):
+    doc = pymupdf.open()
+    page = doc.new_page(width=595, height=842)
+    page.insert_text((42, 80), "1 Counters", fontsize=12, fontname="hebo")
+    for y, text in (
+        (105, "The node is idle when the counter reaches the value"),
+        (117, "11. After that it shall count again."),
+        (145, "The steps are"),
+        (157, "1. count"),
+        (169, "2. stop"),
+    ):
+        page.insert_text((42, y), text, fontsize=10, fontname="helv")
+    pdf = tmp_path / "spec.pdf"
+    doc.save(pdf)
+    layer = load_text_layer(pdf)
+
+    records = rebuilt_records(pymupdf_adapter.load_elements(pdf, layer, ISO), layer, ISO)
+
+    assert [b.markdown for b in records[0].blocks] == [
+        "The node is idle when the counter reaches the value 11. After that it shall count again.",
+        "The steps are", "1. count", "2. stop",
+    ]  # fmt: skip
+
+
 def test_bvp_convert_default_pymupdf_backend_runs_end_to_end(tmp_path: Path):
     pdf = _make_synthetic_spec(tmp_path / "spec.pdf")
     out = tmp_path / "conversion"

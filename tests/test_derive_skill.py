@@ -450,7 +450,7 @@ def test_the_cap_holds_for_a_harness_that_reports_no_usage(skill):
     reply = json.dumps({"result": json.dumps(GOOD)})
     runner.write_text(f"#!/bin/sh\ncat > /dev/null\ncat <<'END'\n{reply}\nEND\n")
     runner.chmod(0o755)
-    done = skill.run(cap=45_000, more=("--harness", str(runner)))
+    done = skill.run(cap=53_000, more=("--harness", str(runner)))
     assert done.returncode == 3 and "over the cap" in done.stderr
     assert len(list((skill.root / "derive").glob("*/reply-*.json"))) == 1
 

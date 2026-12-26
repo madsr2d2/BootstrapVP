@@ -30,6 +30,7 @@ _FORMULA_GAP = 25.0
 """Min horizontal gap (points) between a formula body and its right-aligned number."""
 _FORMULA_REACH = 16.0
 """Max vertical gap (points) to absorb adjacent fraction bars / lines into a formula."""
+_NUMBER_OPEN = re.compile(r"^(\d+)\.(?=\s|$)")
 _ENUM_OPEN = re.compile(r"^(?:[a-z]\)|\(\d+\)|\d+\)|\d+\.(?=\s))")
 _BIB_REF = re.compile(r"^\[\d+\]$")
 
@@ -479,6 +480,20 @@ def _text_elements(
         s = text.lstrip()
         return bool(s) and (s[0] in list_chars or bool(_ENUM_OPEN.match(s)))
 
+    def _is_wrapped_number(text: str, box: BBox) -> bool:
+        """Whether a line opens with a number that ends the sentence of the line above, as in
+        "reaches the value / 11. Then": no list is open, none starts at 1, and it is not indented."""
+        number = _NUMBER_OPEN.match(text)
+        above = buf[-1][0].text.strip()
+        return (
+            number is not None
+            and int(number[1]) != 1
+            and buf_kind == "text"
+            and above[-1] not in ".:;,!?"
+            and not _is_list_open(buf[0][0].text)
+            and abs(box[0] - buf[-1][1][0]) <= 2.0
+        )
+
     is_toc = layer.is_contents_page(page)
 
     def _is_heading(ln: TextLine, bold: bool, size: float) -> bool:
@@ -546,7 +561,7 @@ def _text_elements(
             heading
             or buf_kind == "heading"
             or wide_hgap
-            or _is_list_open(txt)
+            or (_is_list_open(txt) and not _is_wrapped_number(txt, vb))
             or (not same_row and vgap > max(prev_size, size) * 1.55)
             or (not same_row and profile.table_part(txt) is not None)
             or (not same_row and profile.table_part(prev_txt) is not None)
