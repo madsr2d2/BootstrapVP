@@ -63,6 +63,28 @@ Then the whole Specification was run, all steps with Opus 5.6.
 - In a sample of three Chunks, none of the 10 points #34 had asked about was decided silently.
 - Of 21 answers the maintainer had given before, 18 come out the same. One differs where the text supports the model, one is looser, and one point is not covered by any Requirement.
 
+## Narrowed after the first review
+
+In the full run 95 of 116 Requirements carried an Assumption, and the reviewer found that too many to be right. By the reasons the 110 give, about 42 are points the text settles, mostly by a specific passage that limits a general one. The prompts had asked for an Assumption wherever two passages conflict, and the Comparison reported each undeclared one.
+
+An Assumption is now only for a point that stays open: two readings can be defended, and no passage can be cited that rules one of them out. Where one can, the Requirement cites it. The Comparison and the repair follow the same test.
+
+Chunks 006, 012 and 016 were derived again with this wording, and once more after a correction: a point a policy decides is still open, and a rule may not just repeat an open wording.
+
+| Three Chunks | Full run | First wording | Corrected |
+|---|---:|---:|---:|
+| Requirements | 51 | 49 | 50 |
+| Requirements with an Assumption | 30 | 19 | 20 |
+| Assumptions | 34 | 19 | 23 |
+| Of 14 the text settles, still declared | 14 | 0 | 0 |
+| Of 20 open points, declared, or settled with a citation | 20 | 15 | 16 |
+| Tokens | 271,360 | 266,505 | 303,503 |
+
+- The needless ones are gone in both tries. An agent sorted the points against the text.
+- The correction did not bring back all open points: 2 of the 5 the first wording lost are right again, and one other was lost.
+- Each try also declared points the full run had not, 5 and 8. So which open points are noticed varies from run to run, and one run each cannot tell that from the wording.
+- The corrected wording took 12% more tokens than the full run.
+
 ## Rejected
 
 - **A last step that answers the questions.** It would rewrite Requirements already written around the gap, and cost extra calls.

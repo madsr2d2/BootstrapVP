@@ -152,7 +152,7 @@ What a Specification allows and no design can fail, so that it gets no checker a
 _Avoid_: Optional requirement
 
 **Assumption**:
-A point a Specification leaves unclear and the deriving model decided: the reading chosen, the best alternative, why, the text on both sides, and every Requirement that rests on it. It shows on their cards, and accepting such a card accepts it. A human can overturn it: those Requirements are then revised to the reading they chose.
+A point a Specification leaves open, so that two readings can be defended, and the deriving model decided: the reading chosen, the best alternative, why, the text on both sides, and every Requirement that rests on it. It shows on their cards, and accepting such a card accepts it. Where a passage of the text settles the point, the Requirement cites that passage and there is no Assumption. A human can overturn it: those Requirements are then revised to the reading they chose.
 _Avoid_: Interpretation, guess
 
 **Policy**:

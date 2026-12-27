@@ -9,7 +9,7 @@ Read everything first. Find the verification objectives the authors are specifyi
 - is one behaviour that one checker can judge.
 - states the whole rule, with every condition, exception and limit.
 - has the strength its sentences give it, by the vocabulary supplied with the chunk.
-- says only what the chunk says. Where the chunk is unclear or contradicts itself, decide and record the decision as an assumption.
+- says only what the chunk says. Where the chunk leaves a point open, decide and record the decision as an assumption.
 
 Cite what each Requirement rests on: sentences, Tables and Figures. Tables and Figures state mandatory behaviour as much as sentences do, also those the chunk refers to elsewhere. One captioned as an example shows a rule at work: cite it beside the rule, never alone. A statement of another strength gets a Requirement of its own.
 
@@ -61,15 +61,15 @@ Settle the Requirement set in your thinking before writing the JSON:
 
 ## Assumptions
 
-Where the chunk is unclear, decide, write the Requirement by your decision, and record it in `assumptions` (see Shared rules). Typical cases: the event or time a rule is judged at is not defined; it is unclear whether something is optional; the reaction to illegal input or configuration is not given; a rule covers one case and the text is silent on the case beside it; two passages conflict. Writing that a case has no limit, or leaving it out of the rule, is a decision too.
+Where the text does not settle a point, decide, write the Requirement by your decision, and record it in `assumptions` (see Shared rules). Typical cases: the event or time a rule is judged at is not defined; it is unclear whether something is optional; the reaction to illegal input or configuration is not given; a rule covers one case and the text is silent on the case beside it; two passages conflict and neither is the more specific. Writing that a case has no limit, or leaving it out of the rule, is a decision too.
 
 - **One decision per assumption**, linked to every Requirement that rests on it. The same decision for several Requirements is one assumption, not several.
 - `assumption`: the reading as a statement the checker can be built from, in one or two sentences. `alternative`: the best other reading, stated just as concretely, not "the text could be read otherwise". `why`: what in the text or which project policy decides it, in one or two sentences.
 - `from`: the sentences, Tables and Figures on both sides of the decision.
 - If your reading leaves nothing to check, link the Requirement whose checker a reader would expect to check it.
-- An ordinary reading of clear text is no assumption. Record one only where a careful engineer could build a different checker from the same text, and the two would judge some design differently.
+- An ordinary reading of clear text is no assumption, and neither is how two passages fit together when one of them settles it. If your `why` would only point to the passage that decides, leave the assumption out and cite that passage in the Requirement.
 
-For the door: the text says it closes "within 5 s of a request" and does not say what counts as closed. Assumption: "The door counts as closed when the position sensor reports closed." Alternative: "It counts as closed when the lock engages."
+For the door: the text says it closes "within 5 s of a request" and does not say what counts as closed. Assumption: "The door counts as closed when the position sensor reports closed." Alternative: "It counts as closed when the lock engages." No assumption: one Clause says every door closes on request, another that a fire door stays open during an alarm. The second limits the first, so the rule has that condition and cites both.
 
 ## Open questions
 

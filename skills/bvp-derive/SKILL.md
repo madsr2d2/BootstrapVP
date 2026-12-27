@@ -25,7 +25,7 @@ Done when you know the numbers of the Chunks to derive.
 
 Agree the token caps with the user before the first call: one for each Chunk, and one for the join. A Chunk of 15,000 characters with five Figures takes 55,000 to 90,000 tokens.
 
-Unclear points are decided, not asked, and each decision is recorded as an assumption. How to decide the usual kinds is set by the user in `bvp/policies.md` (`specs/policies.md` in the BootstrapVP repo). If there is none, set it with them first, as Step 3 of the `bootstrap-pv` skill says. A changed policy changes every prompt, so all is derived anew.
+A point the text leaves open is decided, not asked, and each decision is recorded as an assumption. Where a passage settles the point, the Requirement cites it and there is no assumption. How to decide the usual kinds is set by the user in `bvp/policies.md` (`specs/policies.md` in the BootstrapVP repo). If there is none, set it with them first, as Step 3 of the `bootstrap-pv` skill says. A changed policy changes every prompt, so all is derived anew.
 
 Done when the user has approved the Chunks, the caps and the policies.
 
