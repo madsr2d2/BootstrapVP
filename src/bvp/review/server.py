@@ -2,16 +2,13 @@
 
 It serves the generated page, saves each verdict as it is made, wakes a waiting agent on
 ``POST /api/reject`` or ``POST /api/done``, and pushes live-refresh events over SSE when
-the agent updates underlying files. Bind it to a private address (localhost or a Tailscale
-address), never a public one, because the page shows the licensed Specification (ADR 0001).
+the agent updates underlying files. It has no login: what can reach it is up to the network.
 """
 
 from __future__ import annotations
 
-import ipaddress
 import json
 import re
-import socket
 import threading
 import time
 from collections import deque
@@ -172,7 +169,6 @@ class _ReviewHandler(SimpleHTTPRequestHandler):
         tabs: dict[str, ReviewTab],
         lock: threading.Lock,
         state: _LiveState,
-        host: str,
         pdf: Path | None = None,
         reload_cards: Callable[[], dict[str, list[dict]]] | None = None,
         **kwargs,
@@ -180,20 +176,9 @@ class _ReviewHandler(SimpleHTTPRequestHandler):
         self.tabs = tabs
         self.lock = lock
         self.state = state
-        self.host = host
         self.pdf = pdf
         self.reload_cards = reload_cards
         super().__init__(*args, **kwargs)
-
-    def parse_request(self) -> bool:
-        """Refuse a public name in ``Host``: another web site may point its own name here (DNS
-        rebinding) and would then read the licensed Specification as if it were this page."""
-        if not super().parse_request():
-            return False
-        if _is_own_name(self.headers.get("Host", ""), self.host):
-            return True
-        self._reply(403, "unknown host name: open the page by its address, or start it with --host NAME")
-        return False
 
     def _tab(self) -> ReviewTab | None:
         """The tab whose verdicts this request is about, if any."""
@@ -383,40 +368,6 @@ class _ReviewHandler(SimpleHTTPRequestHandler):
         self._reply(200, "saved")
 
 
-_TAILSCALE = ipaddress.ip_network("100.64.0.0/10")  # carrier-grade NAT range Tailscale uses
-
-
-def is_private_host(host: str) -> bool:
-    """Whether every address ``host`` resolves to is loopback, LAN or Tailscale."""
-    try:
-        resolved = {info[4][0] for info in socket.getaddrinfo(host, None)}
-    except socket.gaierror:
-        return False
-    for address in resolved:
-        ip = ipaddress.ip_address(address)
-        if ip.is_unspecified or not (ip.is_loopback or ip.is_private or ip in _TAILSCALE):
-            return False
-    return bool(resolved)
-
-
-def _is_own_name(host_header: str, served_as: str) -> bool:
-    """Whether a ``Host`` header names this server in a way no other web site can.
-
-    That is an address, a name without a dot, a Tailscale or mDNS name, or the ``--host`` given.
-    """
-    try:
-        name = (urlparse(f"//{host_header}").hostname or "").rstrip(".")
-    except ValueError:
-        return False
-    if "." not in name or name == served_as.lower() or name.endswith((".ts.net", ".local")):
-        return True
-    try:
-        ipaddress.ip_address(name)
-    except ValueError:
-        return False
-    return True
-
-
 def make_server(
     root: Path,
     *,
@@ -427,12 +378,7 @@ def make_server(
     reload_cards: Callable[[], dict[str, list[dict]]] | None = None,
     watch_paths: list[Path] | None = None,
 ) -> ThreadingHTTPServer:
-    """A server for ``root`` that records verdicts and coordinates live agent review.
-
-    Refuses any address that is not private: the page shows the licensed Specification.
-    """
-    if not is_private_host(host):
-        raise ValueError(f"{host} is not a private address (loopback, LAN or Tailscale)")
+    """A server for ``root`` that records verdicts and coordinates live agent review."""
     state = _LiveState(watch_paths=watch_paths)
     handler = partial(
         _ReviewHandler,
@@ -440,7 +386,6 @@ def make_server(
         tabs={t.id: t for t in tabs},
         lock=threading.Lock(),
         state=state,
-        host=host,
         pdf=pdf,
         reload_cards=reload_cards,
     )

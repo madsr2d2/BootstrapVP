@@ -1,7 +1,7 @@
 """``bvp-review``: write the review page for Figures, Tables, formulas and text misses.
 
 The text misses are those ``bvp-convert`` found, so run it first. ``--serve`` serves the
-page on a private address and saves verdicts as they are made. ``out/review/index.html`` opened
+page, to other devices too, and saves verdicts as they are made. ``out/review/index.html`` opened
 from disk only shows them. ``--import`` loads verdicts from a file.
 """
 
@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import socket
 import sys
 import urllib.error
 import urllib.request
@@ -177,6 +178,21 @@ def _format_reject_event(event: dict) -> str:
     return "\n".join(lines)
 
 
+def addresses(host: str) -> list[str]:
+    """Where a server that listens on ``host`` can be opened: this machine, its network, Tailscale."""
+    if host != "0.0.0.0":
+        return [f"[{host}]" if ":" in host else host]
+    found = ["127.0.0.1"]
+    for towards in ("192.0.2.1", "100.100.100.100"):  # any outside address, and Tailscale's own
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
+            try:
+                probe.connect((towards, 9))  # picks the address to send from, and sends nothing
+            except OSError:
+                continue
+            found.append(probe.getsockname()[0])
+    return list(dict.fromkeys(found))
+
+
 def _unfinished(base: str) -> list[str]:
     """What the agent still has to check for the answers it recorded, as lines to print."""
     try:
@@ -222,7 +238,7 @@ def wait_main(argv: list[str] | None = None) -> int:
                 return 1
             event = json.loads(resp.read().decode())
     except urllib.error.URLError as error:
-        print(f"Could not reach review server at http://{args.host}:{args.port}/ ({error})", file=sys.stderr)
+        print(f"Could not reach review server at http://{args.host}:{args.port}/ ({error}). If it was started with --host, give the same here.", file=sys.stderr)
         return 2
 
     if event.get("event") == "done":
@@ -277,8 +293,8 @@ def main(argv: list[str] | None = None) -> int:
         "--chunks", type=Path, default=ws.chunks, help="chunks directory for citation text and boxes"
     )
     parser.add_argument("--import", dest="imported", type=Path, help="verdicts saved by the page")
-    parser.add_argument("--serve", action="store_true", help="serve for remote review (dev only)")
-    parser.add_argument("--host", default="127.0.0.1", help="a private address, never public")
+    parser.add_argument("--serve", action="store_true", help="serve the page, also to a phone or from a remote machine")
+    parser.add_argument("--host", default="0.0.0.0", help="the address to listen on (default: all of them)")
     parser.add_argument("--port", type=int, default=8765)
     args = parser.parse_args(args_list)
 
@@ -467,7 +483,10 @@ def main(argv: list[str] | None = None) -> int:
                 args.requirements,
             ],
         )
-        print(f"Serving on http://{args.host}:{args.port}/ (Ctrl-C to stop)", flush=True)
+        print("Serving (Ctrl-C to stop). Open one of:")
+        for address in addresses(args.host):
+            print(f"  http://{address}:{args.port}/")
+        print("There is no login: whoever can reach the port can read the text and change the review.", flush=True)
         try:
             server.serve_forever()
         except KeyboardInterrupt:

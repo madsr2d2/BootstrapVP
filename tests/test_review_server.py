@@ -17,9 +17,9 @@ from bvp.conversion.table_review import fingerprint as table_fingerprint
 from bvp.conversion.table_review import load_table_verdicts
 from bvp.conversion.text_review import load_miss_verdicts
 from bvp.conversion.traceability import Miss
-from bvp.review.cli import import_saved
+from bvp.review.cli import addresses, import_saved
 from bvp.review.tabs import figure_tab, miss_tab, table_tab
-from bvp.review.server import is_private_host, make_server
+from bvp.review.server import make_server
 
 FIGURE = RegisteredFigure(
     number=9,
@@ -128,15 +128,31 @@ def test_a_drawn_box_with_the_wrong_fingerprint_or_shape_is_refused(server):
     assert load_verdicts(path) == {}
 
 
-@pytest.mark.parametrize("host", ["0.0.0.0", "8.8.8.8", "::"])
-def test_the_server_refuses_to_listen_on_an_open_or_public_address(tmp_path, host):
-    with pytest.raises(ValueError, match="private"):
-        make_server(tmp_path, tabs=[], host=host, port=0)
+def test_by_default_the_page_opens_at_this_machine_and_from_outside():
+    found = addresses("0.0.0.0")
+
+    assert found[0] == "127.0.0.1" and len(found) == len(set(found))
+    assert "0.0.0.0" not in found
 
 
-@pytest.mark.parametrize("host", ["127.0.0.1", "192.168.8.100", "100.95.207.52"])
-def test_loopback_lan_and_tailscale_addresses_count_as_private(host):
-    assert is_private_host(host)
+def test_a_given_address_is_the_only_one_shown():
+    assert addresses("192.168.8.100") == ["192.168.8.100"]
+
+
+def test_a_server_on_all_addresses_is_found_on_this_machine_under_any_name(tmp_path):
+    (tmp_path / "index.html").write_text("the page")
+    httpd = make_server(tmp_path, tabs=[], host="0.0.0.0", port=0)
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    try:
+        for name in ("127.0.0.1", "review.example"):  # the second as behind a proxy
+            request = urllib.request.Request(
+                f"http://127.0.0.1:{httpd.server_address[1]}/", headers={"Host": name}
+            )
+            with urllib.request.urlopen(request) as response:
+                assert response.read() == b"the page"
+    finally:
+        httpd.shutdown()
+        httpd.server_close()
 
 
 def test_a_tables_right_cells_are_saved_and_listed_apart_from_the_figures(server):
@@ -218,24 +234,6 @@ def test_a_waiter_that_hung_up_does_not_take_the_next_event(server):
     assert post(f"{url}/api/reject", {"tab": "figures", "key": "9"}) == 200
     with urllib.request.urlopen(f"{url}/api/next-event?timeout=3") as response:
         assert response.status == 200 and json.loads(response.read())["key"] == "9"
-
-
-@pytest.mark.parametrize(
-    ("host", "status"),
-    [
-        ("evil.example", 403), ("evil.example:8765", 403), ("ts.net.evil.example", 403), ("[bad", 403),
-        ("127.0.0.1:8765", 200), ("100.64.1.2", 200), ("[::1]:8765", 200), ("localhost:8765", 200),
-        ("laptop", 200), ("laptop.tail1.ts.net", 200), ("laptop.local", 200),
-    ],
-)  # fmt: skip
-def test_a_name_another_site_could_point_here_is_refused(server, host, status):
-    url, _ = server
-    request = urllib.request.Request(f"{url}/index.html", headers={"Host": host})
-    try:
-        with urllib.request.urlopen(request) as response:
-            assert response.status == status
-    except urllib.error.HTTPError as error:
-        assert error.code == status
 
 
 def test_another_web_site_may_not_post(server):

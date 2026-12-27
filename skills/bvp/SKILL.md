@@ -27,7 +27,7 @@ Use `bvp --help` (and `bvp <command> --help`) as the live reference rather than 
    - `bvp profile check <pdf> bvp/profiles/<name>.toml` — **pause for the user to review the drafted TOML before converting**.
    - `bvp convert --pdf <pdf> --specification-profile bvp/profiles/<name>.toml`
 2. **Stage 1 text check** (only if needed): Figures, Tables and formulas are checked later, on Requirement cards (ADR 0017). If `bvp convert` reports numbering faults or `bvp bundle` refuses Clauses for unexplained text misses:
-   - Start `bvp review --serve` in the background (add `--host <private-ip>` only when prototyping from a phone) and give the user `http://127.0.0.1:8765/#texts`.
+   - Start `bvp review --serve` in the background and give the user `http://127.0.0.1:8765/#texts`. On a phone or another computer, use one of the other addresses it prints.
    - Run `bvp review wait`; on **💬 Discuss with agent** on a Text miss, discuss in chat and loop back to `bvp review wait`.
    - When the user clicks **Finish review** or **Pause review**, re-run `bvp convert` to apply the explanations.
 3. **Derive & join Requirements**:
