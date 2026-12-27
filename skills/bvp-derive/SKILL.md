@@ -25,7 +25,9 @@ Done when you know the numbers of the Chunks to derive.
 
 Agree the token caps with the user before the first call: one for each Chunk, and one for the join. A Chunk of 15,000 characters with five Figures takes 55,000 to 90,000 tokens.
 
-Done when the user has approved the Chunks and the caps.
+Unclear points are decided, not asked, and each decision is recorded as an assumption. How to decide the usual kinds is set by the user in `bvp/policies.md` (`specs/policies.md` in the BootstrapVP repo). If there is none, set it with them first, as Step 3 of the `bootstrap-pv` skill says. A changed policy changes every prompt, so all is derived anew.
+
+Done when the user has approved the Chunks, the caps and the policies.
 
 ## 3. Derive
 
@@ -47,7 +49,7 @@ Done when every Chunk has an `answer.json` and a `report.md` in `bvp/out/derive/
 bvp join <numbers, or all> --cap <tokens>
 ```
 
-It stops, goes on and keeps replies as `bvp derive` does. Chunks are matched together, up to 100 Requirements at a time (`--at-once`), so a Chunk added or derived anew changes its whole fold and those after it: derive all you want first, then join. To see how much the order decides, join once more from last to first, with a cap of its own:
+It stops, goes on and keeps replies as `bvp derive` does. Where Requirements of two Chunks contradict each other, a repair decides it from the text of both and records an assumption. Chunks are matched together, up to 100 Requirements at a time (`--at-once`), so a Chunk added or derived anew changes its whole fold and those after it: derive all you want first, then join. To see how much the order decides, join once more from last to first, with a cap of its own:
 
 ```sh
 bvp join <the same numbers> --cap <tokens> --reverse --against bvp/out/join
@@ -65,4 +67,4 @@ Done when `bvp ground` has written the joined set, and every `binding` finding i
 
 ## 5. Report
 
-Give the counts the scripts print: Requirements, black box, Permissions, open questions, findings left and rejected, merges and covered Requirements, matches not carried out, tokens, and the agreement of the two orders if both ran. Point the user to `bvp/local/requirements.toml` for the Requirements, Permissions and open questions, and to `bvp/out/join/report.md` for what the run rejected, refused, answered and merged. `bvp/out/join/made-of.json` names the originals of each Requirement, so that a merge can be undone.
+Give the counts the scripts print: Requirements, black box, Permissions, assumptions, open questions, findings left and rejected, merges and covered Requirements, matches not carried out, tokens, and the agreement of the two orders if both ran. Point the user to `bvp/local/requirements.toml` for the Requirements, Permissions, assumptions and open questions, and to `bvp/out/join/report.md` for what the run rejected, refused, answered and merged. `bvp/out/join/made-of.json` names the originals of each Requirement, so that a merge can be undone.

@@ -19,7 +19,9 @@ from bvp.conversion.specification_profile import figure_order
 from bvp.conversion.table_registry import RegisteredTable
 from bvp.conversion.traceability import Miss
 from bvp.mining.requirements import (
+    DECIDED_OTHERWISE,
     Requirement,
+    RequirementsFile,
     Scope,
     Status,
     read_requirements,
@@ -142,13 +144,23 @@ class QuestionVerdict(BaseModel):
     accepted: bool = False
 
 
+class AssumptionVerdict(BaseModel):
+    """A human's decision on an Assumption, saved directly into ``requirements.toml``."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    assumption: str
+    overturned: str = ""
+    """The reading to take instead; empty restores the Assumption."""
+
+
 CHANGED = "it changed since this page was made; reload"
 
 
-def _judges(verdict: RequirementVerdict, requirement: Requirement) -> bool:
-    """Whether ``verdict`` was given on this Requirement as it stands now. Its ID alone does not
-    tell: deleting one gives its number to the next."""
-    return verdict.id == requirement.id and verdict.fingerprint in (None, requirement.fingerprint)
+def _judges(verdict: RequirementVerdict, requirement: Requirement, file: RequirementsFile) -> bool:
+    """Whether ``verdict`` was given on this Requirement, and what it assumes, as they stand now.
+    Its ID alone does not tell: deleting one gives its number to the next."""
+    return verdict.id == requirement.id and verdict.fingerprint in (None, file.fingerprint(requirement))
 
 
 def requirement_tab(
@@ -185,16 +197,23 @@ def requirement_tab(
         ]
 
     def is_current(verdict: RequirementVerdict) -> bool:
-        return any(_judges(verdict, r) for r in read_requirements(path).requirement)
+        file = read_requirements(path)
+        return any(_judges(verdict, r, file) for r in file.requirement)
 
     def record(verdict: RequirementVerdict) -> None:
         with requirements_lock(path):
             file = read_requirements(path)
             for index, requirement in enumerate(file.requirement):
-                if _judges(verdict, requirement):  # an agent may have edited it just now
+                if _judges(verdict, requirement, file):  # an agent may have edited it just now
                     updates: dict[str, object] = {}
                     accepting = verdict.status == "accepted" and requirement.status != "accepted"
-                    if accepting and unverified_sources and (left := unverified_sources(requirement.cites)):
+                    if accepting and DECIDED_OTHERWISE in requirement.review_note:
+                        raise RefusedVerdict(
+                            f"{requirement.id} does not follow your decision on its assumption yet: "
+                            "have the agent revise it first."
+                        )
+                    cites = [*requirement.cites, *(c for a in file.assumed(requirement.id) for c in a.cites)]
+                    if accepting and unverified_sources and (left := unverified_sources(list(dict.fromkeys(cites)))):
                         raise RefusedVerdict(
                             f"{requirement.id} cites sources not verified yet: {', '.join(left)}. "
                             "Verify them on its card first."
@@ -253,6 +272,48 @@ def requirement_tab(
         record=record,
         import_saved=import_saved,
         own_field="review_note",
+    )
+
+
+def assumption_tab(path: Path) -> ReviewTab[AssumptionVerdict]:
+    """Overturn or restore Assumptions, on the cards of the Requirements that rest on them. Those
+    then wait to be revised."""
+
+    def is_current(verdict: AssumptionVerdict) -> bool:
+        return any(a.assumption == verdict.assumption for a in read_requirements(path).assumption)
+
+    def record(verdict: AssumptionVerdict) -> None:
+        with requirements_lock(path):
+            file = read_requirements(path)
+            found = next((a for a in file.assumption if a.assumption == verdict.assumption), None)
+            if found is None:
+                raise RefusedVerdict(CHANGED)
+            file.overturn(found, verdict.overturned)
+            write_requirements(path, file)
+
+    def import_saved(entries: list[dict]) -> tuple[list[str], list[str]]:
+        imported, skipped = [], []
+        for entry in entries:
+            verdict = AssumptionVerdict.model_validate(entry)
+            try:
+                record(verdict)
+                imported.append(verdict.assumption[:40])
+            except RefusedVerdict:
+                skipped.append(verdict.assumption[:40])
+        return imported, skipped
+
+    return ReviewTab(
+        id="assumptions",
+        parse=AssumptionVerdict.model_validate_json,
+        is_current=is_current,
+        load=lambda: [
+            AssumptionVerdict(assumption=a.assumption, overturned=a.overturned)
+            for a in read_requirements(path).assumption
+            if a.overturned
+        ],
+        record=record,
+        import_saved=import_saved,
+        own_field="overturned",
     )
 
 

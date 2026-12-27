@@ -9,7 +9,7 @@ Read everything first. Find the verification objectives the authors are specifyi
 - is one behaviour that one checker can judge.
 - states the whole rule, with every condition, exception and limit.
 - has the strength its sentences give it, by the vocabulary supplied with the chunk.
-- says only what the chunk says. Where the chunk is unclear or contradicts itself, write a question instead of deciding.
+- says only what the chunk says. Where the chunk is unclear or contradicts itself, decide and record the decision as an assumption.
 
 Cite what each Requirement rests on: sentences, Tables and Figures. Tables and Figures state mandatory behaviour as much as sentences do, also those the chunk refers to elsewhere. One captioned as an example shows a rule at work: cite it beside the rule, never alone. A statement of another strength gets a Requirement of its own.
 
@@ -59,15 +59,28 @@ Settle the Requirement set in your thinking before writing the JSON:
 4. `requirements`: write one Requirement for each planned checker, in printed order.
 5. `uncited`: list every numbered sentence that no Requirement or permission cites, each with the reason in a few words. Include lead-ins, labels, list items and other fragments too; a short reason such as "list item" or "label" is enough for a fragment that states no obligation. A sentence that limits what a design does needs a Requirement, also when it has none of the binding words; cite it under the Requirement whose checker judges it rather than creating a new checker when it is a case of that checker's rule. A sentence with `may` that grants a bare permission belongs in `permissions`; if it grants nothing a design can fail, list it under `uncited` with the reason. Never leave a numbered sentence uncited without a reason.
 
+## Assumptions
+
+Where the chunk is unclear, decide, write the Requirement by your decision, and record it in `assumptions` (see Shared rules). Typical cases: the event or time a rule is judged at is not defined; it is unclear whether something is optional; the reaction to illegal input or configuration is not given; a rule covers one case and the text is silent on the case beside it; two passages conflict. Writing that a case has no limit, or leaving it out of the rule, is a decision too.
+
+- **One decision per assumption**, linked to every Requirement that rests on it. The same decision for several Requirements is one assumption, not several.
+- `assumption`: the reading as a statement the checker can be built from, in one or two sentences. `alternative`: the best other reading, stated just as concretely, not "the text could be read otherwise". `why`: what in the text or which project policy decides it, in one or two sentences.
+- `from`: the sentences, Tables and Figures on both sides of the decision.
+- If your reading leaves nothing to check, link the Requirement whose checker a reader would expect to check it.
+- An ordinary reading of clear text is no assumption. Record one only where a careful engineer could build a different checker from the same text, and the two would judge some design differently.
+
+For the door: the text says it closes "within 5 s of a request" and does not say what counts as closed. Assumption: "The door counts as closed when the position sensor reports closed." Alternative: "It counts as closed when the lock engages."
+
 ## Open questions
 
-Write an entry in `questions` only when an ambiguity, contradiction, or missing detail prevents writing a sharp checker without guessing:
+Write an entry in `questions` only where the rule itself cannot be written from the text by any reading, because it depends on the scope of the project or on a document that is not given. Name in `context` what is missing. Most chunks have none.
 
-- **One decision per question** — never bundle two unrelated questions together, never write a bare observation ("X is not specified") without asking what decision is needed, and never write two questions that ask the same decision; put every sentence that raises one ambiguity in that question's `from`.
-- **Write for a human engineer:** do **not** put raw sentence IDs (like `6.4.1-3..6.4.1-6`) inside `question` or `context` — put those in `from`. Refer to Clauses, Tables, and Figures by readable name (e.g. "Clause 6.4.1 vs Figure 3").
-- **Split `question` and `context`:**
-  - `question`: one short, scannable question naming the concrete decision and options (e.g. *"Should verification treat time-stamping as mandatory, optional, or out of scope?"*).
-  - `context`: 1–2 plain sentences stating what conflicts or is missing in the spec (e.g. *"Clause 6.4.1 states the LLC sub-layer shall provide time-stamping, whereas Clause 6.2 treats it as optional (constant 0 when unsupported)."*).
+Do not ask what a design supports, which limits it chose, how it is configured, or what the testbench can see inside it: you write for every conforming design. "The lift may have a rear door" gives no question whether it has one, but a Requirement that holds where it has one.
+
+- **One decision per question**, with every sentence that raises it in `from`. Ask for the decision needed, never only observe that something is missing.
+- `question`: one short question naming the decision and its options (e.g. *"Which edition of the fire code sets the closing force: the national or the regional one?"*). `context`: 1–2 plain sentences.
+
+**Write assumptions and questions for a human engineer:** do **not** put raw sentence IDs (like `4.2-3`) or Requirement IDs in their text — those go in `from` and `requirements`. Refer to Clauses, Tables, and Figures by readable name (e.g. "Clause 4.2 vs Figure 3").
 
 ## Answer
 
@@ -77,5 +90,6 @@ Requirements count from R1, in the order of the list.
 
 {"requirements": [{"name": "...", "rule": "...", "strength": "...", "monitor": ["..."], "white_box_signals": ["..."], "trigger": "...", "coverage": ["..."], "from": ["4.2-1", "Table 2", "Figure 3"]}],
  "permissions": [{"permission": "...", "applies_to": "...", "requirements": ["R2"], "from": ["4.2-3"]}],
+ "assumptions": [{"assumption": "...", "alternative": "...", "why": "...", "requirements": ["R1"], "from": ["4.2-1", "4.3-2"]}],
  "uncited": [{"sentence": "4.2-9", "why": "..."}],
  "questions": [{"question": "...", "context": "...", "from": ["4.2-2"]}]}

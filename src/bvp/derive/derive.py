@@ -22,6 +22,8 @@ from bvp.derive.steps import (
     RequirementSet,
     Stopped,
     add_model_arguments,
+    add_policies_argument,
+    as_json,
     as_written,
     line,
     model_from,
@@ -50,6 +52,7 @@ class Derivation(RequirementSet):
         self.answer = self.model.ask("derive", self.markdown, chunk.figures, self.crops, needs="requirements")
         for place, requirement in enumerate(self.answer["requirements"], start=1):
             requirement["id"] = f"R{place}"
+        self.number_assumptions()
         self.unchecked = {r["id"] for r in self.answer["requirements"]}
         self.settle()
 
@@ -66,6 +69,7 @@ class Derivation(RequirementSet):
             self.markdown,
             "# Requirements", *(line(key, r) for key, r in as_written(grounded).items()),
             "# Permissions", *(json.dumps(p, ensure_ascii=False) for p in self.answer.get("permissions", [])),
+            "# Assumptions", *map(as_json, self.answer.get("assumptions", [])),
             "# Cited by none", *(f"{i}: {uncited.get(i, 'no reason given')}" for i in left),
         ]  # fmt: skip
         figures = self.chunks[0].figures
@@ -150,6 +154,7 @@ def main(argv: list[str] | None = None) -> int:
         help="Chunks to derive at once (default: %(default)s)",
     )
     add_model_arguments(parser)
+    add_policies_argument(parser, ws.policies)
     parser.add_argument("--chunks", type=Path, default=ws.chunks)
     parser.add_argument("--conversion", type=Path, default=ws.conversion)
     parser.add_argument("--out", type=Path, default=ws.derive)

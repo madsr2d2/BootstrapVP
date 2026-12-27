@@ -113,7 +113,7 @@ def status_command(argv: list[str] | None = None) -> int:
         f"{counts['rejected']} rejected, {counts['needs_review']} needs_review{scope_note}"
     )
     print(
-        f"Context:       {len(req_file.permission)} Permissions; "
+        f"Context:       {len(req_file.permission)} Permissions; {len(req_file.assumption)} assumptions; "
         f"{answered}/{len(req_file.question)} open questions answered"
     )
 

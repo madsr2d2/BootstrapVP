@@ -534,7 +534,9 @@ def requirement_cards(
             perms_by_req.setdefault(rid, []).append(entry)
 
     cards = []
-    for req in file.requirement:
+    # What was assumed needs the reviewer most, so those cards come first.
+    for req in sorted(file.requirement, key=lambda r: not any(not a.overturned for a in file.assumed(r.id))):
+        assumed = [(place, a) for place, a in enumerate(file.assumption, start=1) if req.id in a.requirements]
         citations = [
             cites_index.get(
                 cid,
@@ -546,7 +548,7 @@ def requirement_cards(
                     "boxes": [],
                 },
             )
-            for cid in req.cites
+            for cid in dict.fromkeys([*req.cites, *(c for _, a in assumed for c in a.cites)])
         ]
         current = {
             cited: entry["fingerprint"]
@@ -574,7 +576,7 @@ def requirement_cards(
         cards.append(
             {
                 "id": req.id,
-                "fingerprint": req.fingerprint,
+                "fingerprint": file.fingerprint(req),
                 "name": req.name,
                 "strength": req.strength,
                 "rule": req.rule,
@@ -586,7 +588,20 @@ def requirement_cards(
                 "pages": req.pages,
                 "citations": citations,
                 "permissions": perms_by_req.get(req.id, []),
+                "assumptions": [
+                    {
+                        "index": place,
+                        "assumption": a.assumption,
+                        "alternative": a.alternative,
+                        "why": a.why,
+                        "overturned": a.overturned,
+                        "from": a.cites,
+                        "shared_with": [i for i in a.requirements if i != req.id],
+                    }
+                    for place, a in assumed
+                ],
                 "status": req.status,
+                "review_note": req.review_note,
                 "scope": req.scope,
                 "scope_reason": req.scope_reason,
                 "source_fingerprints": req.source_fingerprints,

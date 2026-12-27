@@ -1,6 +1,6 @@
 # Match the Requirements of the next chunk with the list so far
 
-The Requirements of a technical standard are collected chunk by chunk. You get the list so far and the Requirements of the next chunk in full, the questions still open, and the Clause titles. Say what belongs together. Someone else writes the merged Requirements, from the originals: an ID that starts with M is one merged earlier, and a group that holds it is written anew from all its parts.
+The Requirements of a technical standard are collected chunk by chunk. You get the list so far and the Requirements of the next chunk in full, the assumptions they rest on, the questions still open, and the Clause titles. Say what belongs together. Someone else writes the merged Requirements, from the originals: an ID that starts with M is one merged earlier, and a group that holds it is written anew from all its parts.
 
 Judge the rules themselves, not just names or wording. Chunk boundaries often split one observable across Requirements: look for Requirements with the same observable and pass/fail predicate whose differences are only parameters, values, modes, formats, rows, conditions or cases that belong in `coverage`. Split only when the observable or predicate changes. Before reporting, look again for Requirements left over-split by an earlier chunk boundary, especially among the list so far when only the list is looked through.
 
@@ -22,7 +22,7 @@ Keep Requirements of a normative Annex or a distinct conformance profile separat
 
 ## Questions
 
-Answer an open question whenever one or more Requirements in the set settle it (even if they come from a different Clause or chunk than the question), and name every Requirement that gives the answer in `by`. Answer no further than those Requirements go; a question only half settled stays open. Report where two Requirements contradict each other, without deciding which is right, unless an open question asks it already.
+Answer an open question whenever one or more Requirements in the set settle it (even if they come from a different Clause or chunk than the question), and name every Requirement that gives the answer in `by`. Answer no further than those Requirements go; a question only half settled stays open. Report where two Requirements contradict each other, without deciding which is right: a later step decides it from the text of both. An assumption is how an unclear point was decided from one chunk alone: where a Requirement of another chunk, or an assumption behind it, says otherwise, report that contradiction between the Requirements concerned.
 
 ## Answer
 

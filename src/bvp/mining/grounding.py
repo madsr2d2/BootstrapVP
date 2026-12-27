@@ -20,6 +20,7 @@ from bvp.mining.chunks import Chunk, Evidence
 from bvp.mining.references import clause_label, find_references
 from bvp.mining.sources import clause_fingerprint, evidence_fingerprint
 from bvp.mining.requirements import (
+    DerivedAssumption,
     DerivedPermission,
     DerivedRequirement,
     GroundedRequirement,
@@ -160,8 +161,8 @@ class Citable:
 def ground(answer: dict[str, object], citable: Citable) -> tuple[GroundedSet, list[Finding]]:
     """What ``answer`` holds that is grounded, and every finding on it.
 
-    ``answer`` has the lists ``requirements``, ``permissions``, ``questions`` and ``uncited``. A
-    Requirement's key is its ``id``, or ``R<n>`` by its place in the list.
+    ``answer`` has the lists ``requirements``, ``permissions``, ``assumptions``, ``questions`` and
+    ``uncited``. A Requirement's key is its ``id``, or ``R<n>`` by its place in the list.
     """
     findings: list[Finding] = []
     grounded = GroundedSet()
@@ -192,6 +193,12 @@ def ground(answer: dict[str, object], citable: Citable) -> tuple[GroundedSet, li
             grounded.permissions.append(permission)
         except ValueError as error:
             findings.append(_refused(key, error))
+    for place, item in enumerate(_listed(answer, "assumptions"), start=1):
+        key = str(item["id"]) if isinstance(item, dict) and "id" in item else f"assumption {place}"
+        try:
+            _ground_assumption(key, DerivedAssumption.model_validate(item), grounded, citable, findings)
+        except ValueError as error:
+            findings.append(_refused(key, error))
     for place, item in enumerate(_listed(answer, "questions"), start=1):
         try:
             question = OpenQuestion.model_validate(item)
@@ -212,6 +219,32 @@ def ground(answer: dict[str, object], citable: Citable) -> tuple[GroundedSet, li
     for requirement in grounded.requirements:
         findings += _disagrees(requirement, grounded, citable)
     return grounded, findings
+
+
+def _ground_assumption(
+    key: str, assumption: DerivedAssumption, grounded: GroundedSet, citable: Citable, findings: list[Finding]
+) -> None:
+    """Keep ``assumption`` where a reviewer sees it: with the Requirements that rest on it, or as an
+    open question if there are none. It is never dropped for what it cites or names."""
+    cites = {r.key: r.requirement.cites for r in grounded.requirements}
+    for unknown in [i for i in assumption.requirements if i not in cites]:
+        findings.append(Finding(kind="citation", about=key, message=f"{unknown} taken off: it is not kept"))
+    assumption.requirements = [i for i in dict.fromkeys(assumption.requirements) if i in cites]
+    _take_off(assumption.cites, key, citable, findings)
+    if not any(map(citable.holds, assumption.cites)):
+        assumption.cites = list(dict.fromkeys(c for i in assumption.requirements for c in cites[i]))
+    if assumption.requirements:
+        grounded.assumptions.append(assumption)
+    elif assumption.cites:
+        grounded.questions.append(
+            OpenQuestion(
+                question=f"No Requirement rests on this assumption. Is it right? {assumption.assumption}",
+                context=f"{assumption.why} The other reading: {assumption.alternative}",
+                cites=assumption.cites,
+            )
+        )
+    else:
+        raise ValueError("it names no Requirement that is kept, and cites nothing in these Chunks")
 
 
 def _listed(answer: dict[str, object], name: str) -> list[object]:

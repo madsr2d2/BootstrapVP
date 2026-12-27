@@ -33,12 +33,15 @@ Use `bvp --help` (and `bvp <command> --help`) as the live reference rather than 
 3. **Derive & join Requirements**:
    - Run `bvp select --cap <tokens>`, agreed with the user. Show the proposed roles and every `Look at` line, correct `bvp/out/select/selection.toml` as they say, and run `bvp select --approve` only once they approve (ADR 0019).
    - Run `bvp bundle && bvp chunks`.
+   - Before the first call, set the project policies in `bvp/policies.md` with the user: see Step 3 of `/bootstrap-pv`.
    - Use `bvp derive`, `bvp join`, and `bvp ground` (see `bvp-derive` skill). All derivation commands support `--harness <claude|agy|gemini|opencode|command>`, `--model`, and `--step-model`.
 4. **Stage 2 human gate (Questions & Requirements live review)**:
    - Start `bvp review --serve` in the background and give the user `http://127.0.0.1:8765/#questions` (resolve **Questions** first, then **Requirements**).
    - Run `bvp review wait`. Clicking **✓ Accept** in the browser saves directly into `bvp/local/requirements.toml` and advances to the next item.
    - Only Questions and Requirements have tabs. A cited Figure, Table or formula not checked yet shows *to verify*; clicking it opens its review beside the card (**✓ Verify source**, **💬 Discuss**). The card cannot be accepted until it is verified. Uncited sources are never reviewed.
    - A `DISCUSS` event on a Figure, Table or Formula from a card: discuss, then apply any proposal via `bvp review update table|formula ...`. After any source correction, run `bvp convert && bvp bundle && bvp chunks && bvp ground bvp/out/join/answer.json --of all`: Requirements citing a changed source reopen, and the output names the Chunks to derive again.
+   - **Assumptions** stand on the cards of the Requirements that rest on them, and those cards come first. Accepting the card accepts the assumption. **Use the other reading** overturns it: every Requirement that rests on it then needs revision, and cannot be accepted before that. For any other reading the user clicks **💬 Discuss with agent**: record what you agree with `bvp review update assumption --index <N> --overturn "..."` (its card shows `A<N>`). An `OVERTURNED` event means the user did it on the page: do not discuss it. After either, edit each Requirement that rests on it to follow the reading in its review note, or run `bvp revise` with a cap agreed with the user.
+   - If you decide an unclear point yourself while editing, never leave it silent: `bvp review update assumption --json '{"assumption": "...", "alternative": "...", "why": "...", "requirements": ["R4"], "from": ["4.2-1"]}'`. `--index <N>` with `--json` changes one, `--restore` takes back an overturning, `--remove` is for a point the text settles after all.
    - When the user clicks **💬 Discuss with agent** on a Question or Requirement, `bvp review wait` prints the item and exits:
      - Prompt the user for what is wrong and discuss until aligned in chat.
      - **When resolving a Question:** the user never edits; you do, from the discussion. Once the answer is agreed, record it: `bvp review update question --index <N> --answer "..."`. It prints the Requirements that cite the same passages. In the same turn, without asking again, carry the answer through:
@@ -55,9 +58,9 @@ Use `bvp --help` (and `bvp <command> --help`) as the live reference rather than 
          `bvp review update requirement <ID> --reject --reason "..."`
        - Add a new grounded Requirement (renumbers `R1..RN` while unfrozen; uses `R{last_number+1}` once frozen):
          `bvp review update add --json '{"name": "...", "rule": "...", ...}'`
-       - Merge Requirements (rewires Permissions, grounds merged text, renumbers while unfrozen):
+       - Merge Requirements (rewires Permissions and assumptions, grounds merged text, renumbers while unfrozen):
          `bvp review update merge <KEEP_ID> <DROP_ID...> --json '{"rule": "...", ...}'`
-       - Delete a Requirement (prunes Permissions, renumbers while unfrozen):
+       - Delete a Requirement (prunes Permissions and assumptions, renumbers while unfrozen):
          `bvp review update delete <ID>`
        - Mark Requirement(s) in/out of scope without touching `status`:
          `bvp review update scope <ID...> --out-of-scope --reason "..."` (or `--in-scope`)

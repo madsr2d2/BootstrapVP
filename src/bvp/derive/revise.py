@@ -21,6 +21,7 @@ from bvp.derive.steps import (
     RequirementSet,
     Stopped,
     add_model_arguments,
+    add_policies_argument,
     model_from,
     parse_model_arguments,
 )
@@ -30,6 +31,8 @@ from bvp.mining.chunks import Chunk
 from bvp.mining.grounding import Citable, Finding, ground
 from bvp.mining.references import clause_label
 from bvp.mining.requirements import (
+    Assumption,
+    GroundedSet,
     KeptQuestion,
     Permission,
     Requirement,
@@ -54,7 +57,7 @@ class Revision(RequirementSet):
 
     def by_code(self, found: Iterable[Finding]) -> list[dict]:
         """Only on what changed: the rest was settled before."""
-        return super().by_code(f for f in found if f.about in self.unchecked)
+        return super().by_code(f for f in found if f.about in self.unchecked or self.is_assumption(f.about))
 
     def judged_elsewhere(self, label: str) -> bool:
         return label in {clause_label(i) for i in self.citable.clause_ids}
@@ -86,6 +89,15 @@ def _handed_in(file: RequirementsFile) -> dict:
     return {
         "requirements": [{"id": r.id} | r.model_dump(by_alias=True, exclude=review) for r in file.requirement],
         "permissions": [p.model_dump(by_alias=True) for p in file.permission],
+        "assumptions": [
+            {
+                "id": f"A{place}", "assumption": a.reading,
+                "alternative": a.assumption if a.overturned else a.alternative,
+                "why": "The reviewer decided it." if a.overturned else a.why,
+                "requirements": list(a.requirements), "from": list(a.cites),
+            }
+            for place, a in enumerate(file.assumption, start=1)
+        ],
         "questions": [q.model_dump(by_alias=True, include={"question", "context", "cites"}) for q in file.question],
         "uncited": [u.model_dump() for u in file.uncited],
     }
@@ -167,6 +179,10 @@ def _merge(req_file: RequirementsFile, revision: Revision) -> None:
         for p in req_file.permission
         if p.permission in handed_in - {g.permission for g in grounded.permissions}
     ]
+    with req_file.reopening_assumed() as reopened:
+        _merge_assumptions(req_file, revision, grounded, id_map)
+    for rid in reopened:
+        print(f"{rid}: what it assumes changed, to review again")
     for question in req_file.question:
         question.rename({r.id: r.id for r in req_file.requirement})
         question.reopen(
@@ -179,6 +195,31 @@ def _merge(req_file: RequirementsFile, revision: Revision) -> None:
             existing_questions.add(q.question)
 
 
+def _merge_assumptions(
+    req_file: RequirementsFile, revision: Revision, grounded: GroundedSet, id_map: dict[str, str]
+) -> None:
+    """Take in the revised Assumptions. One a human overturned stays as they decided it."""
+    before = {a["id"]: (old, a) for a, old in zip(_handed_in(req_file)["assumptions"], req_file.assumption, strict=True)}
+    answered = {a["assumption"]: a.get("id") for a in revision.answer["assumptions"] if "assumption" in a}
+    now: list[Assumption] = []
+    kept: set[str] = set()
+    for new in grounded.assumptions:
+        old, handed_in = before.get(answered.get(new.assumption) or "", (None, None))
+        links = list(dict.fromkeys(id_map[i] for i in new.requirements if i in id_map))
+        same = handed_in is not None and all(
+            getattr(new, name) == handed_in[name] for name in ("assumption", "alternative", "why")
+        )
+        if old and (old.overturned or same):
+            now.append(old.model_copy(update={"requirements": links}))
+        else:
+            now.append(Assumption(**new.model_dump(exclude={"requirements"}), requirements=links))
+        if old:
+            kept.add(answered[new.assumption] or "")
+    now += [old for name, (old, _) in before.items() if old.overturned and name not in kept]
+    req_file.assumption = now
+    req_file.rename_assumed({r.id: r.id for r in req_file.requirement})
+
+
 def main(argv: list[str] | None = None) -> int:
     ws = resolve_workspace()
     parser = argparse.ArgumentParser(
@@ -188,6 +229,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("--cap", type=int, required=True, help="tokens this revision pass may take")
     add_model_arguments(parser)
+    add_policies_argument(parser, ws.policies)
     parser.add_argument("--requirements", type=Path, default=ws.requirements)
     parser.add_argument("--chunks", type=Path, default=ws.chunks)
     parser.add_argument("--conversion", type=Path, default=ws.conversion)

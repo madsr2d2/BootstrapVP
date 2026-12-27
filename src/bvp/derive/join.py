@@ -27,6 +27,7 @@ from bvp.derive.steps import (
     RequirementSet,
     Stopped,
     add_model_arguments,
+    add_policies_argument,
     as_written,
     model_from,
     parse_model_arguments,
@@ -145,6 +146,11 @@ class Join(RequirementSet):
             written = permission.model_dump(by_alias=True)
             written["requirements"] = [f"{number}/{key}" for key in permission.requirements]
             self.answer["permissions"].append(written)
+        for assumption in grounded.assumptions:
+            written = assumption.model_dump(by_alias=True)
+            written["requirements"] = [f"{number}/{key}" for key in assumption.requirements]
+            self.answer["assumptions"].append(written)
+        self.number_assumptions()
         for question in grounded.questions:
             self._question(question.model_dump(by_alias=True))
         self.answer["uncited"] += [u.model_dump() for u in grounded.uncited]
@@ -171,6 +177,9 @@ class Join(RequirementSet):
             "# Clause titles", *(f"{c.clause_id} {c.title}" for chunk in self.chunks for c in chunk.clauses),
             "\n# The list so far", *(json.dumps(r, ensure_ascii=False) for r in listed),
             "\n# Requirements of the next chunk", *(json.dumps(r, ensure_ascii=False) for r in new),
+            "\n# Assumptions", *(
+                f"{', '.join(a['requirements'])}: {a['assumption']}" for a in self.answer["assumptions"]
+            ),
             "\n# Open questions", *(f"{q['id']}: {q['question']}" for q in self.answer["questions"]),
         ]  # fmt: skip
         matched = self.model.ask("match", "\n".join(asked))
@@ -178,10 +187,10 @@ class Join(RequirementSet):
         self._cover(matched.get("covered", []))
         for found in matched.get("contradictions", []):
             between = self._holders(found["between"])
-            cites = [i for key in between for i in self._by_id()[key]["from"]]
-            if cites:
-                question = f"{', '.join(between)} contradict each other: {found['what']}"
-                self._question({"question": question, "from": list(dict.fromkeys(cites))})
+            if between:  # a repair decides it, with the text of both sides
+                self.conflicts.append(
+                    {"id": between[0], "kind": "conflict", "between": between, "fix": found["what"]}
+                )
         self._answers(matched.get("answered", []))
         self.settle()
         self._take_in_repairs()
@@ -369,9 +378,9 @@ class Join(RequirementSet):
         self.unchecked = (self.unchecked - set(names)) | set(by)
         for name in names:
             del self.made[name]
-        for permission in self.answer["permissions"]:
-            named = [i for old in permission["requirements"] for i in (by if old in names else [old])]
-            permission["requirements"] = list(dict.fromkeys(named))
+        for item in [*self.answer["permissions"], *self.answer["assumptions"]]:
+            named = [i for old in item["requirements"] for i in (by if old in names else [old])]
+            item["requirements"] = list(dict.fromkeys(named))
 
     def _take_in_repairs(self) -> None:
         """Keep up with what a repair changed, removed or added."""
@@ -391,7 +400,7 @@ class Join(RequirementSet):
 
     def by_code(self, found: Iterable[Finding]) -> list[dict]:
         """Only on what changed: the rest was settled when its Chunk was derived."""
-        return super().by_code(f for f in found if f.about in self.unchecked)
+        return super().by_code(f for f in found if f.about in self.unchecked or self.is_assumption(f.about))
 
     def _lost_numbers(self) -> Iterable[str]:
         """Numbers of its parts that a merged Requirement has not. For the reviewer: the
@@ -460,7 +469,10 @@ class Join(RequirementSet):
         self.answer["questions"] = consolidate_questions(self.answer.get("questions", []))
 
     def write(self, title: str, out: Path) -> None:
-        in_work = self.answer["questions"]
+        in_work, assumed = self.answer["questions"], self.answer["assumptions"]
+        self.answer["assumptions"] = [
+            a | {k: self._by_name(a[k]) for k in ("assumption", "alternative", "why") if k in a} for a in assumed
+        ]
         self.answer["questions"] = [q | {"question": self._by_name(q["question"])} for q in in_work]
         requirements = self._by_id()
         self.report(title, out, [
@@ -476,7 +488,7 @@ class Join(RequirementSet):
             ("Numbers a merge may have lost", list(self._lost_numbers())),
             ("Matches not carried out", [self._by_name(why) for why in self.refused]),
         ])  # fmt: skip
-        self.answer["questions"] = in_work
+        self.answer["questions"], self.answer["assumptions"] = in_work, assumed
         record = {
             "made": {i: {"of": m.of, "covers": m.covers} for i, m in self.made.items()},
             "parts": self.parts,
@@ -536,6 +548,7 @@ def main(argv: list[str] | None = None) -> int:
     )  # fmt: skip
     parser.add_argument("--against", type=Path, help="another join to compare the result with")
     add_model_arguments(parser)
+    add_policies_argument(parser, ws.policies)
     parser.add_argument(
         "--batch-write", type=int, default=6, metavar="GROUPS",
         help="write up to this many merge groups in one call (default %(default)s)",
@@ -582,7 +595,7 @@ def main(argv: list[str] | None = None) -> int:
     join = Join(
         chunks=[], crops=args.chunk_files, citable=Citable([], vocabulary), vocabulary=vocabulary,
         model=model_from(args, out),
-        answer={"requirements": [], "permissions": [], "questions": [], "uncited": []},
+        answer={"requirements": [], "permissions": [], "assumptions": [], "questions": [], "uncited": []},
         batch_write=args.batch_write,
         workers=args.workers,
     )  # fmt: skip

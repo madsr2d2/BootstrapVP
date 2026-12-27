@@ -10,7 +10,7 @@ from bvp.conversion.specification_profile import record_specification_profile
 from bvp.mining.bundles import BundleBlock, BundleClause, ClauseBundle
 from bvp.mining.chunks_cli import main as write_chunks
 from bvp.mining.render import write_bundles
-from fake_claude import FakeClaude, derived, requirement
+from fake_claude import FakeClaude, derived, repair, requirement
 from specification_profiles import ISO
 
 DOORS = {
@@ -245,8 +245,45 @@ def test_an_answer_closes_a_question_only_if_the_text_settles_it(skill, verdict,
     assert ("How fast is the rear door? **7 s.**" in skill.report()) == closed
 
 
-def test_a_contradiction_becomes_an_open_question(skill):
-    done = skill.run(match(contradictions=[{"between": ["001/R1", "002/R1"], "what": "5 s or 7 s."}]))
+CONFLICT = match(contradictions=[{"between": ["001/R1", "002/R1"], "what": "5 s or 7 s."}])
+SLOWEST = {
+    "assumption": "Every door has 7 s.", "alternative": "The front door has 5 s.", "why": "It is the later Clause.",
+    "requirements": ["001/R1", "002/R1"], "from": ["1-1", "2-1"],
+}  # fmt: skip
+
+
+def test_a_contradiction_is_decided_with_the_text_of_both_sides_and_recorded(skill):
+    changed = named("Front", "1-1", id="001/R1", rule="The front door closes in 7 s.")
+    done = skill.run(CONFLICT, repair(changed, assumptions=[SLOWEST]), verdicts("001/R1", "002/R1"))
+    assert done.returncode == 0, done.stderr
+    assert skill.steps() == ["Match", "Repair", "Compare"]
+    assert "[1-1]" in skill.text(2) and "[2-1]" in skill.text(2) and '"kind": "conflict"' in skill.text(2)
+    assert "Every door has 7 s." in skill.text(3).split("# Assumptions")[1]
+    assert skill.answer()["assumptions"] == [SLOWEST | {"id": "A1"}]
+    assert skill.joined()["001/R1"]["rule"] == "The front door closes in 7 s."
+    assert len(skill.answer()["questions"]) == 1  # the one its Chunk asked
+
+
+def test_a_rejected_contradiction_is_reported(skill):
+    done = skill.run(CONFLICT, repair(accept=False))
+    assert done.returncode == 0, done.stderr
+    assert "5 s or 7 s. **Rejected:** Because." in skill.report()
+    assert len(skill.answer()["questions"]) == 1
+
+
+def test_an_assumption_follows_its_requirement_into_a_merge_and_names_no_working_id(skill):
+    [path] = (skill.root / "derive").glob("002-*/answer.json")
+    assumed = SLOWEST | {"requirements": ["R1"], "from": ["2-1"], "why": "As 002/R1 has it."}
+    path.write_text(json.dumps(ANSWERS["2"] | {"assumptions": [assumed]}))
+    done = skill.run(match(["001/R1", "002/R1"]), BOTH, verdicts("M1"))
+    assert done.returncode == 0, done.stderr
+    assert "002/R1: Every door has 7 s." in skill.text(1)
+    [kept] = skill.answer()["assumptions"]
+    assert kept["requirements"] == ["M1"] and kept["why"] == 'As "Rear" has it.'
+
+
+def test_a_contradiction_a_repair_passes_over_becomes_an_open_question(skill):
+    done = skill.run(CONFLICT, repair())
     assert done.returncode == 0, done.stderr
     question = skill.answer()["questions"][-1]
     assert question["question"] == '"Front", "Rear" contradict each other: 5 s or 7 s.'
@@ -266,7 +303,7 @@ def test_a_later_merge_is_written_from_the_originals_and_the_whole_list_is_looke
     assert '"001/R1"' in skill.text(5) and '"002/R1"' in skill.text(5) and "M1" not in skill.text(5)
     assert set(skill.joined()) == {"M2", "001/R2", "002/R2"}
     assert skill.joined()["M2"]["from"] == ["1-1", "2-1", "3-1"]
-    assert skill.text(7).split("# Requirements of the next chunk")[1].startswith("\n\n# Open questions")
+    assert skill.text(7).split("# Requirements of the next chunk")[1].startswith("\n\n# Assumptions\n\n# Open questions")
 
 
 def test_a_join_with_a_chunk_more_pays_only_for_that(skill):

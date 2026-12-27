@@ -67,20 +67,26 @@ Figures, Tables and formulas are **not** reviewed here: the user checks them lat
    bvp bundle
    bvp chunks
    ```
-2. **Agree token caps with the user** before running any LLM calls: show the Chunk list, character/figure counts, and suggested caps (rule of thumb: 55,000–90,000 tokens per 15,000-character Chunk with figures, plus a join cap). Confirm `--harness` (`claude`, `agy`, `gemini`, `opencode`, or custom command) and `--model` if not already configured via `BVP_HARNESS` / `BVP_MODEL`.
-3. Derive Chunks (resumable if a run stops at `--cap` with exit code 3; `--jobs N` derives several at once):
+2. Set the project policies once, before the first call (skip if `bvp/policies.md` exists). They tell the model how to decide what the Specification leaves unclear, so that the same point is not decided differently each time. Ask the user these, and write their answers in plain words, one bullet each:
+   - The event or time a rule is judged at is not defined: judge at the strictest observable event, at the latest that fits the text, or only the order?
+   - It is unclear whether something is optional: mandatory unless the text exempts it, or optional on any hint?
+   - The reaction to an illegal request, and to an illegal configuration, is not defined: no visible effect, or not checked?
+
+   Each answer has a cost: too strict fails a good design, and someone notices; too lenient hides a fault. Never choose for them. Name no term of one Specification unless the user does.
+3. **Agree token caps with the user** before running any LLM calls: show the Chunk list, character/figure counts, and suggested caps (rule of thumb: 55,000–90,000 tokens per 15,000-character Chunk with figures, plus a join cap). Confirm `--harness` (`claude`, `agy`, `gemini`, `opencode`, or custom command) and `--model` if not already configured via `BVP_HARNESS` / `BVP_MODEL`.
+4. Derive Chunks (resumable if a run stops at `--cap` with exit code 3; `--jobs N` derives several at once):
    ```sh
    bvp derive <number> [<number> ... | all] [--jobs <n>] --cap <tokens> [--harness <harness>] [--model <model>]
    ```
-4. Join all derived Chunks into one deduplicated set:
+5. Join all derived Chunks into one deduplicated set:
    ```sh
    bvp join all --cap <tokens> [--harness <harness>] [--model <model>]
    ```
-5. Ground into `bvp/local/requirements.toml`:
+6. Ground into `bvp/local/requirements.toml`:
    ```sh
    bvp ground bvp/out/join/answer.json --of all
    ```
-6. Report the summary counts (Requirements, black-box, Permissions, open questions, tokens) and any `binding` findings.
+7. Report the summary counts (Requirements, black-box, Permissions, assumptions, open questions, tokens) and any `binding` findings.
 
 ## Step 4 — Stage 2 Live Questions & Requirements Review Gate
 
@@ -102,7 +108,10 @@ Figures, Tables and formulas are **not** reviewed here: the user checks them lat
      - `bvp review update delete <ID>`
      - `bvp review update scope <ID...> --out-of-scope --reason "..."` (or `--in-scope`)
      - `bvp review update question --index <N> --answer "..."`
+     - **On an assumption:** see below.
      - **On a source (Figure, Table, Formula) discussed from a card:** apply agreed proposals via `bvp review update table|formula ...`, as in Figure/Table review.
+   - **Assumptions** stand on the cards of the Requirements that rest on them, and those cards come first. Accepting the card accepts the assumption. **Use the other reading** overturns it: every Requirement that rests on it then needs revision, and cannot be accepted before that. For any other reading the user clicks **💬 Discuss with agent**: record what you agree with `bvp review update assumption --index <N> --overturn "..."` (its card shows `A<N>`). An `OVERTURNED` event means the user did it on the page: do not discuss it. After either, edit each Requirement that rests on it to follow the reading in its review note, or run `bvp revise` with a cap agreed with the user.
+   - If you decide an unclear point yourself while editing, never leave it silent: `bvp review update assumption --json '{"assumption": "...", "alternative": "...", "why": "...", "requirements": ["R4"], "from": ["4.2-1"]}'`. `--index <N>` with `--json` changes one, `--restore` takes back an overturning, `--remove` is for a point the text settles after all.
    - Loop on `bvp review wait` until **Finish review** (if the user clicks **Pause review**, stop cleanly and let them resume later).
 3. **If any source was corrected** (a box redrawn, cells or LaTeX written), propagate it: `bvp convert`, `bvp bundle`, `bvp chunks`, then `bvp ground bvp/out/join/answer.json --of all`. Requirements citing a changed source are marked **Source changed** and reopened, and the output names the Chunks to derive again; re-derive and re-join only those after agreeing caps with the user.
 4. Only freeze Requirement IDs (`bvp ground --freeze`) when the user confirms the full Specification (Questions and Requirements) is reviewed and ready for testbench tagging.

@@ -625,6 +625,7 @@ def test_metrics_hold_counts_only(deriving):
         "by_level": {"SHALL": 1, "SHOULD": 1, "MAY": 0},
         "by_status": {"needs_review": 2, "accepted": 0, "needs_revision": 0, "rejected": 0},
         "permissions": 1,
+        "assumptions": {"all": 0, "overturned": 0},
         "open_questions": 1,
         "binding_sentences": {"all": 4, "cited": 3},
     }

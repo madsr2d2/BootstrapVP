@@ -129,7 +129,7 @@ The check of each Requirement, by a fresh model, against the text it cites: what
 _Avoid_: Critic pass (the check that belonged to Mining)
 
 **Joining**:
-Bringing the Requirements of all Chunks to one set: merging those one checker can judge, answering open questions another Chunk settles, and reporting contradictions.
+Bringing the Requirements of all Chunks to one set: merging those one checker can judge, answering open questions another Chunk settles, and deciding contradictions from the text of both sides.
 
 **Mining gold**:
 What a human marked by hand in a few Clauses as obliging a design: sentences, Table rows and Figures. Recall is measured against it.
@@ -151,8 +151,16 @@ A Requirement whose checker needs only what the interfaces of a design show. The
 What a Specification allows and no design can fail, so that it gets no checker and is no Requirement. It tells the checkers what they must not flag. The limit of a permission ("not before ...") is a Requirement.
 _Avoid_: Optional requirement
 
+**Assumption**:
+A point a Specification leaves unclear and the deriving model decided: the reading chosen, the best alternative, why, the text on both sides, and every Requirement that rests on it. It shows on their cards, and accepting such a card accepts it. A human can overturn it: those Requirements are then revised to the reading they chose.
+_Avoid_: Interpretation, guess
+
+**Policy**:
+A rule the user of the tool sets once for how to decide a kind of unclear point, such as whether something is optional. The text of a Specification goes before a Policy, and a Policy before a model's judgement.
+_Avoid_: Default, convention
+
 **Open question**:
-A point a Specification leaves unclear, recorded instead of decided.
+A point without which a Requirement cannot be written, and that no reading of a Specification settles: it depends on the scope of the project, or on a document that is not given. A human answers it. What a Specification leaves each design to choose is no question, but a condition of the Requirement.
 
 **Affected Requirement**:
 A Requirement that has to change because of the answer to an Open question. Those that share a citation with the question are only candidates: once the answer is agreed, the agent checks each, edits the affected ones and gives a reason for the others. It also searches all Requirements by topic for affected ones that cite other passages. The answer can be accepted once none is unchecked and the search is done.

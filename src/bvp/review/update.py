@@ -42,6 +42,7 @@ from bvp.mining.chunks import Chunk
 from bvp.mining.chunks_cli import DEFAULT_OUT as DEFAULT_CHUNKS
 from bvp.mining.grounding import Citable, ground
 from bvp.mining.requirements import (
+    Assumption,
     ClauseOf,
     DerivedRequirement,
     GroundedRequirement,
@@ -396,6 +397,7 @@ def merge_requirements(
             for p in req_file.permission
         ]
         into = {r.id: r.id for r in req_file.requirement} | dict.fromkeys(unique_drops, keep_id)
+        req_file.rename_assumed(into)
         for question in req_file.question:
             question.rename(into)
             question.reopen({keep_id})
@@ -426,6 +428,7 @@ def delete_requirement(
             p.model_copy(update={"requirements": [i for i in p.requirements if i != req_id]})
             for p in req_file.permission
         ]
+        req_file.rename_assumed({r.id: r.id for r in req_file.requirement})
         for question in req_file.question:
             question.rename({r.id: r.id for r in req_file.requirement})
         _follows(req_file, for_question, [])
@@ -524,6 +527,63 @@ def update_question(
         kept.checked = bool(kept.accepted and kept.searched and not kept.unchecked(req_file.requirement))
         _commit_requirements(req_path, req_file)
         return kept
+
+
+def update_assumption(
+    req_path: Path,
+    *,
+    index: int | None = None,
+    data: dict[str, object] | None = None,
+    overturn: str | None = None,
+    remove: bool = False,
+    chunks_dir: Path = DEFAULT_CHUNKS,
+    conversion_dir: Path = DEFAULT_CONVERSION,
+) -> tuple[Assumption, list[str]]:
+    """Record a new Assumption, or change, overturn, restore or remove the one at ``index``.
+
+    ``overturn`` is the reading the user chose instead; empty restores the Assumption. Every
+    Requirement that rests on it is then to be revised. Any other change has the accepted ones
+    reviewed again. Returns it with the Requirements concerned.
+    """
+    if (data is not None) + (overturn is not None) + remove != 1:
+        raise ValueError("Give one of --json, --overturn, --restore and --remove.")
+    if index is None and data is None:
+        raise ValueError("Say which one with --index (1-based).")
+    with requirements_lock(req_path):
+        req_file = _read_existing(req_path)
+        if index is not None and not 1 <= index <= len(req_file.assumption):
+            raise ValueError(f"Assumption index {index} out of range (1..{len(req_file.assumption)}).")
+        old = req_file.assumption[index - 1] if index is not None else None
+        if overturn is not None:
+            assert old is not None
+            sent = req_file.overturn(old, overturn)
+            _commit_requirements(req_path, req_file)
+            return old, sent
+        with req_file.reopening_assumed():
+            if data is not None:
+                fields = {"assumption", "alternative", "why", "requirements", "from"}
+                if unknown := sorted(set(data) - fields):
+                    raise ValueError(f"Unknown Assumption field(s): {', '.join(unknown)}")
+                base = old.model_dump(by_alias=True) if old else {}
+                try:
+                    new = Assumption.model_validate(base | data)
+                except ValidationError as error:
+                    raise ValueError(f"Invalid Assumption: {describe(error)}") from error
+                citable = _load_citable(chunks_dir, conversion_dir)
+                if bad := [f"{i}: {why}" for i in new.cites if (why := citable.why_not(i))]:
+                    raise ValueError(f"Cannot be cited: {'; '.join(bad)}")
+                if not new.cites:
+                    raise ValueError("Cite the text the assumption is about in 'from'.")
+                if old:
+                    req_file.assumption = [new if a is old else a for a in req_file.assumption]
+                else:
+                    req_file.assumption.append(new)
+            else:
+                assert old is not None
+                new = old
+                req_file.assumption = [a for a in req_file.assumption if a is not old]
+        _commit_requirements(req_path, req_file)
+        return new, new.requirements
 
 
 def propose_table(
@@ -740,6 +800,17 @@ def main(argv: list[str] | None = None) -> int:
     )
     p_q.add_argument("--requirements", type=Path, default=ws.requirements)
 
+    p_asm = sub.add_parser("assumption", help="Record an assumption, or overturn, restore, change or remove one")
+    p_asm.add_argument("--index", type=int, help="1-based assumption index, as its card shows it")
+    p_asm.add_argument(
+        "--json", dest="data_json",
+        help="JSON object with assumption, alternative, why, requirements and from (with --index: those to change), or '-'",
+    )
+    p_asm.add_argument("--overturn", metavar="READING", help="the reading the user chose instead")
+    p_asm.add_argument("--restore", action="store_true", help="take back the overturning")
+    p_asm.add_argument("--remove", action="store_true", help="remove it, where the text settles the point")
+    _add_req_paths(p_asm, ws.requirements, ws.chunks, ws.conversion)
+
     p_tbl = sub.add_parser("table", help="Write a validated Table proposal for human acceptance")
     p_tbl.add_argument("key", help="Table key (e.g. 'Table 4')")
     p_tbl.add_argument("--cells-json", required=True, help="2D JSON array of cell strings, or '-' for stdin")
@@ -820,6 +891,26 @@ def main(argv: list[str] | None = None) -> int:
             print(f"Set scope={target_scope} on {', '.join(r.id for r in changed)}.")
         elif args.kind == "question":
             _change_question(args)
+        elif args.kind == "assumption":
+            if args.overturn is not None and (args.restore or not args.overturn.strip()):
+                raise ValueError("Give the reading to take with --overturn, or --restore alone.")
+            data = _load_json_arg(args.data_json) if args.data_json else None
+            if data is not None and not isinstance(data, dict):
+                raise ValueError("--json must decode to a JSON object.")
+            assumption, concerned = update_assumption(
+                args.requirements, index=args.index, data=data, remove=args.remove,
+                overturn="" if args.restore else args.overturn,
+                chunks_dir=args.chunks, conversion_dir=args.conversion,
+            )
+            print(f"Updated assumption: {assumption.reading[:80]}")
+            print(f"Requirements concerned: {', '.join(concerned) or 'none'}")
+            if args.overturn or args.restore:
+                left = {r.id for r in read_requirements(args.requirements).requirement if r.status == "needs_revision"}
+                if to_edit := [i for i in concerned if i in left]:
+                    print(
+                        f"Now carry it through to {', '.join(to_edit)}: edit each with `bvp review update requirement`, "
+                        "or run `bvp revise`. The user reviews them again after that."
+                    )
         elif args.kind == "table":
             cells = _load_json_arg(args.cells_json)
             if not isinstance(cells, list):

@@ -6,6 +6,7 @@ specification text and derived outputs stay local (ADR 0001):
 
     bvp/
     ├── .gitignore              # ignores local/ and out/
+    ├── policies.md            # committable: how to decide what the Specification leaves unclear
     ├── profiles/
     │   └── <spec>.toml         # committable house-style profile
     ├── local/                  # gitignored
@@ -63,6 +64,10 @@ class Workspace:
     @property
     def profiles_dir(self) -> Path:
         return self.root / ("specs/profiles" if self.legacy else "profiles")
+
+    @property
+    def policies(self) -> Path:
+        return self.root / ("specs/policies.md" if self.legacy else "policies.md")
 
     @property
     def local_dir(self) -> Path:

@@ -2,7 +2,8 @@
 
 ``requirements.toml`` is reviewed and edited by a human, so it is written in one fixed order,
 and what a human decided on a Requirement holds for as long as its text does. Beside the
-Requirements it keeps the bare Permissions, the open questions, and why a sentence is cited by none.
+Requirements it keeps the bare Permissions, the Assumptions, the open questions, and why a sentence
+is cited by none.
 """
 
 from __future__ import annotations
@@ -44,6 +45,9 @@ NonBlank = Annotated[str, StringConstraints(pattern=r"\S")]
 ClauseOf = Callable[[str], str | None]
 """The Clause a cited Table or Figure is printed in; None for what is no evidence."""
 _SENTENCE = re.compile(r".+-\d+")
+
+DECIDED_OTHERWISE = "The reviewer decided an assumption otherwise."
+"""Opens a review note that sends a Requirement to be revised after its Assumption was overturned."""
 
 SAME_REQUIREMENT = 0.5
 """Least likeness, of shared citations and wording alike, at which a Requirement derived again
@@ -103,8 +107,20 @@ class DerivedPermission(_Cites):
     """The Requirements whose checkers must allow it."""
 
 
+class DerivedAssumption(_Cites):
+    """An unclear point of the Specification that was decided: the reading chosen, and why."""
+
+    assumption: NonBlank
+    """The reading the Requirements are written by."""
+    alternative: NonBlank
+    """The best reading not chosen."""
+    why: NonBlank
+    requirements: list[str]
+    """The Requirements that rest on it."""
+
+
 class OpenQuestion(_Cites):
-    """A point the Specification leaves unclear."""
+    """A point the Specification does not answer, so that a human has to."""
 
     question: NonBlank
     context: str = ""
@@ -174,6 +190,20 @@ class Requirement(DerivedRequirement):
 
 class Permission(DerivedPermission):
     model_config = ConfigDict(extra="forbid")
+
+
+class Assumption(DerivedAssumption):
+    """An Assumption as ``requirements.toml`` keeps it. Accepting a Requirement accepts it too."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    overturned: str = ""
+    """The reading a human chose instead. It is then their decision, and no Assumption any more."""
+
+    @property
+    def reading(self) -> str:
+        """The reading that holds now."""
+        return self.overturned or self.assumption
 
 
 class KeptQuestion(OpenQuestion):
@@ -273,6 +303,8 @@ class GroundedSet(BaseModel):
     requirements: list[GroundedRequirement] = []
     permissions: list[DerivedPermission] = []
     """Naming Requirements by their key."""
+    assumptions: list[DerivedAssumption] = []
+    """Naming Requirements by their key too, each at least one."""
     questions: list[OpenQuestion] = []
     uncited: list[Uncited] = []
 
@@ -288,6 +320,7 @@ class RequirementsFile(BaseModel):
     """The highest number given out, so that one deleted is never reused."""
     requirement: list[Requirement] = []
     permission: list[Permission] = []
+    assumption: list[Assumption] = []
     question: list[KeptQuestion] = []
     uncited: list[KeptUncited] = []
 
@@ -302,12 +335,84 @@ class RequirementsFile(BaseModel):
         for permission in self.permission:
             if unknown := [i for i in permission.requirements if i not in seen]:
                 raise ValueError(f"a permission names the unknown Requirement {unknown[0]}")
+        for assumption in self.assumption:
+            if unknown := [i for i in assumption.requirements if i not in seen]:
+                raise ValueError(f"an assumption names the unknown Requirement {unknown[0]}")
+            if not assumption.requirements:
+                raise ValueError(f"no Requirement rests on the assumption: {assumption.assumption}")
         for question in self.question:
             if unknown := [
                 i for i in [*question.to_check, *question.updated, *question.not_affected] if i not in seen
             ]:
                 raise ValueError(f"a question names the unknown Requirement {unknown[0]}")
         return self
+
+    def assumed(self, requirement_id: str) -> list[Assumption]:
+        """The Assumptions a Requirement rests on."""
+        return [a for a in self.assumption if requirement_id in a.requirements]
+
+    def fingerprint(self, requirement: Requirement) -> str:
+        """Of all a human judges on its card: the Requirement and what it assumes."""
+        if not (assumed := self._assumed_text(requirement.id)):
+            return requirement.fingerprint
+        said = json.dumps([requirement.fingerprint, assumed], ensure_ascii=False)
+        return hashlib.sha256(said.encode()).hexdigest()[:16]
+
+    def _assumed_text(self, requirement_id: str) -> list[list[object]]:
+        return sorted([a.reading, a.alternative, a.why, a.cites] for a in self.assumed(requirement_id))
+
+    def rename_assumed(self, names: dict[str, str]) -> None:
+        """Have each Assumption name its Requirements as ``names`` does, and forget those not in
+        it. An Assumption no Requirement rests on any more goes."""
+        for assumption in self.assumption:
+            assumption.requirements = list(
+                dict.fromkeys(names[i] for i in assumption.requirements if i in names)
+            )
+        self.assumption = [a for a in self.assumption if a.requirements]
+
+    @contextmanager
+    def reopening_assumed(self) -> Iterator[list[str]]:
+        """Have each accepted Requirement reviewed again whose Assumptions change meanwhile, as they
+        were accepted with it. Yields a list that holds their IDs afterwards."""
+        before = {r.id: self._assumed_text(r.id) for r in self.requirement if r.status == "accepted"}
+        reopened: list[str] = []
+        yield reopened
+        for requirement in self.requirement:
+            if requirement.status != "accepted" or requirement.id not in before:
+                continue
+            if self._assumed_text(requirement.id) != before[requirement.id]:
+                requirement.status = "needs_review"
+                reopened.append(requirement.id)
+
+    def overturn(self, assumption: Assumption, reading: str) -> list[str]:
+        """Put a human's ``reading`` in place of ``assumption``, and send every Requirement that
+        rests on it to be revised. An empty one restores the Assumption. Returns their IDs."""
+        reading = reading.strip()
+        if reading == assumption.overturned:
+            return []
+
+        def note(old: str, new: str) -> str:
+            return f"{DECIDED_OTHERWISE} Not: {old} Instead: {new}"
+
+        # Not carried out yet, if it is still there: then nothing has to be undone.
+        pending = note(assumption.assumption, assumption.overturned)
+        restored = note(assumption.overturned, assumption.assumption)
+        assumption.overturned = reading
+        sent = []
+        for requirement in self.requirement:
+            if requirement.id not in assumption.requirements or requirement.status == "rejected":
+                continue
+            notes = [n for n in requirement.review_note.split("\n") if n]
+            carried_out = pending not in notes
+            notes = [n for n in notes if n not in (pending, restored)]
+            if reading:
+                notes.append(note(assumption.assumption, reading))
+            elif carried_out:
+                notes.append(restored)
+            requirement.review_note = "\n".join(notes)
+            requirement.status = "needs_revision" if notes else "needs_review"
+            sent.append(requirement.id)
+        return sent
 
     def replace(
         self,
@@ -357,6 +462,9 @@ class RequirementsFile(BaseModel):
             )
             for p in grounded.permissions
         ]  # fmt: skip
+        with self.reopening_assumed() as reopened:
+            self._replace_assumed(grounded.assumptions, ids, kept, lies_in)
+        notes += [(i, "what it assumes changed, to review again") for i in reopened]
         asked = {q.question: q for q in self.question}
         self.question = [q for q in self.question if not any(map(lies_in, q.cites))] + [
             asked[q.question].model_copy(update={"cites": q.cites, "context": q.context})
@@ -376,6 +484,31 @@ class RequirementsFile(BaseModel):
         ids = {key: renamed.get(name, name) for key, name in ids.items()}
         return ids, gone + [f"{renamed.get(name, name)}: {note}" for name, note in notes]
 
+    def _replace_assumed(
+        self,
+        assumptions: list[DerivedAssumption],
+        ids: dict[str, str],
+        kept: set[str],
+        lies_in: Callable[[str], bool],
+    ) -> None:
+        """As ``replace`` does with the Requirements. What a human overturned stays overturned."""
+        overturned = {a.assumption: a for a in self.assumption if a.overturned}
+        now = [
+            Assumption(
+                **a.model_dump(exclude={"requirements"}),
+                requirements=list(dict.fromkeys(ids[key] for key in a.requirements)),
+                overturned=overturned[a.assumption].overturned if a.assumption in overturned else "",
+            )
+            for a in assumptions
+        ]
+        again = {a.assumption for a in now}
+        self.assumption = [
+            a
+            for a in self.assumption
+            if not any(map(lies_in, a.cites)) or (a.overturned and a.assumption not in again)
+        ] + now
+        self.rename_assumed({i: i for i in kept})
+
     def _number_in_order(self, clause_of: ClauseOf) -> dict[str, str]:
         """Number all from R1 in printed order; returns the new ID of each old one."""
         self.requirement.sort(key=lambda r: (r.place(clause_of), r.number))
@@ -384,6 +517,7 @@ class RequirementsFile(BaseModel):
             requirement.id = renamed[requirement.id]
         for permission in self.permission:
             permission.requirements = [renamed[i] for i in permission.requirements]
+        self.rename_assumed(renamed)
         for question in self.question:
             question.rename(renamed)
         self.last_number = len(self.requirement)
@@ -522,12 +656,13 @@ def write_requirements(path: Path, requirements: RequirementsFile) -> None:
         parts.append(_table("[[requirement]]", first | values | last))
     for heading, items in (
         ("[[permission]]", requirements.permission),
+        ("[[assumption]]", requirements.assumption),
         ("[[question]]", requirements.question),
         ("[[uncited]]", requirements.uncited),
     ):
         for item in items:
             values = item.model_dump(by_alias=True)
-            for name in ("to_check", "updated", "not_affected", "searched", "checked"):
+            for name in ("to_check", "updated", "not_affected", "searched", "checked", "overturned"):
                 if not values.get(name):
                     values.pop(name, None)  # said only once there is something to say
             parts.append(_table(heading, values))

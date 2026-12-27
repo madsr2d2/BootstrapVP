@@ -58,6 +58,7 @@ CHARACTERS_PER_TOKEN = 2.15
 ROOM = {"derive": 33_000, "compare": 26_000, "repair": 9_000, "match": 28_000, "write": 14_000, "select": 12_000}
 """Tokens a reply may take, reasoning included: the most seen in one full run of ISO 11898-1."""
 _SHARED_RULES_STEPS = frozenset({"derive", "compare", "repair"})
+"""The steps that write or judge Assumptions, so that they get the project policies too."""
 
 
 class Stopped(Exception):
@@ -94,6 +95,8 @@ class Model:
     step_models: dict[str, str] = field(default_factory=dict)
     label: str = ""
     """Prefix for lines printed during a parallel run, such as ``[010] ``."""
+    policies: str = ""
+    """How the project decides what a Specification leaves unclear, as its user wrote it."""
     _lock: threading.Lock = field(default_factory=threading.Lock, init=False, repr=False)
     _reserved: int = field(default=0, init=False, repr=False)
 
@@ -128,6 +131,8 @@ class Model:
         prompt = (HERE / f"{step.upper()}.md").read_text()
         if step in _SHARED_RULES_STEPS:
             prompt = f"{prompt.rstrip()}\n\n{(HERE / 'RULES.md').read_text()}"
+            if self.policies:
+                prompt = f"{prompt.rstrip()}\n\n## Project policies\n\n{self.policies}\n"
         images = [(f.caption, (crops / f.crop_path).read_bytes()) for f in figures]
         chosen = self.model_for(step)
         parts = [chosen, prompt, text]
@@ -440,6 +445,13 @@ def add_model_arguments(parser: argparse.ArgumentParser) -> None:
     )  # fmt: skip
 
 
+def add_policies_argument(parser: argparse.ArgumentParser, default: Path) -> None:
+    parser.add_argument(
+        "--policies", type=Path, default=default,
+        help="how to decide what the Specification leaves unclear (default: %(default)s, if it exists)",
+    )  # fmt: skip
+
+
 def parse_model_arguments(parser: argparse.ArgumentParser, argv: Sequence[str] | None) -> argparse.Namespace:
     """The parsed flags, with ``step_models`` read from ``--step-model`` or its variable."""
     args = parser.parse_args(argv)
@@ -453,7 +465,13 @@ def parse_model_arguments(parser: argparse.ArgumentParser, argv: Sequence[str] |
 def model_from(args: argparse.Namespace, out: Path, label: str = "") -> Model:
     """The model the flags ask for, its replies kept in ``out``."""
     model = args.model or default_model(args.harness)
-    return Model(out, args.cap, model, harness=args.harness, step_models=args.step_models, label=label)
+    path: Path | None = getattr(args, "policies", None)
+    policies = path.read_text(encoding="utf-8").strip() if path and path.exists() else ""
+    if path and not policies:
+        say(f"{label}No project policies in {path}: unclear points are decided by the text alone.")
+    return Model(
+        out, args.cap, model, harness=args.harness, step_models=args.step_models, label=label, policies=policies
+    )
 
 
 @dataclass
@@ -476,6 +494,8 @@ class RequirementSet:
     ``answer``, ``answer``, and ``by``, the Requirements that give it."""
     answered: list[dict] = field(default_factory=list)
     """Those the Comparison found right, with the question as it was ``asked``."""
+    conflicts: list[dict] = field(default_factory=list)
+    """Findings that Requirements contradict each other, for the next repair to decide."""
 
     unfinished: bool = False
     """Whether the run stopped before its last check or repair."""
@@ -484,7 +504,8 @@ class RequirementSet:
         """Check what is unchecked and repair what is found, at most ``ROUNDS`` times."""
         for _ in range(ROUNDS):
             grounded, found = ground(self.answer, self.citable)
-            findings = self.by_code(found) + self.compare(grounded)
+            findings = self.by_code(found) + self.compare(grounded) + self.conflicts
+            self.conflicts = []
             if not findings:
                 return
             for place, finding in enumerate(findings, start=1):
@@ -514,6 +535,8 @@ class RequirementSet:
         cites = [i for r in judged.values() for i in r["from"]]
         cites += [i for q in about for i in q["from"]]
         cites += [i for key in giving if key in kept for i in kept[key]["from"]]
+        assumed = self.assumed(judged)
+        cites += [i for a in assumed for i in a.get("from", [])]
         context = [
             rule(k, r)
             for k, r in kept.items()
@@ -522,6 +545,7 @@ class RequirementSet:
         asked = [
             self.text(cites),
             "# Requirements", *(line(key, r) for key, r in judged.items()),
+            "# Assumptions", *map(as_json, assumed),
             "# Context: other Requirements that cite some of it too", *context,
         ]  # fmt: skip
         if self.proposed:
@@ -543,6 +567,24 @@ class RequirementSet:
         findings = [{"id": v["id"], **f} for v in reply["requirements"] for f in v["findings"]]
         return findings + [{"id": None, "kind": "uncited", **u} for u in reply.get("uncited", [])]
 
+    def assumed(self, requirements: Iterable[str]) -> list[dict]:
+        """The Assumptions that any of ``requirements`` rests on."""
+        ids = set(requirements)
+        return [a for a in self.answer.get("assumptions", []) if ids & set(a.get("requirements", []))]
+
+    def number_assumptions(self) -> None:
+        """Give each Assumption an ID of its own, for a repair to name."""
+        listed = self.answer.setdefault("assumptions", [])
+        numbers = [int(a["id"][1:]) for a in listed if re.fullmatch(r"A\d+", str(a.get("id", "")))]
+        following = max(numbers, default=0) + 1
+        for assumption in listed:
+            if "id" not in assumption:
+                assumption["id"] = f"A{following}"
+                following += 1
+
+    def is_assumption(self, name: str) -> bool:
+        return any(a.get("id") == name for a in self.answer.get("assumptions", []))
+
     def near(self, wrong: dict[str, dict], others: dict[str, dict]) -> tuple[dict[str, dict], list[dict]]:
         """Which of the ``others`` a repair of ``wrong`` sees, and which Permissions."""
         return others, self.answer.get("permissions", [])
@@ -551,12 +593,16 @@ class RequirementSet:
         requirements = {r["id"]: r for r in self.answer["requirements"]}
         kept = as_written(grounded)
         # As grounded, or as handed in where it was refused.
-        wrong = {i: kept.get(i) or r for i, r in requirements.items() if i in {f["id"] for f in findings}}
+        about = {i for f in findings for i in (f["id"], *f.get("between", []))}
+        assumed = [a for a in self.answer.get("assumptions", []) if a.get("id") in about]
+        about |= {i for a in assumed for i in a.get("requirements", [])}
+        wrong = {i: kept.get(i) or r for i, r in requirements.items() if i in about}
+        assumed += [a for a in self.assumed(wrong) if a not in assumed]
         others, permissions = self.near(wrong, {i: r for i, r in kept.items() if i not in wrong})
         said = json.dumps([{k: v for k, v in f.items() if k != "requirement"} for f in findings])
         citable = (*self.citable.evidence, *self.citable.context)
         named = [i for i in citable if re.search(rf"(?<![\w.]){re.escape(i)}(?![.-]?\w)", said)]
-        cites = [i for r in wrong.values() for i in r.get("from", [])]
+        cites = [i for item in [*wrong.values(), *assumed] for i in item.get("from", [])]
         # Every Figure a finding names, and those of the Requirement only if it names none.
         shown = [i for i in named if i.startswith("Figure")] or [i for i in cites if i.startswith("Figure")]
         asked = [
@@ -564,6 +610,7 @@ class RequirementSet:
             "# Requirements", *(line(i, r) for i, r in wrong.items()),
             "# The other Requirements", *(rule(i, r) for i, r in others.items()),
             "# Permissions", *(json.dumps(p, ensure_ascii=False) for p in permissions),
+            "# Assumptions", *map(as_json, assumed),
             "# Findings", *(json.dumps(f, ensure_ascii=False) for f in findings),
         ]  # fmt: skip
         reply = self.model.ask("repair", "\n\n".join(asked), self.figures(shown), self.crops)
@@ -606,8 +653,44 @@ class RequirementSet:
             self.answer["permissions"] = untouched + updated
         for permission in self.answer.get("permissions", []):
             permission["requirements"] = [i for i in permission.get("requirements", []) if i not in removed]
+        self._assume(reply, assumed, renamed, removed)
         self.answer["questions"] = self.answer.get("questions", []) + reply.get("new_questions", [])
+        self._ask_undecided(findings, reply, set(changed) | removed, requirements)
         self._after_repair(set(changed))
+
+    def _assume(self, reply: dict, shown: list[dict], renamed: dict[str, str], removed: set[str]) -> None:
+        """Take in the Assumptions a repair changed, added or took back, of those it was shown."""
+        listed = {a["id"]: a for a in self.answer.get("assumptions", []) if "id" in a}
+        visible = {a["id"] for a in shown if "id" in a}
+        added = []
+        for item in reply.get("assumptions") or []:
+            item = item | {"requirements": [renamed.get(i, i) for i in item.get("requirements", [])]}
+            if item.get("id") in visible:
+                listed[item["id"]] = item
+            else:
+                added.append({k: v for k, v in item.items() if k != "id"})
+            self.unchecked |= set(item["requirements"]) & {r["id"] for r in self.answer["requirements"]}
+        gone = set(reply.get("removed_assumptions") or []) & visible
+        self.answer["assumptions"] = [a for i, a in listed.items() if i not in gone] + added
+        for assumption in self.answer["assumptions"]:
+            assumption["requirements"] = [i for i in assumption.get("requirements", []) if i not in removed]
+        self.number_assumptions()
+
+    def _ask_undecided(
+        self, findings: list[dict], reply: dict, touched: set[str], requirements: dict[str, dict]
+    ) -> None:
+        """Turn each contradiction the repair passed over into an open question, so that none is lost."""
+        rejected = {d["finding"] for d in reply["decisions"] if not d["accept"]}
+        decided = touched | {i for a in reply.get("assumptions") or [] for i in a.get("requirements", [])}
+        asked = {i for q in reply.get("new_questions", []) for i in q.get("from", [])}
+        for finding in findings:
+            if finding["kind"] != "conflict" or finding["finding"] in rejected:
+                continue
+            between = finding["between"]
+            cites = list(dict.fromkeys(i for key in between for i in requirements[key]["from"]))
+            if not decided & set(between) and not asked & set(cites):
+                question = f"{', '.join(between)} contradict each other: {finding['fix']}"
+                self.answer["questions"].append({"question": question, "from": cites})
 
     def _fresh_id(self, used: set[str]) -> str:
         """An ID not in ``used``, when a repair invents one that collides with a hidden Requirement."""
@@ -672,7 +755,8 @@ class RequirementSet:
         black_box = sum(r.requirement.black_box for r in grounded.requirements)
         say(
             f"{self.model.label}{title}: {len(grounded.requirements)} Requirements, {black_box} black box; "
-            f"{len(grounded.permissions)} Permissions; {len(grounded.questions)} open questions; "
+            f"{len(grounded.permissions)} Permissions; {len(grounded.assumptions)} assumptions; "
+            f"{len(grounded.questions)} open questions; "
             f"{len(findings)} findings left by code; {len(self.rejected)} rejected by the repair; "
             f"{len(self.unchecked)} changed after the last Comparison; {self.model.used()} tokens."
         )
@@ -683,6 +767,10 @@ class RequirementSet:
 def as_written(grounded: GroundedSet) -> dict[str, dict]:
     """The grounded Requirements by their ID, as a model writes them."""
     return {r.key: r.requirement.model_dump(by_alias=True) for r in grounded.requirements}
+
+
+def as_json(item: dict) -> str:
+    return json.dumps(item, ensure_ascii=False)
 
 
 def line(key: str, requirement: dict) -> str:

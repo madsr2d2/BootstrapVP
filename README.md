@@ -88,6 +88,7 @@ bvp bundle
 bvp chunks
 
 # 6. Derive & join Requirements using your preferred harness & model
+#    How to decide what the Specification leaves unclear: bvp/policies.md (ADR 0020)
 #    Supported harnesses: claude | agy | gemini | opencode | "<custom command>"
 bvp derive 001 --cap 150000 --harness agy --model gemini-4-neon-medium
 bvp derive 002 003 --jobs 2 --cap 150000 --harness agy --model gemini-4-neon-medium
@@ -96,8 +97,8 @@ bvp join all --cap 900000 --harness agy --step-model write=gemini-4-neon-low
 # 7. Ground into bvp/local/requirements.toml (single source of truth)
 bvp ground bvp/out/join/answer.json --of all
 
-# 8. Stage 2 Visual Gate: review Requirements & Open Questions beside the highlighted PDF,
-#    checking each cited figure, table and formula on the Requirement's card (ADR 0017, 0018)
+# 8. Stage 2 Visual Gate: review Requirements, the assumptions behind them & Open Questions beside the
+#    highlighted PDF, checking each cited figure, table and formula on the Requirement's card (ADR 0017, 0018)
 bvp review --serve   # open http://127.0.0.1:8765/#requirements
 
 # 9. Revise only Requirements you marked "Needs revision" with a note for the model
