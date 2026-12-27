@@ -26,7 +26,7 @@ So the model is right often enough to go first, and wrong often enough that no d
 - **The join decides contradictions.** The match only reports them. A repair then gets the cited text of both sides, corrects the side that misreads its text, or records an Assumption. One it passes over becomes an open question, and one it rejects is in the report.
 - **The Comparison judges Assumptions.** A claim nothing supports is still *added*, unless an Assumption declares it. A new kind of finding is for an Assumption the text contradicts or settles.
 - **None is lost.** One that names no Requirement that is kept becomes an open question. One whose citations are all wrong takes those of its Requirements. In a merge it follows its Requirement.
-- **Review stays one list.** The Assumption stands on the card, and those cards come first. Accepting the card accepts it, also its sources (ADR 0017). If it changes later, the Requirement is reviewed again.
+- **Review stays one list** (replaced, see *One list of questions*). The Assumption stands on the card, and those cards come first. Accepting the card accepts it, also its sources (ADR 0017). If it changes later, the Requirement is reviewed again.
 - **A human overturns it** on the card, or in chat for a reading that is not listed. Every Requirement that rests on it then needs revision and cannot be accepted before. What a human decided stays, also when the set is derived or revised again.
 - **What a design may choose is no question.** Which options it supports, or how it is configured, is a condition of the Requirement and a parameter of its coverage.
 
@@ -85,6 +85,34 @@ Chunks 006, 012 and 016 were derived again with this wording, and once more afte
 - Each try also declared points the full run had not, 5 and 8. So which open points are noticed varies from run to run, and one run each cannot tell that from the wording.
 - The corrected wording took 12% more tokens than the full run.
 
+## One list of questions
+
+The first review showed two things. An Assumption is a question the model has answered, so a list of Assumptions beside the open questions kept two workflows for one thing. And on the Requirement cards one decision came up again on every card that rests on it. Changed on 2026-12-27, before anything was accepted:
+
+- **`requirements.toml` keeps one list, `[[question]]`.** A question is open, answered, or accepted. One the model answered also holds the other answer and names the Requirements written by it. Older files are read as such.
+- **Questions are accepted before Requirements.** A Requirement cannot be accepted while a question it rests on is not. This replaces "accepting the card accepts it" above. The card only links to its questions.
+- **Accepting the model's answer changes nothing,** as its Requirements are written by it. Changing it sends each of them through the same steps as the answer to an open question: checked, edited or ruled out by the agent, all others searched by topic, then accepted.
+- **Questions are orthogonal.** It must be possible to change any answer without changing or contradicting another. Otherwise they are merged, or one is dropped. This keeps the list short and each answer worth reading.
+
+After the narrowing the review set had 80 Assumptions on 85 of 116 Requirements. By this test 8 pairs were merged, which leaves 72 answered questions and 1 open one. An agent judged the overlap. One dependency is left on purpose: whether an annex goes before the general text is asked once, and other answers build on it.
+
+**The join enforces it.** Each Chunk is derived alone, so no wording of its prompt can keep its questions apart from those of the others. After its last match the join therefore puts the questions of the whole set to the model once more, open and answered, with the test above. The model says which are one and writes the joint text; the code carries it out, so the joint question has the sources and the Requirements of all its members. It reports a number that got lost and lists every merge in `report.md`. Answers that contradict each other go to a repair, with the Requirements written by them. After a merge or a repair the set is looked at again, once. The same call gives each answer its question, so the deriving prompts did not change.
+
+The step was tried once on the 80 answers as they were before the merges by hand, with Opus 5.6:
+
+| | Count |
+|---|---:|
+| Answers before and after | 80, 72 |
+| Of the 8 pairs merged by hand, also merged | 7 |
+| Merged only by the step | 1 |
+| Requirements, sources or numbers lost | 0 |
+| Answers without a question text | 0 |
+| Tokens, in 2 calls | 50,853 |
+
+The second look found the merge the hand had not made: whether a signal ends at a disturbance, and what counts as one. That one can be argued either way. The pair it missed is one where the first answer follows from the second only through what the bus shows. The test is not blind: the prompt was written by the agent that had made the merges by hand, and names some of the same kinds of overlap. The step found no contradiction, so that path is only covered by tests with made-up replies.
+
+A single derived Chunk that is grounded without a join does not go through it.
+
 ## Rejected
 
 - **A last step that answers the questions.** It would rewrite Requirements already written around the gap, and cost extra calls.
@@ -94,6 +122,6 @@ Chunks 006, 012 and 016 were derived again with this wording, and once more afte
 ## Not settled yet
 
 - How to bring the cost down again.
-- Whether 110 Assumptions are quicker to review than 40 questions are to answer.
+- Whether 72 answered questions are quicker to review than 40 open ones are to answer.
 - Whether the model notices each unclear point. The Comparison looks for undeclared ones, but nothing measures how many it misses.
 - How often a human overturns one. `bvp ground` counts them in the metrics.

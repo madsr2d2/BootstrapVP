@@ -49,7 +49,7 @@ Done when every Chunk has an `answer.json` and a `report.md` in `bvp/out/derive/
 bvp join <numbers, or all> --cap <tokens>
 ```
 
-It stops, goes on and keeps replies as `bvp derive` does. Where Requirements of two Chunks contradict each other, a repair decides it from the text of both and records an assumption. Chunks are matched together, up to 100 Requirements at a time (`--at-once`), so a Chunk added or derived anew changes its whole fold and those after it: derive all you want first, then join. To see how much the order decides, join once more from last to first, with a cap of its own:
+It stops, goes on and keeps replies as `bvp derive` does. Where Requirements of two Chunks contradict each other, a repair decides it from the text of both and records an assumption. At the end it makes the questions of the whole set independent, so that the user can change any answer alone: those that decide the same thing are merged, and each gets its question text (step `questions`). Chunks are matched together, up to 100 Requirements at a time (`--at-once`), so a Chunk added or derived anew changes its whole fold and those after it: derive all you want first, then join. To see how much the order decides, join once more from last to first, with a cap of its own:
 
 ```sh
 bvp join <the same numbers> --cap <tokens> --reverse --against bvp/out/join

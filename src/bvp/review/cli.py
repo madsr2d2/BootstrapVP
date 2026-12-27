@@ -53,7 +53,6 @@ from bvp.review.tabs import (
     figure_tab,
     formula_tab,
     miss_tab,
-    assumption_tab,
     question_tab,
     requirement_tab,
     table_tab,
@@ -110,7 +109,7 @@ def _format_reject_event(event: dict) -> str:
     key = event.get("key", "")
     action = str(event.get("action") or "discuss")
     card = event.get("card") or {}
-    tag = {"auto_answer": "AUTO-ANSWER", "apply_answer": "APPLY-ANSWER", "overturned": "OVERTURNED"}.get(action, "DISCUSS")
+    tag = {"auto_answer": "AUTO-ANSWER", "apply_answer": "APPLY-ANSWER"}.get(action, "DISCUSS")
     lines = [f"{tag} [{tab}] {key}"]
     for field in (
         "index",
@@ -130,15 +129,13 @@ def _format_reject_event(event: dict) -> str:
         "answer",
         "text",
         "stale_sources",
-        "assumptions",
+        "alternative",
+        "questions",
         "review_note",
     ):
         value = card.get(field)
-        if field == "assumptions":
-            value = [
-                f"{a.get('index')}: {a.get('overturned') or a.get('assumption')} (other reading: {a.get('alternative')})"
-                for a in value or ()
-            ]
+        if field == "questions":
+            value = [f"Q{q.get('index')} {q.get('question')} {q.get('answer') or '(open)'}" for q in value or ()]
         if value not in (None, "", []):
             lines.append(f"  {field}: {value}")
     if cites := [c for c in card.get("citations") or () if isinstance(c, dict)]:
@@ -154,12 +151,6 @@ def _format_reject_event(event: dict) -> str:
             "Draft the best grounded answer from the cited passages and apply it immediately with "
             "`bvp review update question --index <N> --answer ...` (leave unaccepted for human review; no confirmation turn needed). "
             "Then at once check every Requirement it lists and edit those the answer affects."
-        )
-    elif action == "overturned":
-        lines.append(
-            "The user decided an assumption otherwise; do not discuss it again. Edit every Requirement that rests on it "
-            "(this one and those `bvp status` counts as needs_revision) with `bvp review update requirement <ID> --json ...` "
-            "so that it follows the reading in its review note, and say in a few lines what changed."
         )
     elif action == "apply_answer":
         done = card.get("searched") and all(a.get("outcome") != "open" for a in card.get("affected") or ())
@@ -206,7 +197,7 @@ def _unfinished(base: str) -> list[str]:
         if card.get("answer") and not card.get("accepted")
         and (
             left := [a["id"] for a in card.get("affected") or () if a["outcome"] == "open"]
-            + ([] if card.get("searched") else ["topic search (--search TERM...)"])
+            + ([] if card.get("searched") or card.get("as_decided") else ["topic search (--search TERM...)"])
         )
     ]
 
@@ -377,7 +368,6 @@ def main(argv: list[str] | None = None) -> int:
         formula_tab(args.formula_verdicts, formulas),
         miss_tab(args.explanations, misses),
         requirement_tab(args.requirements, current_fingerprints, unverified_sources),
-        assumption_tab(args.requirements),
         question_tab(args.requirements, unverified_sources),
     ]
     if args.imported:
@@ -460,7 +450,7 @@ def main(argv: list[str] | None = None) -> int:
             f"{decided.count('must fix')} to fix, {decided.count('undecided')} undecided."
         )
     if req_cards:
-        print(f"{len(req_cards)} Requirements, {len(q_cards)} open questions from {args.requirements}.")
+        print(f"{len(req_cards)} Requirements, {len(q_cards)} questions from {args.requirements}.")
     print(f"Review page: {index.resolve()}")
 
     if args.serve:

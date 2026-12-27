@@ -40,11 +40,12 @@ Use `bvp --help` (and `bvp <command> --help`) as the live reference rather than 
    - Run `bvp review wait`. Clicking **✓ Accept** in the browser saves directly into `bvp/local/requirements.toml` and advances to the next item.
    - Only Questions and Requirements have tabs. A cited Figure, Table or formula not checked yet shows *to verify*; clicking it opens its review beside the card (**✓ Verify source**, **💬 Discuss**). The card cannot be accepted until it is verified. Uncited sources are never reviewed.
    - A `DISCUSS` event on a Figure, Table or Formula from a card: discuss, then apply any proposal via `bvp review update table|formula ...`. After any source correction, run `bvp convert && bvp bundle && bvp chunks && bvp ground bvp/out/join/answer.json --of all`: Requirements citing a changed source reopen, and the output names the Chunks to derive again.
-   - **Assumptions** stand on the cards of the Requirements that rest on them, and those cards come first. Accepting the card accepts the assumption. **Use the other reading** overturns it: every Requirement that rests on it then needs revision, and cannot be accepted before that. For any other reading the user clicks **💬 Discuss with agent**: record what you agree with `bvp review update assumption --index <N> --overturn "..."` (its card shows `A<N>`). An `OVERTURNED` event means the user did it on the page: do not discuss it. After either, edit each Requirement that rests on it to follow the reading in its review note, or run `bvp revise` with a cap agreed with the user.
-   - If you decide a point the text leaves open yourself while editing, never leave it silent (where a passage settles it, cite that passage in the Requirement instead): `bvp review update assumption --json '{"assumption": "...", "alternative": "...", "why": "...", "requirements": ["R4"], "from": ["4.2-1"]}'`. `--index <N>` with `--json` changes one, `--restore` takes back an overturning, `--remove` is for a point the text settles after all.
+   - **Questions come first.** A Requirement cannot be accepted while a question it rests on is not. Open ones are on top, then those the agent answered, by how many Requirements rest on them; their Requirements are already written by the answer. The user accepts an answer, taps **Use this answer instead** for the other one (an `APPLY-ANSWER` event), or discusses it.
+   - **Keep the questions orthogonal:** it must be possible to change any answer without changing or contradicting another. Where two questions decide the same thing, or one answer follows from another, merge them: give one of them the joint answer and all Requirements with `--index <N> --json`, then `--index <M> --remove` the other.
+   - If you decide a point the text leaves open yourself while editing, never leave it silent (where a passage settles it, cite that passage in the Requirement instead). First look for a question that already decides it. Otherwise: `bvp review update question --json '{"question": "...", "answer": "...", "alternative": "...", "context": "why", "requirements": ["R4"], "from": ["4.2-1"]}'`. `--index <N>` with `--json` changes one, `--remove` is for a point the text settles after all. The user accepts it like any other.
    - When the user clicks **💬 Discuss with agent** on a Question or Requirement, `bvp review wait` prints the item and exits:
      - Prompt the user for what is wrong and discuss until aligned in chat.
-     - **When resolving a Question:** the user never edits; you do, from the discussion. Once the answer is agreed, record it: `bvp review update question --index <N> --answer "..."`. It prints the Requirements that cite the same passages. In the same turn, without asking again, carry the answer through:
+     - **When resolving a Question, or changing its answer:** the user never edits; you do, from the discussion. Once the answer is agreed, record it: `bvp review update question --index <N> --answer "..."`. It prints the Requirements that cite the same passages. In the same turn, without asking again, carry the answer through:
        1. Judge each listed Requirement. Being listed does not mean it is affected: many are not.
        2. Edit each affected one (`requirement`, `add`, `merge`, `delete` or `scope`) with `--for-question <N>`. Change only what the answer changes; an edit that changes nothing is refused.
        3. Rule out the others, each with a short reason: `bvp review update question --index <N> --not-affected R4="..." R7="..."`.
@@ -58,9 +59,9 @@ Use `bvp --help` (and `bvp <command> --help`) as the live reference rather than 
          `bvp review update requirement <ID> --reject --reason "..."`
        - Add a new grounded Requirement (renumbers `R1..RN` while unfrozen; uses `R{last_number+1}` once frozen):
          `bvp review update add --json '{"name": "...", "rule": "...", ...}'`
-       - Merge Requirements (rewires Permissions and assumptions, grounds merged text, renumbers while unfrozen):
+       - Merge Requirements (rewires Permissions and questions, grounds merged text, renumbers while unfrozen):
          `bvp review update merge <KEEP_ID> <DROP_ID...> --json '{"rule": "...", ...}'`
-       - Delete a Requirement (prunes Permissions and assumptions, renumbers while unfrozen):
+       - Delete a Requirement (prunes Permissions and questions, renumbers while unfrozen):
          `bvp review update delete <ID>`
        - Mark Requirement(s) in/out of scope without touching `status`:
          `bvp review update scope <ID...> --out-of-scope --reason "..."` (or `--in-scope`)

@@ -151,19 +151,22 @@ A Requirement whose checker needs only what the interfaces of a design show. The
 What a Specification allows and no design can fail, so that it gets no checker and is no Requirement. It tells the checkers what they must not flag. The limit of a permission ("not before ...") is a Requirement.
 _Avoid_: Optional requirement
 
-**Assumption**:
-A point a Specification leaves open, so that two readings can be defended, and the deriving model decided: the reading chosen, the best alternative, why, the text on both sides, and every Requirement that rests on it. It shows on their cards, and accepting such a card accepts it. Where a passage of the text settles the point, the Requirement cites that passage and there is no Assumption. A human can overturn it: those Requirements are then revised to the reading they chose.
+**Question**:
+A point a Specification leaves open and a Requirement rests on. It is open, answered, or accepted by a human. The deriving model answers it if two readings can be defended: the answer, the best other answer, why, the text on both sides, and every Requirement written by it. Questions are orthogonal: any answer can be changed without changing or contradicting another. Where a passage of the text settles the point, the Requirement cites that passage and there is no question. A Requirement can be accepted once every question it rests on is.
 _Avoid_: Interpretation, guess
+
+**Assumption**:
+What the deriving model calls an answer it gave itself, in its replies. In the review it is a Question that is answered.
 
 **Policy**:
 A rule the user of the tool sets once for how to decide a kind of unclear point, such as whether something is optional. The text of a Specification goes before a Policy, and a Policy before a model's judgement.
 _Avoid_: Default, convention
 
 **Open question**:
-A point without which a Requirement cannot be written, and that no reading of a Specification settles: it depends on the scope of the project, or on a document that is not given. A human answers it. What a Specification leaves each design to choose is no question, but a condition of the Requirement.
+A Question the model could not answer: a point without which a Requirement cannot be written, and that no reading of a Specification settles: it depends on the scope of the project, or on a document that is not given. A human answers it. What a Specification leaves each design to choose is no question, but a condition of the Requirement.
 
 **Affected Requirement**:
-A Requirement that has to change because of the answer to an Open question. Those that share a citation with the question are only candidates: once the answer is agreed, the agent checks each, edits the affected ones and gives a reason for the others. It also searches all Requirements by topic for affected ones that cite other passages. The answer can be accepted once none is unchecked and the search is done.
+A Requirement that has to change because of the answer to a Question. Those written by the answer before, or that share a citation with an Open question, are only candidates: once the answer is agreed, the agent checks each, edits the affected ones and gives a reason for the others. It also searches all Requirements by topic for affected ones that cite other passages. The answer can be accepted once none is unchecked and the search is done.
 
 **Normative level**:
 The strength of a Requirement's obligation: `SHALL` (shall, shall not), `SHOULD` (should, should not) or `MAY` (may, need not). "Can" and "cannot" state possibility or capability, not an obligation, and never make a Requirement.

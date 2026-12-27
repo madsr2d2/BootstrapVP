@@ -173,9 +173,6 @@
   .cite-item .formula { max-width: 100%; overflow-x: auto; padding: 8px; font-size: 16px; margin: 4px 0; }
   .cite-item .cite-figure { display: block; max-width: 100%; max-height: 260px; object-fit: contain; margin: 4px 0 6px; }
   .perm-list { margin: 0; padding: 0; list-style: none; display: grid; gap: 10px; font-size: 14px; line-height: 1.45; }
-  .assumption { font-size: 14px; line-height: 1.45; }
-  .assumption + .assumption { margin-top: 14px; }
-  .assumption .hint { display: block; margin-top: 4px; }
   .perm-cites { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
   .perm-cite { font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 5px; border: 1px solid var(--line); background: #f6f8fa; color: var(--edit); cursor: pointer; }
   .perm-cite:hover, .perm-cite.active { border-color: var(--edit); background: #eef6ff; }
@@ -1225,8 +1222,8 @@ function matchesQuery(it, q) {
   const id = it.t.kind.id === "questions" ? `q${c.index}` : String(it.t.kind.key(c)).toLowerCase();
   if (id === q) return true;
   const cites = (c.citations || []).map((x) => x.id).join(" ");
-  const assumed = (c.assumptions || []).map((a) => `${a.assumption} ${a.alternative} ${a.overturned}`).join(" ");
-  const hay = `${id} ${assumed} ${c.name || ""} ${c.rule || ""} ${c.question || ""} ${c.context || ""} ${c.text || ""} ${cites}`.toLowerCase();
+  const asked = `${c.answer || ""} ${c.alternative || ""} ${(c.questions || []).map((q) => `Q${q.index} ${q.question}`).join(" ")}`;
+  const hay = `${id} ${asked} ${c.name || ""} ${c.rule || ""} ${c.question || ""} ${c.context || ""} ${c.text || ""} ${cites}`.toLowerCase();
   return hay.includes(q);
 }
 
@@ -1278,6 +1275,8 @@ const REQUIREMENTS = {
     if (verdict && verdict.rejection_reason) rows.push(row("Rejected", escapeHtml(verdict.rejection_reason)));
     const isAccepted = status === "verified";
     const statusWarnings = [];
+    const waiting = (card.questions || []).filter((q) => !q.accepted);
+    if (waiting.length && !isAccepted) statusWarnings.push(`<span class="pill unreviewed">${waiting.length} question${waiting.length > 1 ? "s" : ""} first</span>`);
     if (status === "wrong" || status === "revision") statusWarnings.push(`<span class="pill ${status}">${escapeHtml(REQUIREMENTS.words[status] || status)}</span>`);
     if ((card.stale_sources || []).length) statusWarnings.push(`<span class="pill wrong">Source changed</span>`);
     const unverifiedN = card.citations.filter((c) => !sourceVerified(c)).length;
@@ -1290,7 +1289,6 @@ const REQUIREMENTS = {
     const tagChips = [
       `<span class="tag-chip">${escapeHtml(strengthLabel)}</span>`,
       `<span class="tag-chip">${card.black_box ? "Black box" : "White box"}</span>`,
-      ...(card.assumptions || []).some((a) => !a.overturned) ? ['<span class="tag-chip">Assumption</span>'] : [],
     ];
     const reqRows = [
       row("ID", `<code>${escapeHtml(card.id)}</code>`),
@@ -1299,17 +1297,13 @@ const REQUIREMENTS = {
       row("Tags", `<div class="spec-tags">${tagChips.join("")}</div>`),
       row("Statement", formatRuleHtml(card.rule)),
     ];
-    const assumptions = card.assumptions || [];
-    if (assumptions.length) reqRows.push(row("Assumed", assumptions.map((a, ai) => `<div class="assumption">
-      <div><code>A${a.index}</code> ${a.overturned ? `<strong>You decided:</strong> ${escapeHtml(a.overturned)}` : escapeHtml(a.assumption)}</div>
-      <span class="hint"><strong>${a.overturned ? "Assumed before" : "Other reading"}:</strong> ${escapeHtml(a.overturned ? a.assumption : a.alternative)}</span>
-      <span class="hint"><strong>Why:</strong> ${escapeHtml(a.why)}</span>
-      ${a.shared_with.length ? `<span class="hint">Also behind ${a.shared_with.map(escapeHtml).join(", ")}</span>` : ""}
-      <div class="perm-cites">${a.from.map((id) => {
-        const ci = card.citations.findIndex((c) => c.id === id);
-        return ci < 0 ? "" : `<button type="button" class="perm-cite ${pdfState.activeCite === ci ? "active" : ""}" data-cite="${ci}">${escapeHtml(citeLabel(id))} · p. ${card.citations[ci].page}</button>`;
-      }).join("")}${tab.served ? `<button type="button" class="aff-mark" data-overturn="${ai}">${a.overturned ? "Restore the assumption" : "Use the other reading"}</button>` : ""}</div>
-    </div>`).join("")));
+    if ((card.questions || []).length) reqRows.push(row("Rests on", `<div class="cite-list">${card.questions.map((q) => {
+      const [pill, word] = q.accepted ? ["verified", "accepted"] : q.outcome === "open" && q.answer ? ["wrong", "not updated yet"] : ["unreviewed", q.answer ? "to accept" : "open"];
+      return `<button type="button" class="cite-item ${q.accepted ? "" : "unverified"}" data-question="${q.index}" title="Open this question">
+        <div class="cite-head">Q${q.index} · ${escapeHtml(q.question)}<span class="pill ${pill}">${word}</span></div>
+        ${q.answer ? `<div class="cite-text">${escapeHtml(q.answer)}</div>` : ""}
+      </button>`;
+    }).join("")}</div>`));
     if (card.permissions.length) {
       const permsHtml = `<ul class="perm-list">${card.permissions.map((p, pi) => {
         const pCites = (p.citations || []).map((c, ci) => {
@@ -1347,22 +1341,9 @@ const REQUIREMENTS = {
     bindPdfPane(card, () => render());
     if ($("toggle-req")) $("toggle-req").onclick = () => { drawerState.req = !drawerState.req; render(); };
     if ($("toggle-ver")) $("toggle-ver").onclick = () => { drawerState.ver = !drawerState.ver; render(); };
-    for (const button of document.querySelectorAll("[data-overturn]")) button.onclick = async () => {
-      const a = card.assumptions[Number(button.dataset.overturn)];
-      const verdict = { assumption: a.assumption, overturned: a.overturned ? "" : a.alternative };
-      const response = await fetch("api/verdicts/assumptions", {
-        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(verdict),
-      }).catch(() => null);
-      if (!response || !response.ok) {
-        flash(`Not saved: ${response ? await response.text() : "server unreachable"}`);
-        return;
-      }
-      await refreshFromServer();
-      const ids = [card.id, ...a.shared_with].join(", ");
-      const now = tab.cards.find((c) => c.id === card.id);
-      if (now && now.status === "needs_revision") await requestReject(now, "overturned");
-      flash(a.overturned ? `Restored for ${ids}.` : `Overturned. The agent revises ${ids}.`);
-    };
+    for (const button of document.querySelectorAll("[data-question]")) {
+      button.onclick = () => openCard("questions", (c) => c.index === Number(button.dataset.question));
+    }
     const acceptBtn = $("toggle-accept");
     if (acceptBtn) acceptBtn.onclick = async () => {
       const isAccepted = tab.status(card) === "verified";
@@ -1443,12 +1424,13 @@ function affectedHtml(card, answer) {
   let hint;
   if (!affected.length) hint = "No Requirement cites the same passages.";
   else if (!answer) hint = "These cite the same passages. The agent checks them once the answer is agreed.";
+  else if (card.as_decided && !left) hint = "Written by this answer. If you agree, nothing has to change.";
   else if (left) hint = `The agent has checked ${affected.length - left} of ${affected.length}.`;
   else hint = `All checked: ${affected.filter((a) => a.outcome === "updated").length} updated, ${affected.filter((a) => a.outcome === "not_affected").length} not affected.`;
-  if (answer) hint += searched.length
+  if (answer && !card.as_decided) hint += searched.length
     ? ` Searched all requirements for: ${searched.map((t) => `“${escapeHtml(t)}”`).join(", ")}.`
     : " Not searched by topic yet.";
-  const run = answer && tab.served
+  const run = answer && tab.served && (!card.as_decided || left)
     ? `<button type="button" id="apply-answer" class="aff-mark" ${busy ? "disabled" : ""}>${busy ? "Agent is checking…" : left || !searched.length ? "Have the agent check and update" : "Have the agent check again"}</button>`
     : "";
   return `<div class="aff-list"><span class="hint">${hint}</span>${run}${rows ? `<div class="cite-list">${rows}</div>` : ""}</div>`;
@@ -1472,7 +1454,7 @@ const QUESTIONS = {
   key: (c) => c.question,
   verdictKey: (v) => v.question,
   status: (c, v) => (v.accepted && ((v.answer || c.answer || "").trim())) ? "verified" : "unreviewed",
-  words: { verified: "accepted", wrong: "unanswered", unreviewed: "open" },
+  words: { verified: "accepted", wrong: "unanswered", unreviewed: "to accept" },
   settled: ["verified"],
   enter(card) {
     const first = card.citations[0];
@@ -1493,6 +1475,7 @@ const QUESTIONS = {
     const unverifiedN = card.citations.filter((c) => !sourceVerified(c)).length;
     const statusHtml = `<div class="status-switches">
       ${canAcc ? `<button type="button" id="toggle-q-accept" class="accept-toggle ${isAccepted ? "on" : ""}" role="switch" aria-checked="${isAccepted}" title="Toggle accepted verdict"><span class="track"></span>${isAccepted ? "Accepted" : "Needs review"}</button>` : `<span class="hint">Discuss with agent to answer</span>`}
+      ${answer.trim() ? `<span class="tag-chip">${card.as_decided ? "Answered by agent" : "Answered with you"}</span>` : ""}
       ${unverifiedN ? `<span class="pill unreviewed">${unverifiedN} source${unverifiedN > 1 ? "s" : ""} to verify</span>` : ""}
       ${answer.trim() && openAffected(card).length ? `<span class="pill unreviewed">${openAffected(card).length} to check by agent</span>` : ""}
     </div>`;
@@ -1501,8 +1484,10 @@ const QUESTIONS = {
       row("Status", statusHtml),
       row("Question", formatRuleHtml(card.question)),
     ];
-    if (card.context) qRows.push(row("Context", formatRuleHtml(card.context)));
     if (answer) qRows.push(row("Answer", formatRuleHtml(answer)));
+    if (card.alternative) qRows.push(row("Other answer", `${formatRuleHtml(card.alternative)}${tab.served && answer
+      ? '<button type="button" id="use-other" class="aff-mark">Use this answer instead</button>' : ""}`));
+    if (card.context) qRows.push(row(card.as_decided ? "Why" : "Context", formatRuleHtml(card.context)));
     qRows.push(row("Affects", affectedHtml(card, answer.trim())));
     const qDrawer = `<div class="drawer">
       <button type="button" id="toggle-req" class="drawer-head ${drawerState.req ? "open" : ""}" aria-expanded="${drawerState.req}">
@@ -1524,6 +1509,14 @@ const QUESTIONS = {
       button.onclick = () => openCard("requirements", (c) => c.id === button.dataset.req);
     }
     if ($("apply-answer")) $("apply-answer").onclick = () => requestReject(card, "apply_answer");
+    if ($("use-other")) $("use-other").onclick = async () => {
+      const affected = (card.affected || []).map((a) => a.id).join(", ");
+      if (!(await tab.store({ question: card.question, answer: card.answer, other: true, reviewed_at: new Date().toISOString() }))) return;
+      await refreshFromServer();
+      const now = tab.cards.find((c) => c.question === card.question);
+      if (now) await requestReject(now, "apply_answer");
+      flash(`Answer changed. The agent updates ${affected}.`);
+    };
     const acc = $("toggle-q-accept");
     if (acc) acc.onclick = async () => {
       const isAccepted = tab.status(card) === "verified";
@@ -1545,7 +1538,7 @@ const QUESTIONS = {
       flash(`The agent has not checked these against the answer yet: ${affected.join(", ")}.`);
       return null;
     }
-    if (!(card.searched || []).length) {
+    if (!card.as_decided && !(card.searched || []).length) {
       flash("The agent has not searched the other Requirements for this answer's topic yet.");
       return null;
     }
@@ -1586,11 +1579,12 @@ function activeDeck() {
   const textTab = tabs.find((t) => t.kind.id === "texts");
   const reqOnly = reqFilters.scope !== "all" || reqFilters.box !== "all" || reqFilters.strength !== "all";
   const items = [];
-  if (reqFilters.kind === "all" || reqFilters.kind === "requirements") {
-    for (const c of reqTab.shown()) items.push({ t: reqTab, card: c });
-  }
+  // Questions first: a Requirement cannot be accepted before those it rests on.
   if (!reqOnly && (reqFilters.kind === "all" || reqFilters.kind === "questions")) {
     for (const c of qTab.shown()) items.push({ t: qTab, card: c });
+  }
+  if (reqFilters.kind === "all" || reqFilters.kind === "requirements") {
+    for (const c of reqTab.shown()) items.push({ t: reqTab, card: c });
   }
   if (!reqOnly && textTab && textTab.cards.length && (reqFilters.kind === "all" || reqFilters.kind === "texts")) {
     for (const c of textTab.shown()) items.push({ t: textTab, card: c });
@@ -1629,8 +1623,8 @@ function render() {
     `<button type="button" data-fgroup="${group}" data-fval="${val}" class="${reqFilters[group] === val ? "on" : ""}">${text}</button>`
   ).join("")}</div></div>`;
   const kindOpts = [["all", "All"]];
-  if (reqTab.cards.length) kindOpts.push(["requirements", "Requirements"]);
   if (qTab.cards.length) kindOpts.push(["questions", "Questions"]);
+  if (reqTab.cards.length) kindOpts.push(["requirements", "Requirements"]);
   if (textTab && textTab.cards.length) kindOpts.push(["texts", "Text misses"]);
   const hasLevels = new Set(reqTab.cards.map((c) => c.strength));
   const strengthOpts = [["all", "All"]];
@@ -1749,8 +1743,10 @@ function render() {
   const qAnswer = showAuto
     ? String(qVerdict && "answer" in qVerdict ? (qVerdict.answer || "") : (card.answer || "")).trim()
     : "";
-  $("footer").classList.toggle("has-auto", showAuto);
-  autoBtn.hidden = !showAuto;
+  // The agent's own answer is changed or accepted, not cleared: its Requirements are written by it.
+  const hideAuto = !showAuto || Boolean(card.as_decided);
+  $("footer").classList.toggle("has-auto", !hideAuto);
+  autoBtn.hidden = hideAuto;
   autoBtn.className = discussAction === "auto_answer" ? "discussing" : "";
   autoBtn.textContent = discussAction === "auto_answer"
     ? `✨ Auto-answering ${shortId}…`

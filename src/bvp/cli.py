@@ -104,7 +104,7 @@ def status_command(argv: list[str] | None = None) -> int:
     req_file = read_requirements(args.requirements)
     counts = Counter(r.status for r in req_file.requirement)
     out_of_scope = sum(r.scope == "out_of_scope" for r in req_file.requirement)
-    answered = sum(bool(q.answer.strip()) for q in req_file.question)
+    asked = req_file.question_counts()
     frozen = "frozen" if req_file.frozen else "unfrozen"
     scope_note = f", {out_of_scope} out_of_scope" if out_of_scope else ""
     print(
@@ -113,14 +113,20 @@ def status_command(argv: list[str] | None = None) -> int:
         f"{counts['rejected']} rejected, {counts['needs_review']} needs_review{scope_note}"
     )
     print(
-        f"Context:       {len(req_file.permission)} Permissions; {len(req_file.assumption)} assumptions; "
-        f"{answered}/{len(req_file.question)} open questions answered"
+        f"Questions:     {asked['all']} — {asked['accepted']} accepted, {asked['answered_by_model']} answered by the "
+        f"model, {asked['answered_with_human']} answered with you, {asked['open']} open"
     )
+    print(f"Context:       {len(req_file.permission)} Permissions")
 
     if counts["needs_revision"] > 0:
         print(
             f"Next step:     bvp revise --cap 120000 "
             f"({counts['needs_revision']} Requirement(s) have review notes for the model)"
+        )
+    elif left := asked["all"] - asked["accepted"]:
+        print(
+            f"Next step:     bvp review --serve  "
+            f"(open http://127.0.0.1:8765/#questions to accept {left} answers; the Requirements follow)"
         )
     elif counts["needs_review"] > 0:
         print(

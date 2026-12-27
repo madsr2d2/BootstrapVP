@@ -105,6 +105,13 @@ def _setup_workspace(tmp_path: Path) -> tuple[Path, Path, Path]:
     return req_path, chunks, conv
 
 
+def ask_elsewhere(path: Path) -> None:
+    """Have the open question cite another passage, so that no Requirement waits for its answer."""
+    file = read_requirements(path)
+    file.question[0].cites = ["6.2-9"]
+    write_requirements(path, file)
+
+
 def test_guarded_requirement_update_grounds_recomputes_pages_and_blocks_self_accept(tmp_path):
     req_path, chunks, conv = _setup_workspace(tmp_path)
 
@@ -219,6 +226,7 @@ def test_guarded_question_table_and_formula_updates(tmp_path):
 
 def test_live_reject_wakes_waiter_and_refresh_updates_cards(tmp_path, capsys):
     req_path, chunks, conv = _setup_workspace(tmp_path)
+    ask_elsewhere(req_path)
     out = tmp_path / "review"
     out.mkdir()
     (out / "index.html").write_text("<!doctype html>")
@@ -426,6 +434,7 @@ def test_add_merge_delete_follow_frozen_numbering_and_preserve_permissions(tmp_p
 
 def test_scope_is_orthogonal_to_status_in_cli_and_http(tmp_path):
     req_path, _, _ = _setup_workspace(tmp_path)
+    ask_elsewhere(req_path)
 
     # CLI scope toggle preserves existing status (R2 stays accepted).
     set_requirement_scope(req_path, ["R2"], scope="out_of_scope", reason="Phase 2 feature")

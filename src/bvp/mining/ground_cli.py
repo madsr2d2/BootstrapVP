@@ -182,7 +182,7 @@ def _report(grounded: GroundedSet, findings: list[Finding], path: Path) -> None:
     black_box = sum(r.requirement.black_box for r in grounded.requirements)
     print(
         f"{len(grounded.requirements)} Requirements grounded, {black_box} of them black box; "
-        f"{len(grounded.permissions)} Permissions, {len(grounded.assumptions)} assumptions, "
+        f"{len(grounded.permissions)} Permissions, {len(grounded.assumptions)} answered questions, "
         f"{len(grounded.questions)} open questions."
     )
     counts = _count((f.kind for f in findings), get_args(FindingKind))
@@ -201,11 +201,8 @@ def _metrics(requirements: RequirementsFile, citable: Citable) -> dict[str, obje
         "by_level": _count((r.strength for r in kept), get_args(NormativeLevel)),
         "by_status": _count((r.status for r in kept), get_args(Status)),
         "permissions": len(requirements.permission),
-        "assumptions": {
-            "all": len(requirements.assumption),
-            "overturned": sum(bool(a.overturned) for a in requirements.assumption),
-        },
-        "open_questions": len(requirements.question),
+        "questions": requirements.question_counts()
+        | {"changed_by_human": sum(bool(q.decided and q.answer) and not q.as_decided for q in requirements.question)},
         "binding_sentences": {"all": len(binding), "cited": sum(i in cited for i in binding)},
     }
 

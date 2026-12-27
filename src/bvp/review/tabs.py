@@ -19,9 +19,7 @@ from bvp.conversion.specification_profile import figure_order
 from bvp.conversion.table_registry import RegisteredTable
 from bvp.conversion.traceability import Miss
 from bvp.mining.requirements import (
-    DECIDED_OTHERWISE,
     Requirement,
-    RequirementsFile,
     Scope,
     Status,
     read_requirements,
@@ -142,25 +140,17 @@ class QuestionVerdict(BaseModel):
     question: str
     answer: str = ""
     accepted: bool = False
-
-
-class AssumptionVerdict(BaseModel):
-    """A human's decision on an Assumption, saved directly into ``requirements.toml``."""
-
-    model_config = ConfigDict(extra="ignore")
-
-    assumption: str
-    overturned: str = ""
-    """The reading to take instead; empty restores the Assumption."""
+    other: bool = False
+    """Take the alternative shown on the card, in place of ``answer``."""
 
 
 CHANGED = "it changed since this page was made; reload"
 
 
-def _judges(verdict: RequirementVerdict, requirement: Requirement, file: RequirementsFile) -> bool:
-    """Whether ``verdict`` was given on this Requirement, and what it assumes, as they stand now.
-    Its ID alone does not tell: deleting one gives its number to the next."""
-    return verdict.id == requirement.id and verdict.fingerprint in (None, file.fingerprint(requirement))
+def _judges(verdict: RequirementVerdict, requirement: Requirement) -> bool:
+    """Whether ``verdict`` was given on this Requirement as it stands now. Its ID alone does not
+    tell: deleting one gives its number to the next."""
+    return verdict.id == requirement.id and verdict.fingerprint in (None, requirement.fingerprint)
 
 
 def requirement_tab(
@@ -174,7 +164,7 @@ def requirement_tab(
 
     ``unverified_sources`` names those of a Requirement's citations whose Figure, Table or
     formula is not trusted yet (neither verified nor agreed on): until there are none, it
-    cannot be accepted (ADR 0017).
+    cannot be accepted (ADR 0017). Nor can it while a question it rests on is not accepted.
     """
 
     def current() -> Mapping[str, str] | None:
@@ -197,23 +187,21 @@ def requirement_tab(
         ]
 
     def is_current(verdict: RequirementVerdict) -> bool:
-        file = read_requirements(path)
-        return any(_judges(verdict, r, file) for r in file.requirement)
+        return any(_judges(verdict, r) for r in read_requirements(path).requirement)
 
     def record(verdict: RequirementVerdict) -> None:
         with requirements_lock(path):
             file = read_requirements(path)
             for index, requirement in enumerate(file.requirement):
-                if _judges(verdict, requirement, file):  # an agent may have edited it just now
+                if _judges(verdict, requirement):  # an agent may have edited it just now
                     updates: dict[str, object] = {}
                     accepting = verdict.status == "accepted" and requirement.status != "accepted"
-                    if accepting and DECIDED_OTHERWISE in requirement.review_note:
+                    if accepting and (waits := file.waits_for(requirement.id)):
                         raise RefusedVerdict(
-                            f"{requirement.id} does not follow your decision on its assumption yet: "
-                            "have the agent revise it first."
+                            f"{requirement.id} rests on questions you have not accepted yet: "
+                            f"{', '.join(f'Q{n}' for n in waits)}. Accept them first."
                         )
-                    cites = [*requirement.cites, *(c for a in file.assumed(requirement.id) for c in a.cites)]
-                    if accepting and unverified_sources and (left := unverified_sources(list(dict.fromkeys(cites)))):
+                    if accepting and unverified_sources and (left := unverified_sources(requirement.cites)):
                         raise RefusedVerdict(
                             f"{requirement.id} cites sources not verified yet: {', '.join(left)}. "
                             "Verify them on its card first."
@@ -275,52 +263,10 @@ def requirement_tab(
     )
 
 
-def assumption_tab(path: Path) -> ReviewTab[AssumptionVerdict]:
-    """Overturn or restore Assumptions, on the cards of the Requirements that rest on them. Those
-    then wait to be revised."""
-
-    def is_current(verdict: AssumptionVerdict) -> bool:
-        return any(a.assumption == verdict.assumption for a in read_requirements(path).assumption)
-
-    def record(verdict: AssumptionVerdict) -> None:
-        with requirements_lock(path):
-            file = read_requirements(path)
-            found = next((a for a in file.assumption if a.assumption == verdict.assumption), None)
-            if found is None:
-                raise RefusedVerdict(CHANGED)
-            file.overturn(found, verdict.overturned)
-            write_requirements(path, file)
-
-    def import_saved(entries: list[dict]) -> tuple[list[str], list[str]]:
-        imported, skipped = [], []
-        for entry in entries:
-            verdict = AssumptionVerdict.model_validate(entry)
-            try:
-                record(verdict)
-                imported.append(verdict.assumption[:40])
-            except RefusedVerdict:
-                skipped.append(verdict.assumption[:40])
-        return imported, skipped
-
-    return ReviewTab(
-        id="assumptions",
-        parse=AssumptionVerdict.model_validate_json,
-        is_current=is_current,
-        load=lambda: [
-            AssumptionVerdict(assumption=a.assumption, overturned=a.overturned)
-            for a in read_requirements(path).assumption
-            if a.overturned
-        ],
-        record=record,
-        import_saved=import_saved,
-        own_field="overturned",
-    )
-
-
 def question_tab(
     path: Path, unverified_sources: Callable[[list[str]], list[str]] | None = None
 ) -> ReviewTab[QuestionVerdict]:
-    """Answer open questions directly in ``requirements.toml``.
+    """Accept or change the answers to questions, directly in ``requirements.toml``.
 
     An answer is not accepted while the question cites a source not trusted yet, as for a
     Requirement (``requirement_tab``).
@@ -342,6 +288,12 @@ def question_tab(
             for index, question in enumerate(file.question):
                 if question.question == verdict.question:
                     ans = verdict.answer.strip()
+                    if verdict.other:
+                        if question.answer != ans or not question.alternative:
+                            raise RefusedVerdict(CHANGED)
+                        file.question[index] = question.model_copy(update={"accepted": False})
+                        file.question[index].give(question.alternative)
+                        break
                     # The page only shows an answer: another one is what the agent recorded since.
                     if ans and question.answer not in ("", ans):
                         raise RefusedVerdict(CHANGED)
@@ -359,11 +311,11 @@ def question_tab(
                             f"The agent has not checked these Requirements against the answer yet: "
                             f"{', '.join(left)}."
                         )
-                    if accepting and not kept.searched:
+                    if accepting and not kept.searched and not kept.as_decided:
                         raise RefusedVerdict(
                             "The agent has not searched the other Requirements for this answer's topic yet."
                         )
-                    if kept.accepted and kept.searched and not left:
+                    if kept.accepted and (kept.searched or kept.as_decided) and not left:
                         kept.checked = True
                     file.question[index] = kept
                     break

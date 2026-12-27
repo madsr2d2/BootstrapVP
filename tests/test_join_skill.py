@@ -8,7 +8,9 @@ import pytest
 
 from bvp.conversion.specification_profile import record_specification_profile
 from bvp.mining.bundles import BundleBlock, BundleClause, ClauseBundle
+from bvp.mining.chunks import Chunk
 from bvp.mining.chunks_cli import main as write_chunks
+from bvp.mining.grounding import Citable, ground
 from bvp.mining.render import write_bundles
 from fake_claude import FakeClaude, derived, repair, requirement
 from specification_profiles import ISO
@@ -44,6 +46,10 @@ def match(*groups: list[str], **fields) -> dict:
 def written(rule: str) -> dict:
     merged = named("Doors close", rule=rule)
     return {k: v for k, v in merged.items() if k != "from"}
+
+
+def questions(*merges: dict, **fields) -> dict:
+    return {"merges": list(merges), "contradictions": [], "texts": []} | fields
 
 
 def verdicts(*ids: str, **fields) -> dict:
@@ -254,12 +260,13 @@ SLOWEST = {
 
 def test_a_contradiction_is_decided_with_the_text_of_both_sides_and_recorded(skill):
     changed = named("Front", "1-1", id="001/R1", rule="The front door closes in 7 s.")
-    done = skill.run(CONFLICT, repair(changed, assumptions=[SLOWEST]), verdicts("001/R1", "002/R1"))
+    named_it = questions(texts=[{"id": "A1", "question": "How fast is every door?"}])
+    done = skill.run(CONFLICT, repair(changed, assumptions=[SLOWEST]), verdicts("001/R1", "002/R1"), named_it)
     assert done.returncode == 0, done.stderr
-    assert skill.steps() == ["Match", "Repair", "Compare"]
+    assert skill.steps() == ["Match", "Repair", "Compare", "Keep"]
     assert "[1-1]" in skill.text(2) and "[2-1]" in skill.text(2) and '"kind": "conflict"' in skill.text(2)
     assert "Every door has 7 s." in skill.text(3).split("# Assumptions")[1]
-    assert skill.answer()["assumptions"] == [SLOWEST | {"id": "A1"}]
+    assert skill.answer()["assumptions"] == [SLOWEST | {"id": "A1", "question": "How fast is every door?"}]
     assert skill.joined()["001/R1"]["rule"] == "The front door closes in 7 s."
     assert len(skill.answer()["questions"]) == 1  # the one its Chunk asked
 
@@ -275,7 +282,7 @@ def test_an_assumption_follows_its_requirement_into_a_merge_and_names_no_working
     [path] = (skill.root / "derive").glob("002-*/answer.json")
     assumed = SLOWEST | {"requirements": ["R1"], "from": ["2-1"], "why": "As 002/R1 has it."}
     path.write_text(json.dumps(ANSWERS["2"] | {"assumptions": [assumed]}))
-    done = skill.run(match(["001/R1", "002/R1"]), BOTH, verdicts("M1"))
+    done = skill.run(match(["001/R1", "002/R1"]), BOTH, verdicts("M1"), questions())
     assert done.returncode == 0, done.stderr
     assert "002/R1: Every door has 7 s." in skill.text(1)
     [kept] = skill.answer()["assumptions"]
@@ -283,11 +290,104 @@ def test_an_assumption_follows_its_requirement_into_a_merge_and_names_no_working
 
 
 def test_a_contradiction_a_repair_passes_over_becomes_an_open_question(skill):
-    done = skill.run(CONFLICT, repair())
+    done = skill.run(CONFLICT, repair(), questions())
     assert done.returncode == 0, done.stderr
     question = skill.answer()["questions"][-1]
     assert question["question"] == '"Front", "Rear" contradict each other: 5 s or 7 s.'
     assert question["from"] == ["1-1", "2-1"]
+
+
+# -- Questions that stand alone --------------------------------------------------------------
+
+
+def citable_of(skill: Skill) -> Citable:
+    chunks = [Chunk.model_validate_json(p.read_text()) for p in sorted((skill.root / "chunks").glob("*.json"))]
+    return Citable(chunks, ISO.normative_vocabulary)
+
+
+def assumed(text: str, *cites: str, to: str = "R1") -> dict:
+    return {"assumption": text, "alternative": f"Not: {text}", "why": "It fits.", "requirements": [to], "from": list(cites)}
+
+
+@pytest.fixture
+def with_answers(skill) -> Skill:
+    """The Chunks 1 and 2 answered an open point each, and Chunk 1 another one."""
+    for number, *made in (
+        ("1", assumed("Closed is what the sensor says in 5 s.", "1-1"), assumed("The lock is silent.", "1-2", to="R2")),
+        ("2", assumed("The rear is closed when its sensor says so.", "2-1")),
+    ):
+        [path] = (skill.root / "derive").glob(f"00{number}-*/answer.json")
+        path.write_text(json.dumps(ANSWERS[number] | {"assumptions": made}))
+    return skill
+
+
+CLOSED = {
+    "of": ["A1", "A3"], "why_one": "Both define closed.", "question": "When is a door closed?",
+    "answer": "When its sensor says so, in 5 s.", "alternative": "When it locks.", "why": "It can be seen.",
+}  # fmt: skip
+
+
+def test_questions_of_different_chunks_that_decide_the_same_become_one(with_answers):
+    silent = questions(texts=[{"id": "A2", "question": "Is the lock silent?"}])
+    done = with_answers.run(match(), questions(CLOSED), silent)
+    assert done.returncode == 0, done.stderr
+    assert with_answers.steps() == ["Match", "Keep", "Keep"]  # what was merged is looked at again
+    assert "When is a door closed?" in with_answers.text(3) and "A3" not in with_answers.text(3)
+    one, other = with_answers.answer()["assumptions"]
+    assert one["requirements"] == ["001/R1", "002/R1"] and one["from"] == ["1-1", "2-1"]
+    assert (one["question"], one["assumption"]) == (CLOSED["question"], CLOSED["answer"])
+    assert other["question"] == "Is the lock silent?"
+    assert "Both define closed." in with_answers.report() and "It may have lost" not in with_answers.report()
+    grounded, _ = ground(with_answers.answer(), citable_of(with_answers))
+    assert [a.question for a in grounded.assumptions] == [CLOSED["question"], "Is the lock silent?"]
+
+
+def test_a_number_lost_with_a_question_is_reported(with_answers):
+    done = with_answers.run(match(), questions(CLOSED | {"answer": "When its sensor says so."}), questions())
+    assert done.returncode == 0, done.stderr
+    assert "It may have lost 5." in with_answers.report()
+
+
+@pytest.mark.parametrize(
+    ("change", "why"),
+    [
+        ({"of": ["A1", "A9"]}, "A9 is unknown"),
+        ({"of": ["A1"]}, "one is alone"),
+        ({"alternative": ""}, "not complete"),
+        ({"question": "how fast is the rear door?"}, "the same question"),
+    ],
+)
+def test_a_merge_of_questions_that_cannot_be_is_not_carried_out(with_answers, change, why):
+    done = with_answers.run(match(), questions(CLOSED | change))
+    assert done.returncode == 0, done.stderr
+    assert len(with_answers.answer()["assumptions"]) == 3
+    assert why in with_answers.report().split("# Matches not carried out")[1]
+
+
+def test_an_answer_that_settles_an_open_question_takes_it_in(with_answers):
+    done = with_answers.run(match(), questions(CLOSED | {"of": ["Q1", "A3"]}), questions())
+    assert done.returncode == 0, done.stderr
+    assert with_answers.answer()["questions"] == [] and len(with_answers.answer()["assumptions"]) == 3
+
+
+def test_answers_that_contradict_each_other_are_repaired_with_their_requirements(with_answers):
+    against = questions(contradictions=[{"between": ["A1", "A3"], "what": "One sensor or two."}])
+    changed = named("Rear", "2-1", id="002/R1", rule="The rear door closes in 7 s, by the sensor.")
+    answer = assumed("The rear is closed when both sensors say so.", "2-1", to="002/R1") | {"id": "A3"}
+    done = with_answers.run(
+        match(), against, repair(changed, assumptions=[answer]), verdicts("002/R1"), questions()
+    )  # fmt: skip
+    assert done.returncode == 0, done.stderr
+    assert with_answers.steps() == ["Match", "Keep", "Repair", "Compare", "Keep"]
+    assert "One sensor or two." in with_answers.text(3) and "The rear is closed" in with_answers.text(3)
+    assert "both sensors" in with_answers.text(5)
+
+
+def test_a_contradiction_a_repair_rejects_is_not_raised_again(with_answers):
+    against = questions(contradictions=[{"between": ["A1", "A3"], "what": "One sensor or two."}])
+    done = with_answers.run(match(), against, repair(accept=False))
+    assert done.returncode == 0, done.stderr
+    assert with_answers.steps() == ["Match", "Keep", "Repair"]
 
 
 ALL_THREE = written("The front door closes in 5 s, the rear door in 7 s, the hatch in 9 s.")

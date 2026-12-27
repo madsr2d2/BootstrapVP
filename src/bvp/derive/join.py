@@ -5,7 +5,8 @@
 
 It folds in the Chunks in printed order, several at a time: a model says
 which belong together, the merged ones are written from their original parts, and what changed is
-compared with the text and repaired. A last match looks through the whole list. Replies are kept as
+compared with the text and repaired. A last match looks through the whole list. Then the questions of
+the whole set are made independent of each other, so that a human can change any answer alone. Replies are kept as
 ``bvp derive`` keeps them, so a stopped run, or one with a Chunk more, goes on where the last one was.
 A stopped run leaves ``unfinished.json``, never ``answer.json``.
 Everything written is licensed text and stays under ``out/`` (ADR 0001); only counts are printed.
@@ -24,10 +25,12 @@ from itertools import combinations
 from pathlib import Path
 
 from bvp.derive.steps import (
+    ROUNDS,
     RequirementSet,
     Stopped,
     add_model_arguments,
     add_policies_argument,
+    as_json,
     as_written,
     model_from,
     parse_model_arguments,
@@ -109,6 +112,8 @@ class Join(RequirementSet):
     """Matches that were not carried out, with the reason."""
     tried: set[frozenset[str]] = field(default_factory=set)
     """Parts that were found not to be one, so that they are not written again."""
+    joined_questions: list[str] = field(default_factory=list)
+    """Which answers to open points were merged into one question, and why."""
     names: dict[str, dict] = field(default_factory=dict)
     """Every merged Requirement there ever was, for its name."""
     repaired_merges: set[str] = field(default_factory=set)
@@ -396,6 +401,106 @@ class Join(RequirementSet):
         for question in unnumbered:
             self._question(question)
 
+    # -- Questions that stand alone ---------------------------------------------------------
+
+    def separate_questions(self) -> None:
+        """Merge the questions, open or answered, that a human could not change one by one, and give
+        each answer its question. Only here are those of all Chunks together. What was merged is
+        looked at again, at most ``ROUNDS`` times."""
+        self.consolidate_questions()
+        for _ in range(ROUNDS):
+            answered, still_open = self.answer["assumptions"], self.answer["questions"]
+            if not answered and len(still_open) < 2:
+                return
+            listed = [
+                {k: a[key] for k, key in (
+                    ("id", "id"), ("question", "question"), ("answer", "assumption"),
+                    ("alternative", "alternative"), ("why", "why"), ("from", "from"),
+                ) if a.get(key)}
+                for a in answered
+            ]  # fmt: skip
+            asked = "\n".join(["# Answered", *map(as_json, listed), "\n# Open", *map(as_json, still_open)])
+            reply = self.model.ask("questions", asked, needs="merges")
+            again = any([self._merge_questions(merge) for merge in reply["merges"]])
+            self._name_questions(reply.get("texts") or [])
+            self._contradicting_answers(reply.get("contradictions") or [])
+            if self.conflicts:
+                before = json.dumps(self.answer["assumptions"])
+                self.settle()
+                self._take_in_repairs()
+                again = again or json.dumps(self.answer["assumptions"]) != before
+            if not again:
+                return
+
+    def _merge_questions(self, merge: dict) -> bool:
+        """Put one entry in place of several. The model writes its text; what it rests on and the
+        Requirements written by it are those of all members, so that none is lost."""
+        names = list(dict.fromkeys(merge["of"]))
+        answered = {a["id"]: a for a in self.answer["assumptions"]}
+        entries = answered | {q["id"]: q for q in self.answer["questions"]}
+        if unknown := [i for i in names if i not in entries]:
+            self._refuse("question merge", names, f"{unknown[0]} is unknown, or in another merge")
+            return False
+        members = [entries[i] for i in names]
+        settled = any(i in answered for i in names)
+        needed = ("question", "answer", "alternative", "why") if settled else ("question",)
+        if len(names) < 2 or not all(str(merge.get(k) or "").strip() for k in needed):
+            self._refuse("question merge", names, "one is alone, or its text is not complete")
+            return False
+        if self._is_asked(merge["question"], names):
+            self._refuse("question merge", names, "another entry has the same question")
+            return False
+        one: dict = {"question": merge["question"], "from": _all_of(members, "from")}
+        if settled:
+            one |= {
+                "id": next(i for i in names if i in answered),
+                "assumption": merge["answer"], "alternative": merge["alternative"], "why": merge["why"],
+                "requirements": _all_of(members, "requirements"),
+            }  # fmt: skip
+        else:
+            one |= {"id": names[0], "context": merge.get("context") or ""}
+        for kind in ("assumptions", "questions"):
+            self.answer[kind] = [
+                one if e["id"] == one["id"] else e
+                for e in self.answer[kind]
+                if e["id"] == one["id"] or e["id"] not in names
+            ]
+        parts = "; ".join(str(m.get("assumption") or m["question"]) for m in members)
+        self.joined_questions.append(f"{one['question']} {merge.get('why_one', '')} Made of: {parts}")
+        said = {k: values_in(" ".join(str(e.get(k, "")) for e in members), self.citable) for k in ("assumption", "question")}
+        kept = values_in(" ".join(str(one.get(k, "")) for k in ("assumption", "question", "context", "why")), self.citable)
+        if lost := sorted(said["assumption" if settled else "question"] - kept):
+            self.joined_questions[-1] += f" **It may have lost {', '.join(lost)}.**"
+        return True
+
+    def _name_questions(self, texts: list[dict]) -> None:
+        by_id = {a["id"]: a for a in self.answer["assumptions"]}
+        for item in texts:
+            entry, question = by_id.get(item["id"]), str(item.get("question") or "").strip()
+            if entry and question and not entry.get("question") and not self._is_asked(question, [item["id"]]):
+                entry["question"] = question
+
+    def _is_asked(self, question: str, but: list[str]) -> bool:
+        listed = [*self.answer["assumptions"], *self.answer["questions"]]
+        return any(e.get("question", "").lower() == question.lower() for e in listed if e["id"] not in but)
+
+    def _contradicting_answers(self, found: list[dict]) -> None:
+        """Have a repair decide between answers, with the Requirements written by them."""
+        answered = {a["id"]: a for a in self.answer["assumptions"]}
+        for item in found:
+            sides = [answered[i] for i in dict.fromkeys(item["between"]) if i in answered]
+            between = _all_of(sides, "requirements")
+            if (pair := frozenset(a["id"] for a in sides)) in self.tried:
+                continue
+            self.tried.add(pair)
+            if len(sides) < 2 or not between:
+                self._refuse("contradiction of", item["between"], "an ID is unknown, or merged already")
+                continue
+            self.conflicts.append({
+                "id": between[0], "kind": "conflict", "between": between,
+                "assumptions": [a["id"] for a in sides], "fix": item["what"],
+            })  # fmt: skip
+
     # -- What differs from a single Chunk ---------------------------------------------------
 
     def by_code(self, found: Iterable[Finding]) -> list[dict]:
@@ -471,7 +576,8 @@ class Join(RequirementSet):
     def write(self, title: str, out: Path) -> None:
         in_work, assumed = self.answer["questions"], self.answer["assumptions"]
         self.answer["assumptions"] = [
-            a | {k: self._by_name(a[k]) for k in ("assumption", "alternative", "why") if k in a} for a in assumed
+            a | {k: self._by_name(a[k]) for k in ("question", "assumption", "alternative", "why") if k in a}
+            for a in assumed
         ]
         self.answer["questions"] = [q | {"question": self._by_name(q["question"])} for q in in_work]
         requirements = self._by_id()
@@ -485,6 +591,7 @@ class Join(RequirementSet):
                 + "".join(f"; covers {o} {self.parts[o]['name']}" for o in m.covers)
                 for i, m in self.made.items() if len(m.of) > 1 or m.covers
             ]),
+            ("Questions made one", [self._by_name(made) for made in self.joined_questions]),
             ("Numbers a merge may have lost", list(self._lost_numbers())),
             ("Matches not carried out", [self._by_name(why) for why in self.refused]),
         ])  # fmt: skip
@@ -501,6 +608,11 @@ class Join(RequirementSet):
             f"{len({i for m in self.made.values() for i in m.covers})} covered, "
             f"{len(self.refused)} matches not carried out, {len(self.answered)} questions answered."
         )
+
+
+def _all_of(entries: list[dict], name: str) -> list[str]:
+    """What the lists ``name`` of ``entries`` hold, each once."""
+    return list(dict.fromkeys(i for e in entries for i in e.get(name, [])))
 
 
 def together(derived: list[tuple[str, Chunk, dict]], at_once: int) -> list[list[tuple[str, Chunk, dict]]]:
@@ -610,7 +722,7 @@ def main(argv: list[str] | None = None) -> int:
             join.write(", ".join(done), out)  # kept should a later step stop
         if len(folds) > 2:
             join.look_through()
-        join.consolidate_questions()
+        join.separate_questions()
         join.unfinished = False
         join.write(", ".join(done), out)
     except Stopped as why:

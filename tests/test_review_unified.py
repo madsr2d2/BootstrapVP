@@ -59,6 +59,13 @@ def _sample_requirements(path: Path) -> Path:
     return path
 
 
+def ask_elsewhere(path: Path) -> None:
+    """Have the open question cite another passage, so that no Requirement waits for its answer."""
+    file = read_requirements(path)
+    file.question[0].cites = ["6.2-9"]
+    write_requirements(path, file)
+
+
 def _post_json(url: str, payload: dict) -> tuple[int, str]:
     req = urllib.request.Request(
         url, data=json.dumps(payload).encode(), headers={"Content-Type": "application/json"}, method="POST"
@@ -164,6 +171,7 @@ def test_unified_review_page_renders_requirements_questions_and_gate(tmp_path):
 
 def test_requirement_cards_mark_changed_sources_and_accepting_refreshes_them(tmp_path):
     req_path = _sample_requirements(tmp_path / "requirements.toml")
+    ask_elsewhere(req_path)
     clause = BundleClause(
         clause_id="6.2", title="Doors", page_start=1, page_end=1, subclauses=[],
         blocks=[
@@ -206,6 +214,7 @@ def test_requirement_cards_mark_changed_sources_and_accepting_refreshes_them(tmp
 
 def test_accepting_without_current_fingerprints_or_with_a_missing_source_keeps_stale_mark(tmp_path):
     req_path = _sample_requirements(tmp_path / "requirements.toml")
+    ask_elsewhere(req_path)
     file = read_requirements(req_path)
     file.requirement[0] = file.requirement[0].model_copy(
         update={"source_fingerprints": {"6.2-1": "old"}, "stale_sources": ["6.2-1"]}
@@ -267,6 +276,7 @@ def test_toggling_scope_keeps_a_stale_mark_and_rejecting_without_fingerprints_cl
 
 def test_requirement_tab_reloads_current_fingerprints_for_each_decision(tmp_path):
     req_path = _sample_requirements(tmp_path / "requirements.toml")
+    ask_elsewhere(req_path)
     file = read_requirements(req_path)
     file.requirement[0] = file.requirement[0].model_copy(
         update={"source_fingerprints": {"6.2-1": "one"}, "stale_sources": []}
@@ -360,6 +370,7 @@ def test_review_server_handles_concurrent_verdict_posts_without_losing_updates(t
     from concurrent.futures import ThreadPoolExecutor
 
     req_path = _sample_requirements(tmp_path / "requirements.toml")
+    ask_elsewhere(req_path)
     out = tmp_path / "review"
     out.mkdir()
     server = make_server(
@@ -461,6 +472,7 @@ def test_revise_cannot_delete_hidden_requirement_and_keeps_permission_and_questi
 
 def test_a_requirement_cannot_be_accepted_while_a_source_it_cites_is_unverified(tmp_path):
     req_path = _sample_requirements(tmp_path / "requirements.toml")
+    ask_elsewhere(req_path)
     unverified = [["6.2-1"]]
     tab = requirement_tab(req_path, unverified_sources=lambda cites: [c for c in cites if c in unverified[-1]])
 

@@ -534,9 +534,19 @@ def requirement_cards(
             perms_by_req.setdefault(rid, []).append(entry)
 
     cards = []
-    # What was assumed needs the reviewer most, so those cards come first.
-    for req in sorted(file.requirement, key=lambda r: not any(not a.overturned for a in file.assumed(r.id))):
-        assumed = [(place, a) for place, a in enumerate(file.assumption, start=1) if req.id in a.requirements]
+    asked: dict[str, list[dict]] = {}
+    for place, question in enumerate(file.question, start=1):
+        for rid in question.candidates(file.requirement):
+            asked.setdefault(rid, []).append(
+                {
+                    "index": place,
+                    "question": question.question,
+                    "answer": question.answer,
+                    "accepted": question.accepted,
+                    "outcome": question.outcome(rid),
+                }
+            )
+    for req in file.requirement:
         citations = [
             cites_index.get(
                 cid,
@@ -548,7 +558,7 @@ def requirement_cards(
                     "boxes": [],
                 },
             )
-            for cid in dict.fromkeys([*req.cites, *(c for _, a in assumed for c in a.cites)])
+            for cid in req.cites
         ]
         current = {
             cited: entry["fingerprint"]
@@ -576,7 +586,7 @@ def requirement_cards(
         cards.append(
             {
                 "id": req.id,
-                "fingerprint": file.fingerprint(req),
+                "fingerprint": req.fingerprint,
                 "name": req.name,
                 "strength": req.strength,
                 "rule": req.rule,
@@ -588,18 +598,7 @@ def requirement_cards(
                 "pages": req.pages,
                 "citations": citations,
                 "permissions": perms_by_req.get(req.id, []),
-                "assumptions": [
-                    {
-                        "index": place,
-                        "assumption": a.assumption,
-                        "alternative": a.alternative,
-                        "why": a.why,
-                        "overturned": a.overturned,
-                        "from": a.cites,
-                        "shared_with": [i for i in a.requirements if i != req.id],
-                    }
-                    for place, a in assumed
-                ],
+                "questions": [q for q in asked.get(req.id, []) if q["outcome"] != "not_affected"],
                 "status": req.status,
                 "review_note": req.review_note,
                 "scope": req.scope,
@@ -620,7 +619,8 @@ def question_cards(
     *,
     cites_index: dict[str, dict] | None = None,
 ) -> list[dict]:
-    """One card per open question in ``requirements.toml``, with clickable citations."""
+    """One card per question in ``requirements.toml``, with clickable citations: open ones first,
+    then by how many Requirements rest on the answer."""
     if not requirements_path.exists():
         return []
     file = read_requirements(requirements_path)
@@ -628,7 +628,8 @@ def question_cards(
         cites_index = _citation_index(pdf, chunks_dir, conversion_dir)
     names = {r.id: r.name for r in file.requirement}
     cards = []
-    for idx, q in enumerate(file.question, start=1):
+    placed = [(idx, q, q.candidates(file.requirement)) for idx, q in enumerate(file.question, start=1)]
+    for idx, q, affected in sorted(placed, key=lambda item: (bool(item[1].answer), -len(item[2]))):
         citations = [
             cites_index.get(cid, {"id": cid, "page": 1, "text": "", "boxes": []})
             for cid in q.cites
@@ -644,17 +645,18 @@ def question_cards(
                 "question": q.question,
                 "context": q.context,
                 "answer": q.answer,
+                "alternative": q.alternative,
+                "as_decided": q.as_decided,
                 "accepted": q.accepted,
                 "searched": q.searched,
                 "affected": [
                     {
                         "id": i,
                         "name": names[i],
-                        "outcome": "updated" if i in q.updated
-                        else "not_affected" if i in q.not_affected else "open",
+                        "outcome": q.outcome(i),
                         "reason": q.not_affected.get(i, ""),
                     }
-                    for i in q.candidates(file.requirement)
+                    for i in affected
                 ],
                 "citations": citations,
                 "verdict": verdict,

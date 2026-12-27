@@ -55,8 +55,9 @@ ROUNDS = 2
 
 CHARACTERS_PER_TOKEN = 2.15
 """The least seen in five derivations, where it was 2.16 to 2.55: an estimate must not be low."""
-ROOM = {"derive": 33_000, "compare": 26_000, "repair": 9_000, "match": 28_000, "write": 14_000, "select": 12_000}
-"""Tokens a reply may take, reasoning included: the most seen in one full run of ISO 11898-1."""
+ROOM = {"derive": 33_000, "compare": 26_000, "repair": 9_000, "match": 28_000, "write": 14_000, "select": 12_000, "questions": 20_000}
+"""Tokens a reply may take, reasoning included: the most seen in one full run of ISO 11898-1.
+That of ``questions`` is an estimate."""
 _SHARED_RULES_STEPS = frozenset({"derive", "compare", "repair"})
 """The steps that write or judge Assumptions, so that they get the project policies too."""
 

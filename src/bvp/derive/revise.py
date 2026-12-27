@@ -31,7 +31,6 @@ from bvp.mining.chunks import Chunk
 from bvp.mining.grounding import Citable, Finding, ground
 from bvp.mining.references import clause_label
 from bvp.mining.requirements import (
-    Assumption,
     GroundedSet,
     KeptQuestion,
     Permission,
@@ -91,14 +90,18 @@ def _handed_in(file: RequirementsFile) -> dict:
         "permissions": [p.model_dump(by_alias=True) for p in file.permission],
         "assumptions": [
             {
-                "id": f"A{place}", "assumption": a.reading,
-                "alternative": a.assumption if a.overturned else a.alternative,
-                "why": "The reviewer decided it." if a.overturned else a.why,
-                "requirements": list(a.requirements), "from": list(a.cites),
+                "id": f"A{place}", "question": q.question, "assumption": q.answer, "alternative": q.alternative,
+                "why": q.context if q.as_decided else "The reviewer decided it.",
+                "requirements": [*q.updated, *q.to_check], "from": list(q.cites),
             }
-            for place, a in enumerate(file.assumption, start=1)
+            for place, q in enumerate(file.question, start=1)
+            if q.decided and q.answer
         ],
-        "questions": [q.model_dump(by_alias=True, include={"question", "context", "cites"}) for q in file.question],
+        "questions": [
+            q.model_dump(by_alias=True, include={"question", "context", "cites"})
+            for q in file.question
+            if not (q.decided and q.answer)
+        ],
         "uncited": [u.model_dump() for u in file.uncited],
     }
 
@@ -179,12 +182,9 @@ def _merge(req_file: RequirementsFile, revision: Revision) -> None:
         for p in req_file.permission
         if p.permission in handed_in - {g.permission for g in grounded.permissions}
     ]
-    with req_file.reopening_assumed() as reopened:
-        _merge_assumptions(req_file, revision, grounded, id_map)
-    for rid in reopened:
-        print(f"{rid}: what it assumes changed, to review again")
+    _merge_answered(req_file, revision, grounded, id_map)
+    req_file.rename_in_questions({r.id: r.id for r in req_file.requirement})
     for question in req_file.question:
-        question.rename({r.id: r.id for r in req_file.requirement})
         question.reopen(
             {r.id for r in req_file.requirement if r.id in old_by_id and _derived(r) != _derived(old_by_id[r.id])}
         )
@@ -195,29 +195,34 @@ def _merge(req_file: RequirementsFile, revision: Revision) -> None:
             existing_questions.add(q.question)
 
 
-def _merge_assumptions(
+def _merge_answered(
     req_file: RequirementsFile, revision: Revision, grounded: GroundedSet, id_map: dict[str, str]
 ) -> None:
-    """Take in the revised Assumptions. One a human overturned stays as they decided it."""
-    before = {a["id"]: (old, a) for a, old in zip(_handed_in(req_file)["assumptions"], req_file.assumption, strict=True)}
-    answered = {a["assumption"]: a.get("id") for a in revision.answer["assumptions"] if "assumption" in a}
-    now: list[Assumption] = []
-    kept: set[str] = set()
-    for new in grounded.assumptions:
-        old, handed_in = before.get(answered.get(new.assumption) or "", (None, None))
-        links = list(dict.fromkeys(id_map[i] for i in new.requirements if i in id_map))
-        same = handed_in is not None and all(
-            getattr(new, name) == handed_in[name] for name in ("assumption", "alternative", "why")
-        )
-        if old and (old.overturned or same):
-            now.append(old.model_copy(update={"requirements": links}))
+    """Take in the revised answers to questions. One a human gave or accepted stays as they decided
+    it, and the text of a question stays."""
+    before = {f"A{place}": q for place, q in enumerate(req_file.question, start=1) if q.decided and q.answer}
+    ids = {a["assumption"]: a.get("id") for a in revision.answer["assumptions"] if "assumption" in a}
+    after: dict[str, KeptQuestion] = {}
+    added: list[KeptQuestion] = []
+    for made in grounded.assumptions:
+        name = ids.get(made.assumption) or ""
+        links = list(dict.fromkeys(id_map[i] for i in made.requirements if i in id_map))
+        old = before.get(name)
+        if old is None:
+            added.append(KeptQuestion.decide(made, links))
+        elif not old.as_decided or old.accepted:
+            after[name] = old
         else:
-            now.append(Assumption(**new.model_dump(exclude={"requirements"}), requirements=links))
-        if old:
-            kept.add(answered[new.assumption] or "")
-    now += [old for name, (old, _) in before.items() if old.overturned and name not in kept]
-    req_file.assumption = now
-    req_file.rename_assumed({r.id: r.id for r in req_file.requirement})
+            new = KeptQuestion.decide(made, links)
+            after[name] = new.model_copy(update={"question": old.question})
+    kept = []
+    for place, question in enumerate(req_file.question, start=1):
+        name = f"A{place}"
+        if name not in before or not question.as_decided or question.accepted:
+            kept.append(question)
+        elif name in after:
+            kept.append(after[name])
+    req_file.question = kept + added
 
 
 def main(argv: list[str] | None = None) -> int:

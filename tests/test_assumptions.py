@@ -1,4 +1,4 @@
-"""Assumptions: decided unclear points stay visible from the model's answer to the human's verdict."""
+"""Assumptions: decided open points stay visible from the model's answer to the human's verdict."""
 
 import json
 import re
@@ -7,21 +7,21 @@ from pathlib import Path
 import pytest
 
 from bvp.mining.requirements import (
-    Assumption,
-    GroundedRequirement,
-    GroundedSet,
     DerivedAssumption,
     DerivedRequirement,
+    GroundedRequirement,
+    GroundedSet,
+    KeptQuestion,
     read_requirements,
     write_requirements,
 )
 from bvp.review.cli import _format_reject_event
-from bvp.review.page import requirement_cards
+from bvp.review.page import question_cards, requirement_cards
 from bvp.review.tabs import (
-    AssumptionVerdict,
+    QuestionVerdict,
     RefusedVerdict,
     RequirementVerdict,
-    assumption_tab,
+    question_tab,
     requirement_tab,
 )
 from bvp.review.update import main as update
@@ -29,6 +29,7 @@ from fake_claude import FakeClaude, faithful, finding, repair, requirement
 from test_derive_skill import GOOD, Skill
 from test_review_live import _setup_workspace
 
+ASKED = "When does the door count as closed?"
 ROOT = Path(__file__).resolve().parents[1]
 CLOSED = {
     "assumption": "Closed is what the sensor reports.", "alternative": "Closed is when the lock engages.",
@@ -96,15 +97,15 @@ def test_without_policies_the_run_says_so(skill, tmp_path):
     assert "Project policies" not in skill.asked()[0]["prompt"]
 
 
-# -- Reviewing ---------------------------------------------------------------------------------
+# -- Reviewing: each is a question that is answered -------------------------------------------
 
 
 @pytest.fixture
 def workspace(tmp_path) -> tuple[Path, Path, Path]:
-    """R1 needs review, R2 is accepted, and both rest on one Assumption."""
+    """R1 needs review, R2 is accepted, and both are written by the answer to one question."""
     path, chunks, conversion = _setup_workspace(tmp_path)
     file = read_requirements(path)
-    file.assumption = [Assumption.model_validate(CLOSED)]
+    file.question = [KeptQuestion.decide(DerivedAssumption.model_validate(CLOSED | {"question": ASKED}), ["R1", "R2"])]
     write_requirements(path, file)
     return path, chunks, conversion
 
@@ -113,111 +114,122 @@ def statuses(path: Path) -> dict[str, str]:
     return {r.id: r.status for r in read_requirements(path).requirement}
 
 
-def test_it_is_written_and_read_back(workspace):
-    assert read_requirements(workspace[0]).assumption == [Assumption.model_validate(CLOSED)]
-    assert "overturned" not in workspace[0].read_text()
+def the_question(path: Path) -> KeptQuestion:
+    [question] = read_requirements(path).question
+    return question
 
 
-def test_a_card_shows_what_it_assumes_with_its_sources_and_comes_first(workspace, tmp_path):
+def verdict(answer: str = CLOSED["assumption"], **more) -> QuestionVerdict:
+    return QuestionVerdict(question=ASKED, answer=answer, **more)
+
+
+def test_a_file_that_keeps_assumptions_apart_is_read_as_answered_questions(workspace):
+    path = workspace[0]
+    rest = path.read_text().split("[[question]]")[0]
+    fields = "\n".join(f"{name} = {json.dumps(value)}" for name, value in CLOSED.items())
+    path.write_text(f"{rest}\n[[assumption]]\n{fields}\n\n[[assumption]]\n{fields.replace('Closed is what', 'It is what')}\noverturned = \"At 9 s.\"\n")
+    kept, changed = read_requirements(path).question
+    assert kept.question == f"Is this the right reading? {CLOSED['assumption']}"
+    assert (kept.answer, kept.alternative, kept.context, kept.updated) == (
+        CLOSED["assumption"], CLOSED["alternative"], CLOSED["why"], ["R1", "R2"],
+    )  # fmt: skip
+    assert changed.answer == "At 9 s." and not changed.as_decided and changed.to_check == ["R1", "R2"]
+    write_requirements(path, read_requirements(path))
+    assert "[[assumption]]" not in path.read_text() and read_requirements(path).question == [kept, changed]
+
+
+def test_open_questions_come_first_then_those_most_requirements_rest_on(workspace, tmp_path):
     path, chunks, conversion = workspace
     file = read_requirements(path)
-    file.assumption[0].requirements = ["R2"]
+    narrow = file.question[0].model_copy(update={"question": "Narrow?", "updated": ["R1"]})
+    file.question = [narrow, file.question[0], KeptQuestion(question="Open?", cites=["6.2-1"])]
     write_requirements(path, file)
-    first, last = requirement_cards(path, tmp_path / "none.pdf", chunks, conversion, cites_index={})
-    assert (first["id"], last["id"]) == ("R2", "R1")
-    assert first["assumptions"][0]["alternative"] == CLOSED["alternative"] and not last["assumptions"]
-    assert [c["id"] for c in first["citations"]] == ["6.2-2", "6.2-1"]
-    assert first["fingerprint"] != file.requirement[1].fingerprint
+    cards = question_cards(path, tmp_path / "none.pdf", chunks, conversion, cites_index={})
+    assert [(c["index"], c["question"]) for c in cards] == [(3, "Open?"), (2, ASKED), (1, "Narrow?")]
+    assert cards[1]["as_decided"] and cards[1]["alternative"] == CLOSED["alternative"]
+    first = requirement_cards(path, tmp_path / "none.pdf", chunks, conversion, cites_index={})[0]
+    assert first["id"] == "R1" and [q["index"] for q in first["questions"]] == [1, 2, 3]
 
 
-def test_a_card_is_not_accepted_while_a_source_of_its_assumption_is_unverified(workspace):
-    tab = requirement_tab(workspace[0], unverified_sources=lambda cites: [c for c in cites if c == "6.2-2"])
-    with pytest.raises(RefusedVerdict, match="6.2-2"):
-        tab.record(RequirementVerdict(id="R1", status="accepted"))
-
-
-def test_a_verdict_on_a_card_whose_assumption_changed_since_is_refused(workspace):
+def test_a_requirement_is_accepted_only_after_the_questions_it_rests_on(workspace):
     path = workspace[0]
-    file = read_requirements(path)
-    seen = file.fingerprint(file.requirement[0])
-    file.assumption[0].alternative = "Something else."
-    write_requirements(path, file)
-    tab = requirement_tab(path)
-    assert not tab.is_current(RequirementVerdict(id="R1", status="accepted", fingerprint=seen))
-
-
-def test_overturning_sends_every_requirement_that_rests_on_it_to_be_revised(workspace):
-    path = workspace[0]
-    tab = assumption_tab(path)
-    tab.record(AssumptionVerdict(assumption=CLOSED["assumption"], overturned=CLOSED["alternative"]))
-    file = read_requirements(path)
-    assert statuses(path) == {"R1": "needs_revision", "R2": "needs_revision"}
-    assert all(CLOSED["alternative"] in r.review_note for r in file.requirement)
-    assert file.assumption[0].reading == CLOSED["alternative"]
-    with pytest.raises(RefusedVerdict, match="does not follow your decision"):
+    with pytest.raises(RefusedVerdict, match="Q1"):
         requirement_tab(path).record(RequirementVerdict(id="R1", status="accepted"))
+    question_tab(path).record(verdict(accepted=True))  # written by the answer: nothing else to do
+    requirement_tab(path).record(RequirementVerdict(id="R1", status="accepted"))
+    assert statuses(path)["R1"] == "accepted" and the_question(path).accepted
 
-    tab.record(AssumptionVerdict(assumption=CLOSED["assumption"]))
-    assert statuses(path) == {"R1": "needs_review", "R2": "needs_review"}
-    assert not any(r.review_note for r in read_requirements(path).requirement)
 
-
-def test_the_agent_is_told_to_carry_an_overturned_assumption_through(workspace, tmp_path):
+def test_another_answer_has_its_requirements_checked_before_it_is_accepted(workspace):
     path, chunks, conversion = workspace
-    assumption_tab(path).record(AssumptionVerdict(assumption=CLOSED["assumption"], overturned="At 9 s."))
-    card = requirement_cards(path, tmp_path / "none.pdf", chunks, conversion, cites_index={})[0]
-    said = _format_reject_event({"tab": "requirements", "key": "R1", "action": "overturned", "card": card})
-    assert said.startswith("OVERTURNED [requirements] R1") and "Instead: At 9 s." in said
-    assert "1: At 9 s." in said and "do not discuss" in said
+    tab = question_tab(path)
+    tab.record(verdict(other=True))
+    question = the_question(path)
+    assert (question.answer, question.alternative) == (CLOSED["alternative"], CLOSED["assumption"])
+    assert not question.as_decided and question.to_check == ["R1", "R2"]
+    with pytest.raises(RefusedVerdict, match="R1, R2"):
+        tab.record(verdict(CLOSED["alternative"], accepted=True))
+    with pytest.raises(RefusedVerdict):  # a page from before the change
+        tab.record(verdict(other=True))
+
+    where = ["--requirements", str(path), "--chunks", str(chunks), "--conversion", str(conversion)]
+    edit = ["requirement", "R1", "--json", '{"rule": "The lock engages in 5 s."}', "--for-question", "1", *where]
+    assert update(["--port", "1", *edit]) == 0
+    rest = ["question", "--index", "1", "--not-affected", "R2=It is about the lock.", "--search", "lock", *where]
+    assert update(["--port", "1", *rest]) == 0
+    tab.record(verdict(CLOSED["alternative"], accepted=True))
+    assert the_question(path).accepted
 
 
-def test_restoring_after_the_revision_has_it_undone(workspace):
-    path = workspace[0]
-    tab = assumption_tab(path)
-    tab.record(AssumptionVerdict(assumption=CLOSED["assumption"], overturned="At 9 s."))
-    file = read_requirements(path)
-    for r in file.requirement:  # as a revision leaves them
-        r.status, r.review_note = "needs_review", ""
-    write_requirements(path, file)
-    tab.record(AssumptionVerdict(assumption=CLOSED["assumption"]))
-    assert "Not: At 9 s. Instead: Closed is what" in read_requirements(path).requirement[0].review_note
+def test_the_agent_is_told_what_was_answered_and_what_else_could_be(workspace, tmp_path):
+    path, chunks, conversion = workspace
+    question_tab(path).record(verdict(other=True))
+    card = question_cards(path, tmp_path / "none.pdf", chunks, conversion, cites_index={})[0]
+    said = _format_reject_event({"tab": "questions", "key": ASKED, "action": "apply_answer", "card": card})
+    assert f"answer: {CLOSED['alternative']}" in said and f"alternative: {CLOSED['assumption']}" in said
+    assert "R1 (open), R2 (open)" in said and "do not discuss" in said
 
 
-def test_the_agent_records_changes_overturns_and_removes_through_the_cli(workspace, capsys):
+def test_the_agent_adds_changes_and_removes_answered_questions_through_the_cli(workspace):
     path, chunks, conversion = workspace
 
     def run(*arguments: str) -> int:
         where = ("--requirements", str(path), "--chunks", str(chunks), "--conversion", str(conversion))
-        return update(["--port", "1", "assumption", *arguments, *where])
+        return update(["--port", "1", "question", *arguments, *where])
 
-    new = CLOSED | {"assumption": "It beeps.", "requirements": ["R1"]}
+    new = {
+        "question": "Does it beep?", "answer": "It beeps.", "alternative": "It is silent.", "context": "Safer.",
+        "requirements": ["R1"], "from": ["6.2-1"],
+    }  # fmt: skip
     assert run("--json", json.dumps(new)) == 0
-    assert statuses(path)["R2"] == "accepted"  # not concerned
-    assert run("--index", "2", "--json", '{"requirements": ["R2"]}') == 0
-    assert statuses(path)["R2"] == "needs_review"
-    assert run("--index", "2", "--remove") == 0
-    assert len(read_requirements(path).assumption) == 1
-    assert run("--index", "1", "--overturn", "At 9 s.") == 0
-    assert "carry it through to R1, R2" in capsys.readouterr().out
-    assert run("--index", "1", "--restore") == 0
+    question_tab(path).record(QuestionVerdict(question="Does it beep?", answer="It beeps.", accepted=True))
+    assert run("--index", "2", "--json", '{"answer": "It beeps twice."}') == 0
+    changed = read_requirements(path).question[1]
+    assert changed.as_decided and not changed.accepted and changed.updated == ["R1"]
     for refused in (
-        ("--json", json.dumps(new | {"from": ["6.2-9"]})), ("--json", json.dumps(new | {"requirements": ["R9"]})),
-        ("--json", json.dumps(new | {"overturned": "Mine."})), ("--index", "5", "--remove"), ("--index", "1"),
-        ("--index", "1", "--overturn", " "),
+        ("--json", json.dumps(new | {"question": ASKED})), ("--json", json.dumps(new | {"from": ["6.2-9"]})),
+        ("--json", json.dumps(new | {"question": "New?", "requirements": ["R9"]})), ("--index", "5", "--remove"),
+        ("--json", json.dumps(new | {"question": "New?", "alternative": ""})), ("--remove",),
+        ("--index", "1", "--json", '{"accepted": true}'),
     ):  # fmt: skip
         assert run(*refused) == 2, refused
+    assert run("--index", "2", "--remove") == 0
+    assert the_question(path).question == ASKED
+    question_tab(path).record(verdict(other=True))
+    assert run("--index", "1", "--remove") == 2  # the user's answer is not the agent's to remove
+    assert run("--index", "1", "--json", '{"answer": "Mine."}') == 2
 
 
-def test_merging_and_deleting_requirements_carries_the_assumption(workspace):
+def test_merging_and_deleting_requirements_carries_the_question(workspace):
     path, chunks, conversion = workspace
     where = ["--requirements", str(path), "--chunks", str(chunks), "--conversion", str(conversion)]
     assert update(["--port", "1", "merge", "R1", "R2", *where]) == 0
-    assert read_requirements(path).assumption[0].requirements == ["R1"]
+    assert the_question(path).updated == ["R1"]
     assert update(["--port", "1", "delete", "R1", *where]) == 0
-    assert read_requirements(path).assumption == []
+    assert read_requirements(path).question == []
 
 
-def test_grounding_again_keeps_what_was_overturned_and_reopens_what_assumes_otherwise(workspace):
+def test_grounding_again_keeps_what_the_human_answered_or_accepted(workspace):
     path = workspace[0]
     file = read_requirements(path)
     kept = {name: getattr(file.requirement[1], name) for name in DerivedRequirement.model_fields}
@@ -232,34 +244,36 @@ def test_grounding_again_keeps_what_was_overturned_and_reopens_what_assumes_othe
             GroundedSet(requirements=[again], assumptions=[new]), {"6.2"}, lambda i: i.startswith("6.2"), lambda _: "6.2"
         )
 
+    file.question[0].accepted = True
     ground_again()
-    assert file.requirement[0].status == "accepted"
+    assert file.requirement[0].status == "accepted" and file.question[0].accepted
+    assert file.question[0].question == ASKED
     _, notes = ground_again(why="For another reason.")
-    assert file.requirement[0].status == "needs_review" and "what it assumes changed" in notes[-1]
-    file.assumption[0].overturned = "At 9 s."
+    assert file.requirement[0].status == "needs_review" and "a question it rests on changed" in notes[-1]
+    assert not file.question[0].accepted
+    file.question[0].give("At 9 s.")
     ground_again()
-    assert [a.overturned for a in file.assumption] == ["At 9 s."]
+    assert [q.answer for q in file.question] == ["At 9 s."]
 
 
-def test_a_revision_follows_an_overturned_assumption_and_leaves_it_overturned(workspace, tmp_path):
+def test_a_revision_leaves_the_answer_of_a_human(workspace, tmp_path):
     path, chunks, conversion = workspace
-    assumption_tab(path).record(AssumptionVerdict(assumption=CLOSED["assumption"], overturned=CLOSED["alternative"]))
+    question_tab(path).record(verdict(other=True))
+    file = read_requirements(path)
+    file.requirement[0].status, file.requirement[0].review_note = "needs_revision", "Follow the new answer."
+    write_requirements(path, file)
     fake = FakeClaude(tmp_path)
-    changed = [
-        requirement("6.2-1", id="R1", rule="The lock engages in 5 s."),
-        requirement("6.2-2", id="R2", rule="It locks within 2 s."),
-    ]
-    # The model tries to put the first reading back: the human's decision stands.
-    reply = repair(*changed, assumptions=[CLOSED | {"id": "A1"}])
+    changed = requirement("6.2-1", id="R1", rule="The lock engages in 5 s.")
+    # The model tries to put its first answer back: the human's stands.
+    reply = repair(changed, assumptions=[CLOSED | {"id": "A1"}])
     done = fake.run_script(
         "revise.py", "--cap", "100000", "--requirements", str(path), "--chunks", str(chunks),
         "--conversion", str(conversion), "--out", str(tmp_path / "revise"), replies=(reply, faithful("R1", "R2")),
     )  # fmt: skip
     assert done.returncode == 0, done.stderr
     assert f'"assumption": "{CLOSED["alternative"]}"' in fake.text(1)
-    file = read_requirements(path)
-    assert [a.overturned for a in file.assumption] == [CLOSED["alternative"]]
-    assert file.requirement[0].rule == "The lock engages in 5 s." and set(statuses(path).values()) == {"needs_review"}
+    assert the_question(path).answer == CLOSED["alternative"]
+    assert read_requirements(path).requirement[0].rule == "The lock engages in 5 s."
 
 
 # -- One tool for every Specification ----------------------------------------------------------
