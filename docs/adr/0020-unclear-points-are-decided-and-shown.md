@@ -45,7 +45,23 @@ Three Chunks were derived with the first wording, and the hardest one again afte
 - All 13 questions left in the three Chunks asked about the design under test, which is why those are ruled out now.
 - Compared with the questions of #34, two points were decided without an Assumption. The prompts now name that case: a rule that covers one case where the text is silent on the next. Both points were Assumptions, or moot under one, in the second try.
 - On five of its points the maintainer had already given an answer. The corrected run decided all five the same way, without seeing them.
-- The join's way of deciding contradictions has only been tested with made-up replies so far.
+
+Then the whole Specification was run, all steps with Opus 5.6.
+
+| | #34 | Full run |
+|---|---:|---:|
+| Requirements | 130 | 116 |
+| Assumptions | none | 110, on 95 Requirements |
+| Open questions | 40 | 1 |
+| Binding sentences cited, of 616 | 604 | 608 |
+| Tokens | 1,766,124 | 2,653,475 |
+| Tokens before the join | 909,513 | 1,186,710 |
+| Tokens of the join | 856,611 | 1,466,765 |
+
+- **The token goal was missed by half.** The replies are longer, more of them led to a repair, and the join's Comparisons and repairs took two and a half times as many tokens.
+- The join found 19 contradictions and left none open. 17 were written into the Requirements, and 2 were rejected because both sides can hold. An agent checked all 19 against the text and found no wrong one.
+- In a sample of three Chunks, none of the 10 points #34 had asked about was decided silently.
+- Of 21 answers the maintainer had given before, 18 come out the same. One differs where the text supports the model, one is looser, and one point is not covered by any Requirement.
 
 ## Rejected
 
@@ -55,5 +71,7 @@ Three Chunks were derived with the first wording, and the hardest one again afte
 
 ## Not settled yet
 
+- How to bring the cost down again.
+- Whether 110 Assumptions are quicker to review than 40 questions are to answer.
 - Whether the model notices each unclear point. The Comparison looks for undeclared ones, but nothing measures how many it misses.
 - How often a human overturns one. `bvp ground` counts them in the metrics.
