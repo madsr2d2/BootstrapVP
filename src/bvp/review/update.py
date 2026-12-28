@@ -38,6 +38,7 @@ from bvp.conversion.table_review import (
     load_table_proposals,
 )
 from bvp.conversion.text_layer import load_text_layer
+from bvp.lines import Lines
 from bvp.mining.chunks import Chunk
 from bvp.mining.chunks_cli import DEFAULT_OUT as DEFAULT_CHUNKS
 from bvp.mining.grounding import Citable, ground
@@ -83,7 +84,9 @@ def notify_refresh(host: str = "127.0.0.1", port: int = 8765) -> bool:
         return False
 
 
-def _load_citable(chunks_dir: Path, conversion_dir: Path) -> Citable:
+def _load_citable(file: RequirementsFile, chunks_dir: Path, conversion_dir: Path) -> Citable | Lines:
+    if file.source:
+        return Lines(file.source)
     profile = recorded_specification_profile(conversion_dir)
     if profile is None:
         raise ValueError(f"No Specification profile in {conversion_dir}: run bvp convert first.")
@@ -92,6 +95,14 @@ def _load_citable(chunks_dir: Path, conversion_dir: Path) -> Citable:
         raise ValueError(f"No Chunk files in {chunks_dir}: run bvp chunks first.")
     chunks = [Chunk.model_validate_json(p.read_text()) for p in chunk_files]
     return Citable(chunks, profile.normative_vocabulary)
+
+
+def _sync(file: RequirementsFile, citable: Citable | Lines) -> dict[str, list[str]]:
+    return {} if isinstance(citable, Lines) else sync_sources(file, citable.fingerprints)
+
+
+def _clause_of(citable: Citable | Lines) -> ClauseOf:
+    return (lambda _: None) if isinstance(citable, Lines) else citable.clause_of
 
 
 def _stale_warnings(stale: dict[str, list[str]], renamed: dict[str, str] | None = None) -> list[str]:
@@ -124,8 +135,10 @@ def _normalize_patch(patch: dict[str, object]) -> dict[str, object]:
 
 
 def _ground_one(
-    key: str, derived: dict[str, object], citable: Citable
+    key: str, derived: dict[str, object], citable: Citable | Lines
 ) -> tuple[GroundedRequirement, list[str]]:
+    if isinstance(citable, Lines):
+        return citable.ground(key, derived), []
     try:
         DerivedRequirement.model_validate(derived)
     except ValidationError as error:
@@ -249,11 +262,11 @@ def update_requirement(
             )
             stale: dict[str, list[str]] = {}
             try:
-                citable = _load_citable(chunks_dir, conversion_dir)
+                citable = _load_citable(req_file, chunks_dir, conversion_dir)
             except ValueError:
                 citable = None
-            if citable is not None:
-                stale = sync_sources(req_file, citable.fingerprints)
+            if isinstance(citable, Citable):
+                stale = _sync(req_file, citable)
                 stale.pop(existing.id, None)
                 updated = updated.model_copy(
                     update={
@@ -276,10 +289,10 @@ def update_requirement(
         base = existing.model_dump(
             by_alias=True, exclude=set(_PROTECTED_REQ_FIELDS)
         )
-        citable = _load_citable(chunks_dir, conversion_dir)
+        citable = _load_citable(req_file, chunks_dir, conversion_dir)
         gr, warnings = _ground_one(req_id, base | clean_patch, citable)
 
-        stale = sync_sources(req_file, citable.fingerprints)
+        stale = _sync(req_file, citable)
         stale.pop(existing.id, None)
         warnings += _stale_warnings(stale)
         updated = Requirement(
@@ -312,11 +325,11 @@ def add_requirement(
     with requirements_lock(req_path):
         req_file = _read_existing(req_path)
         clean = _normalize_patch(data)
-        citable = _load_citable(chunks_dir, conversion_dir)
+        citable = _load_citable(req_file, chunks_dir, conversion_dir)
         temp_id = f"R{req_file.last_number + 1}"
         gr, warnings = _ground_one(temp_id, clean, citable)
 
-        stale = sync_sources(req_file, citable.fingerprints)
+        stale = _sync(req_file, citable)
         req_file.last_number += 1
         added = Requirement(
             id=temp_id,
@@ -329,7 +342,7 @@ def add_requirement(
         )
         req_file.requirement.append(added)
         _follows(req_file, for_question, [temp_id])
-        renamed = _commit_requirements(req_path, req_file, clause_of=citable.clause_of, renumber=True)
+        renamed = _commit_requirements(req_path, req_file, clause_of=_clause_of(citable), renumber=True)
         final_id = renamed.get(temp_id, temp_id)
         final = next(r for r in req_file.requirement if r.id == final_id)
         warnings += _stale_warnings(stale, renamed)
@@ -367,10 +380,10 @@ def merge_requirements(
             merged_cites = list(dict.fromkeys([*kept.cites, *(c for d in unique_drops for c in by_id[d].cites)]))
             base["from"] = merged_cites
 
-        citable = _load_citable(chunks_dir, conversion_dir)
+        citable = _load_citable(req_file, chunks_dir, conversion_dir)
         gr, warnings = _ground_one(keep_id, base | clean_patch, citable)
 
-        stale = sync_sources(req_file, citable.fingerprints)
+        stale = _sync(req_file, citable)
         stale.pop(keep_id, None)
         merged = Requirement(
             id=keep_id,
@@ -400,7 +413,7 @@ def merge_requirements(
         for question in req_file.question:
             question.reopen({keep_id})
         _follows(req_file, for_question, [keep_id])
-        renamed = _commit_requirements(req_path, req_file, clause_of=citable.clause_of, renumber=True)
+        renamed = _commit_requirements(req_path, req_file, clause_of=_clause_of(citable), renumber=True)
         final_id = renamed.get(keep_id, keep_id)
         final = next(r for r in req_file.requirement if r.id == final_id)
         warnings += _stale_warnings(stale, renamed)
@@ -430,7 +443,7 @@ def delete_requirement(
         _follows(req_file, for_question, [])
         clause_of: ClauseOf | None = None
         if not req_file.frozen:
-            clause_of = _load_citable(chunks_dir, conversion_dir).clause_of
+            clause_of = _clause_of(_load_citable(req_file, chunks_dir, conversion_dir))
         return _commit_requirements(req_path, req_file, clause_of=clause_of, renumber=True)
 
 
@@ -564,7 +577,7 @@ def set_question(
             raise ValueError(f"Invalid question: {describe(error)}") from error
         if new.answer and not (new.alternative.strip() and new.context.strip() and new.updated):
             raise ValueError("An answer needs an alternative, the reason in 'context', and the 'requirements' written by it.")
-        citable = _load_citable(chunks_dir, conversion_dir)
+        citable = _load_citable(req_file, chunks_dir, conversion_dir)
         if bad := [f"{i}: {why}" for i in new.cites if (why := citable.why_not(i))]:
             raise ValueError(f"Cannot be cited: {'; '.join(bad)}")
         if not new.cites:

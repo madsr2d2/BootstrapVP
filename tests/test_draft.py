@@ -10,7 +10,9 @@ import pymupdf
 import pytest
 from fake_claude import FakeClaude, faithful, repair, requirement
 
-from bvp.draft import PROMPTS, cited
+from bvp.draft import PROMPTS
+from bvp.lines import cited
+from bvp.mining.requirements import read_requirements
 
 TEXT = {1: ["4.2 Doors", "The door shall close in 5 s.", "It shall lock."], 2: ["The lamp may be red.", "It is lit."]}
 
@@ -24,9 +26,11 @@ class Drafting(FakeClaude):
             for n, line in enumerate(lines):
                 page.insert_text((72, 100 + 20 * n), line)
         document.save(root / "doors.pdf")
+        self.requirements = root / "requirements.toml"
 
     def run(self, *replies: dict, more: tuple[str, ...] = ("--cap", "900000")) -> subprocess.CompletedProcess[str]:
-        command = [str(self.root / "doors.pdf"), "--out", str(self.root / "out"), "--policies", str(self.root / "none")]
+        command = [str(self.root / "doors.pdf"), "--out", str(self.root / "out"), "--policies", str(self.root / "none"),
+                   "--requirements", str(self.requirements)]  # fmt: skip
         return self.run_module("bvp.draft", *command, *more, replies=replies)
 
     def answer(self, name: str = "answer.json") -> dict:
@@ -143,8 +147,9 @@ def test_a_pdf_without_text_is_refused(drafting):
     scan.new_page().draw_rect((10, 10, 90, 90))
     scan.save(drafting.root / "scan.pdf")
     done = drafting.run_module(
-        "bvp.draft", str(drafting.root / "scan.pdf"), "--cap", "9", "--out", str(drafting.root / "o"), replies=()
-    )
+        "bvp.draft", str(drafting.root / "scan.pdf"), "--cap", "9", "--out", str(drafting.root / "o"),
+        "--requirements", str(drafting.requirements), replies=(),
+    )  # fmt: skip
     assert done.returncode == 2 and "no text" in done.stderr
 
 
@@ -165,3 +170,43 @@ def test_a_reply_cut_at_the_output_limit_is_put_together_again(drafting):
     done = drafting.run(more=("--cap", "900000", "--pages", "2", "--binding", "never"))
     assert done.returncode == 0, done.stderr
     assert drafting.answer()["requirements"] == []
+
+
+def test_the_set_is_written_to_be_reviewed_in_printed_order(drafting):
+    assumed = {"assumption": "Red is pure red.", "alternative": "Any red.", "why": "No colour is given.", "from": ["p2-1"]}
+    done = drafting.run(
+        GOOD | {
+            "requirements": [LOCK, CLOSE],
+            "permissions": [RED | {"requirements": ["R1"]}],
+            "assumptions": [assumed | {"requirements": ["R2"]}, assumed | {"assumption": "It glows.", "requirements": []}],
+            "questions": [{"question": "Which lamp?", "context": "Two are drawn.", "from": ["p2-1"]}],
+            "uncited": [{"lines": "p2-2", "why": "an overview"}],
+        },
+        faithful("R1", "R2"),
+    )  # fmt: skip
+    assert done.returncode == 0, done.stderr
+    file = read_requirements(drafting.requirements)
+    assert [(r.id, r.name, r.pages, r.status) for r in file.requirement] == [
+        ("R1", "Closing", [1], "needs_review"), ("R2", "Locking", [1], "needs_review"),
+    ]  # fmt: skip
+    assert file.permission[0].requirements == ["R2"]
+    assert [(q.answer, q.updated) for q in file.question] == [("", []), ("Red is pure red.", ["R1"]), ("", [])]
+    assert file.uncited[0].sentence == "p2-2"
+    assert file.source and file.source.pages == [1, 2]
+
+
+def test_what_cannot_be_reviewed_is_left_out_and_said(drafting):
+    broken = {"requirements": [CLOSE, LOCK | {"rule": " "}], "permissions": [RED]}
+    same = repair(accept=False)
+    done = drafting.run(broken, faithful("R1", "R2"), same, same)
+    assert done.returncode == 0, done.stderr
+    assert "Left out: Invalid Requirement fields of R2: rule" in done.stderr
+    assert [r.name for r in read_requirements(drafting.requirements).requirement] == ["Closing"]
+
+
+def test_an_earlier_review_is_never_overwritten(drafting):
+    drafting.requirements.write_text("# a review\n")
+    done = drafting.run(GOOD)
+    assert done.returncode == 2 and "may hold a review" in done.stderr
+    assert drafting.requirements.read_text() == "# a review\n"
+    assert drafting.steps() == []

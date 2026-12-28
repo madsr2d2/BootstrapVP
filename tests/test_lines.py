@@ -1,0 +1,123 @@
+"""Reviewing a set from ``bvp draft``: its citations are lines of the PDF, and nothing was converted."""
+
+import json
+import re
+import threading
+import urllib.request
+
+import pymupdf
+import pytest
+from fake_claude import requirement
+
+from bvp.cli import status_command
+from bvp.draft import to_review
+from bvp.lines import Lines, source_of
+from bvp.mining.requirements import read_requirements, write_requirements
+from bvp.review import cli as review
+from bvp.review.server import make_server
+from bvp.review.update import (
+    add_requirement,
+    delete_requirement,
+    merge_requirements,
+    set_question,
+    update_requirement,
+)
+
+
+@pytest.fixture
+def path(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    document = pymupdf.open()
+    for lines in (["4.2 Doors", "The door shall close in 5 s.", "It shall lock."], ["The lamp shall be red."]):
+        page = document.new_page()
+        for n, line in enumerate(lines):
+            page.insert_text((72, 100 + 20 * n), line)
+    document.save("doors.pdf")
+    empty = {name: [] for name in ("permissions", "assumptions", "uncited", "questions")}
+    made = [requirement("p1-2:3", id="R1"), requirement("p2-1", id="R2", name="Lamp", rule="It is red.")]
+    file, left_out = to_review(empty | {"requirements": made}, source_of(tmp_path / "doors.pdf", [1, 2]))
+    assert not left_out
+    write_requirements(tmp_path / "requirements.toml", file)
+    return tmp_path / "requirements.toml"
+
+
+def test_a_citation_is_shown_where_it_stands(path):
+    source = read_requirements(path).source
+    assert source
+    card = Lines(source).card("p1-2:3")
+    assert (card["page"], card["text"]) == (1, "The door shall close in 5 s.\nIt shall lock.")
+    [[_, top, _, bottom]] = card["boxes"]
+    [[_, _, _, first_bottom]] = Lines(source).card("p1-2")["boxes"]
+    assert 0 < top < first_bottom < bottom < 1
+
+
+def test_it_stands_on_the_page_it_cites_most_lines_of(path):
+    changed, _ = update_requirement(path, "R1", patch={"from": ["p2-1", "p1-2:3"]})
+    assert changed.first_line() == (1, 2)
+
+
+def test_an_edit_may_cite_only_lines_there_are(path):
+    changed, _ = update_requirement(path, "R1", patch={"rule": "It closes.", "from": ["p1-2", "p2-1"]})
+    assert (changed.pages, changed.status) == ([1, 2], "needs_review")
+    with pytest.raises(ValueError, match="p1-9: there is no such line"):
+        update_requirement(path, "R1", patch={"from": ["p1-9"]})
+    asked: dict[str, object] = {"question": "Which red?", "from": ["p1-9"]}
+    with pytest.raises(ValueError, match="no such line"):
+        set_question(path, data=asked)
+    assert set_question(path, data=asked | {"from": ["p2-1"]}).cites == ["p2-1"]
+
+
+def test_requirements_are_added_merged_rejected_and_deleted(path):
+    fields = {k: v for k, v in requirement("p1-3", name="Lock", rule="It locks.").items() if k != "passes"}
+    added, _ = add_requirement(path, data=fields)
+    assert [r.name for r in read_requirements(path).requirement] == ["Closing", "Lock", "Lamp"]
+    merged, _ = merge_requirements(path, "R1", [added.id], patch={"rule": "It closes and locks."})
+    assert merged.cites == ["p1-2:3", "p1-3"]
+    rejected, _ = update_requirement(path, "R2", reject_reason="No lamp.")
+    assert rejected.source_fingerprints is None
+    assert delete_requirement(path, "R1") == {"R2": "R1"}
+
+
+def test_the_page_has_the_requirements_with_their_lines(path, capsys):
+    assert review.main(["--requirements", str(path), "--out", "review"]) == 0
+    assert "2 Requirements, 0 questions" in capsys.readouterr().out
+    page = (path.parent / "review/index.html").read_text()
+    islands = dict(re.findall(r'<script type="application/json" id="([\w-]+)">(.*?)</script>', page, re.DOTALL))
+    assert len(islands) > 5 and all(json.loads(data) is not None for data in islands.values())
+    assert "The door shall close in 5 s." in page and '"total_pages": 2' in page and '"stale_sources": []' in page
+
+
+def test_a_reviewer_accepts_it_on_the_served_page(path, monkeypatch):
+    servers = []
+    monkeypatch.setattr("bvp.review.server.make_server", lambda *a, **k: servers.append(make_server(*a, **k)) or servers[0])
+    arguments = ["--requirements", str(path), "--out", "review", "--serve", "--host", "127.0.0.1", "--port", "0"]
+    running = threading.Thread(target=review.main, args=(arguments,))
+    running.start()
+    try:
+        while not servers:
+            running.join(0.05)
+            assert running.is_alive()
+        base = f"http://127.0.0.1:{servers[0].server_address[1]}"
+        card = json.loads(urllib.request.urlopen(f"{base}/api/cards").read())["cards"]["requirements"][0]
+        assert card["citations"][0]["boxes"]
+        assert urllib.request.urlopen(f"{base}/api/page/2.png").read().startswith(b"\x89PNG")
+        verdict = {"id": "R1", "fingerprint": card["fingerprint"], "status": "accepted"}
+        urllib.request.urlopen(f"{base}/api/verdicts/requirements", data=json.dumps(verdict).encode())
+    finally:
+        if servers:
+            servers[0].shutdown()
+        running.join(5)
+    accepted = read_requirements(path).requirement[0]
+    assert (accepted.status, accepted.stale_sources) == ("accepted", [])
+
+
+def test_another_pdf_is_refused(path, capsys):
+    (path.parent / "doors.pdf").write_bytes(b"another")
+    assert review.main(["--requirements", str(path)]) == 2
+    assert "is not the PDF" in capsys.readouterr().err
+
+
+def test_status_knows_a_drafted_set(path, capsys):
+    assert status_command(["--requirements", str(path)]) == 0
+    said = capsys.readouterr().out
+    assert "2 pages read by bvp draft" in said and "2 needs_review" in said

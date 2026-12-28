@@ -675,6 +675,7 @@ def write_review_page(
         assert mark in page, f"the page has no {tab} tab"
         # Escape "<" so no caption or cell can close the data island's script element.
         page = page.replace(mark, json.dumps(listed, ensure_ascii=False).replace("<", "\\u003c"))
+    page = re.sub(r"/\*[A-Z]+\*/\[\]", "[]", page)  # a tab with no cards given: the comment is no JSON
     if "/*GATE*/{}" in page:
         page = page.replace("/*GATE*/{}", json.dumps(gate or {}, ensure_ascii=False).replace("<", "\\u003c"))
     out_dir.mkdir(parents=True, exist_ok=True)

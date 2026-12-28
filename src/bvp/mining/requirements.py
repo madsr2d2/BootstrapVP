@@ -51,7 +51,7 @@ SAME_REQUIREMENT = 0.5
 keeps its ID."""
 
 _HEADER = """\
-# Requirements, written by bvp ground. Review each one by setting its status to
+# Requirements, written by bvp. Review each one by setting its status to
 # "accepted", or to "rejected" with a rejection_reason. Comments are not kept.
 # Until frozen is true, the IDs are numbered anew in printed order with every run.
 """
@@ -188,6 +188,13 @@ class Requirement(DerivedRequirement):
         numbers = [int(i.rpartition("-")[2]) for i in self.cites if _SENTENCE.fullmatch(i) and i.startswith(f"{clause}-")]
         return clause_number(clause), min(numbers, default=math.inf)
 
+    def first_line(self) -> tuple[int, int]:
+        """Where it stands in a PDF whose lines it cites: the page it cites most lines of, and the first there."""
+        runs = [re.findall(r"\d+", i) for i in self.cites]  # p12-7:9 is page 12, lines 7 to 9
+        lines = [(int(page), n) for page, *ends in runs for n in range(int(ends[0]), int(ends[-1]) + 1)]
+        page = Counter(page for page, _ in lines).most_common(1)[0][0]
+        return min(line for line in lines if line[0] == page)
+
 
 class Permission(DerivedPermission):
     model_config = ConfigDict(extra="forbid")
@@ -314,7 +321,8 @@ class GroundedRequirement(BaseModel):
     """What the answer it came in calls it."""
     pages: list[int]
     requirement: DerivedRequirement
-    source_fingerprints: dict[str, str] = {}
+    source_fingerprints: dict[str, str] | None = {}
+    """None if it cites lines of the PDF, which ``Source`` identifies as a whole."""
 
 
 class GroundedSet(BaseModel):
@@ -329,6 +337,17 @@ class GroundedSet(BaseModel):
     uncited: list[Uncited] = []
 
 
+class Source(BaseModel):
+    """The PDF whose lines the Requirements cite, as ``p12-7:9``."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    pdf: str
+    sha256: str
+    pages: list[int]
+    """The pages read, from 1."""
+
+
 class RequirementsFile(BaseModel):
     """What ``requirements.toml`` holds."""
 
@@ -338,6 +357,8 @@ class RequirementsFile(BaseModel):
     """Whether the IDs are final, so that testbenches can name them."""
     last_number: int = 0
     """The highest number given out, so that one deleted is never reused."""
+    source: Source | None = None
+    """Set by ``bvp draft``; without it, citations are sentences, Tables and Figures of a conversion."""
     requirement: list[Requirement] = []
     permission: list[Permission] = []
     question: list[KeptQuestion] = []
@@ -418,6 +439,8 @@ class RequirementsFile(BaseModel):
         derived any more goes, unless a human decided on it. Until the file is frozen, all are
         then numbered in printed order. Returns the ID each key got, and what a reviewer should know.
         """
+        if self.source:
+            raise ValueError("these Requirements come from bvp draft: keep others in a file of their own")
         before = [r for r in self.requirement if r.clause(clause_of) in clause_ids]
         others = [r for r in self.requirement if r not in before]
         again = _pair(before, grounded.requirements)
@@ -501,7 +524,7 @@ class RequirementsFile(BaseModel):
 
     def _number_in_order(self, clause_of: ClauseOf) -> dict[str, str]:
         """Number all from R1 in printed order; returns the new ID of each old one."""
-        self.requirement.sort(key=lambda r: (r.place(clause_of), r.number))
+        self.requirement.sort(key=lambda r: (r.first_line() if self.source else r.place(clause_of), r.number))
         renamed = {r.id: f"R{n}" for n, r in enumerate(self.requirement, start=1)}
         for requirement in self.requirement:
             requirement.id = renamed[requirement.id]
@@ -562,7 +585,7 @@ def _update(old: Requirement, new: GroundedRequirement, notes: list[tuple[str, s
         [
             cited
             for cited in old.cites
-            if old.source_fingerprints.get(cited) != new.source_fingerprints.get(cited)
+            if old.source_fingerprints.get(cited) != (new.source_fingerprints or {}).get(cited)
         ]
         if old.source_fingerprints is not None
         else []
@@ -623,6 +646,8 @@ def write_requirements(path: Path, requirements: RequirementsFile) -> None:
         + f"frozen = {_value(requirements.frozen)}\n"
         + f"last_number = {requirements.last_number}  # the highest ever given out: never lower it\n"
     ]
+    if requirements.source:
+        parts.append(_table("[source]", requirements.source.model_dump()))
     for requirement in sorted(requirements.requirement, key=lambda r: r.number):
         values = requirement.model_dump(by_alias=True, exclude_none=True)
         first = {name: values.pop(name) for name in ("id", "name", "strength", "rule")}

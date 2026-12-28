@@ -121,6 +121,7 @@ bvp revise --cap 120000 --harness agy
 | :--- | :--- |
 | `bvp --help` | Print the full pipeline map and subcommands |
 | `bvp status` | Show conversion, chunk, and requirement review progress + next step |
+| `bvp draft` | Short path: derive checked Requirements straight from a PDF's pages into a file for `bvp review`, with no profile, conversion or Chunks |
 | `bvp profile` | `draft` or `check` a Specification profile TOML against a PDF |
 | `bvp convert` | Convert a Specification PDF with deterministic rebuilds & traceability |
 | `bvp review` | Build or `--serve` the unified two-stage browser review UI |

@@ -13,14 +13,13 @@ import socket
 import sys
 import urllib.error
 import urllib.request
+from collections.abc import Callable
 from pathlib import Path
 
 from bvp.conversion.adapters import pymupdf as pymupdf_adapter
 from bvp.conversion.clause_gate import converted_misses
-from bvp.conversion.rebuild import rebuilt_records
-from bvp.conversion.records import ClauseRecord
-from bvp.conversion.figure_registry import build_registry
 from bvp.conversion.figure_regions import load_figure_regions
+from bvp.conversion.figure_registry import build_registry
 from bvp.conversion.figure_review import TRUSTED, load_verdicts, review_status
 from bvp.conversion.formula_review import (
     build_formula_registry,
@@ -28,14 +27,26 @@ from bvp.conversion.formula_review import (
     load_formula_proposals,
     load_formula_verdicts,
 )
+from bvp.conversion.rebuild import rebuilt_records
+from bvp.conversion.records import ClauseRecord
 from bvp.conversion.specification_profile import (
     SpecificationProfile,
     load_specification_profile,
 )
-from bvp.conversion.table_registry import RegisteredTable, attach_table_captions, build_table_registry
-from bvp.conversion.table_review import load_table_proposals, load_table_verdicts, table_status
+from bvp.conversion.table_registry import (
+    RegisteredTable,
+    attach_table_captions,
+    build_table_registry,
+)
+from bvp.conversion.table_review import (
+    load_table_proposals,
+    load_table_verdicts,
+    table_status,
+)
 from bvp.conversion.text_layer import TextLayer, load_text_layer
 from bvp.conversion.text_review import load_miss_verdicts, miss_status
+from bvp.lines import Lines
+from bvp.mining.requirements import Source, read_requirements
 from bvp.paths import resolve_workspace
 from bvp.review.page import (
     _citation_index,
@@ -245,6 +256,74 @@ def wait_main(argv: list[str] | None = None) -> int:
     return 0
 
 
+def _serve(
+    args: argparse.Namespace, tabs: list[ReviewTab], build_cards: Callable[[], dict[str, list[dict]]], watch: list[Path]
+) -> None:
+    from bvp.review.server import make_server
+
+    server = make_server(
+        args.out,
+        tabs=tabs,
+        host=args.host,
+        port=args.port,
+        pdf=args.pdf,
+        reload_cards=build_cards,
+        watch_paths=watch,
+    )
+    print("Serving (Ctrl-C to stop). Open one of:")
+    for address in addresses(args.host):
+        print(f"  http://{address}:{args.port}/")
+    print("There is no login: whoever can reach the port can read the text and change the review.", flush=True)
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        server.server_close()
+    if args.requirements.exists():
+        reqs = read_requirements(args.requirements)
+        counts = {
+            s: sum(r.status == s for r in reqs.requirement)
+            for s in ("accepted", "needs_revision", "rejected", "needs_review")
+        }
+        answered = sum(bool(q.answer.strip()) for q in reqs.question)
+        print(
+            f"Review finished: {counts['accepted']} accepted, "
+            f"{counts['needs_revision']} needs_revision, {counts['rejected']} rejected, "
+            f"{counts['needs_review']} needs_review; {answered}/{len(reqs.question)} questions answered."
+        )
+
+
+def _review_lines(args: argparse.Namespace, source: Source) -> int:
+    """Review a set whose Requirements cite lines of the PDF (``bvp draft``): nothing is converted,
+    so there is nothing but the Requirements and their questions to judge."""
+    try:
+        lines = Lines(source)
+    except ValueError as error:
+        print(error, file=sys.stderr)
+        return 2
+    args.pdf = lines.pdf
+    tabs = [requirement_tab(args.requirements), question_tab(args.requirements)]
+    if args.imported:
+        import_saved(args.imported, tabs)
+
+    def build_cards() -> dict[str, list[dict]]:
+        given = (args.requirements, args.pdf, args.chunks, args.conversion)
+        index = lines.cards(read_requirements(args.requirements))
+        return {
+            "requirements": requirement_cards(*given, cites_index=index),
+            "questions": question_cards(*given, cites_index=index),
+        }
+
+    cards = build_cards()
+    page = write_review_page(args.out, cards, gate={"total_pages": lines.page_count})
+    print(f"{len(cards['requirements'])} Requirements, {len(cards['questions'])} questions from {args.requirements}.")
+    print(f"Review page: {page.resolve()}")
+    if args.serve:
+        _serve(args, tabs, build_cards, [args.requirements])
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     args_list = list(sys.argv[1:] if argv is None else argv)
     if args_list and args_list[0] == "update":
@@ -289,6 +368,14 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--port", type=int, default=8765)
     args = parser.parse_args(args_list)
 
+    try:
+        source = read_requirements(args.requirements).source
+    except ValueError as error:
+        print(error, file=sys.stderr)
+        return 2
+    if source:
+        ws.ensure_gitignore_for(args.out, args.requirements)
+        return _review_lines(args, source)
     if args.pdf is None:
         print(
             "No Specification PDF recorded. Pass --pdf <spec.pdf> or run `bvp convert` first.",
@@ -454,49 +541,15 @@ def main(argv: list[str] | None = None) -> int:
     print(f"Review page: {index.resolve()}")
 
     if args.serve:
-        from bvp.review.server import make_server
-
-        server = make_server(
-            args.out,
-            tabs=tabs,
-            host=args.host,
-            port=args.port,
-            pdf=args.pdf,
-            reload_cards=build_cards,
-            watch_paths=[
-                args.verdicts,
-                args.table_verdicts,
-                args.table_proposals,
-                args.formula_verdicts,
-                args.formula_proposals,
-                args.explanations,
-                args.requirements,
-            ],
-        )
-        print("Serving (Ctrl-C to stop). Open one of:")
-        for address in addresses(args.host):
-            print(f"  http://{address}:{args.port}/")
-        print("There is no login: whoever can reach the port can read the text and change the review.", flush=True)
-        try:
-            server.serve_forever()
-        except KeyboardInterrupt:
-            pass
-        finally:
-            server.server_close()
-        if args.requirements.exists():
-            from bvp.mining.requirements import read_requirements
-
-            reqs = read_requirements(args.requirements)
-            counts = {
-                s: sum(r.status == s for r in reqs.requirement)
-                for s in ("accepted", "needs_revision", "rejected", "needs_review")
-            }
-            answered = sum(bool(q.answer.strip()) for q in reqs.question)
-            print(
-                f"Review finished: {counts['accepted']} accepted, "
-                f"{counts['needs_revision']} needs_revision, {counts['rejected']} rejected, "
-                f"{counts['needs_review']} needs_review; {answered}/{len(reqs.question)} questions answered."
-            )
+        _serve(args, tabs, build_cards, [
+            args.verdicts,
+            args.table_verdicts,
+            args.table_proposals,
+            args.formula_verdicts,
+            args.formula_proposals,
+            args.explanations,
+            args.requirements,
+        ])  # fmt: skip
     return 0
 
 

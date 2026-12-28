@@ -943,6 +943,8 @@ function stepPage(to) {
 }
 
 function citeLabel(id) {
+  const line = String(id).match(/^p\d+-(\d+)(?::(\d+))?$/);
+  if (line) return line[2] ? `Lines ${line[1]} to ${line[2]}` : `Line ${line[1]}`;
   const m = String(id).match(/^((?:[A-Z]\.)?\d+(?:\.\d+)*)-(N?\d+)$/);
   if (!m) return String(id);
   return m[2].startsWith("N") ? `Clause ${m[1]} (Note)` : `Clause ${m[1]}`;

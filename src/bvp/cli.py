@@ -34,6 +34,10 @@ _SUBCOMMANDS: dict[str, tuple[str, str]] = {
 }
 
 _HELP_EPILOG = """\
+Short path, straight from the PDF's pages:
+  1. bvp draft <pdf> --cap <tokens> [--pages 14-85] [--scope "Clauses 5 to 8"]
+  2. bvp review --serve
+
 Pipeline order (agent-free or agent-driven):
   1. bvp profile draft <pdf> --out bvp/profiles/<name>.toml
   2. bvp profile check <pdf> bvp/profiles/<name>.toml
@@ -69,6 +73,9 @@ def status_command(argv: list[str] | None = None) -> int:
         if state.specification_profile:
             print(f"Profile:       {state.specification_profile}")
 
+    if drafted := read_requirements(args.requirements).source:
+        print(f"Specification: {drafted.pdf}, {len(drafted.pages)} pages read by bvp draft")
+        return _review_status(args.requirements)
     profile = recorded_specification_profile(args.conversion)
     if profile is None:
         print(f"Conversion:    not run yet (no {args.conversion / 'specification-profile.json'})")
@@ -102,7 +109,12 @@ def status_command(argv: list[str] | None = None) -> int:
             )
         return 0
 
-    req_file = read_requirements(args.requirements)
+    return _review_status(args.requirements)
+
+
+def _review_status(path: Path) -> int:
+    """How far the review of the Requirements at ``path`` is, and what comes next."""
+    req_file = read_requirements(path)
     counts = Counter(r.status for r in req_file.requirement)
     out_of_scope = sum(r.scope == "out_of_scope" for r in req_file.requirement)
     asked = req_file.question_counts()
@@ -119,7 +131,9 @@ def status_command(argv: list[str] | None = None) -> int:
     )
     print(f"Context:       {len(req_file.permission)} Permissions")
 
-    if counts["needs_revision"] > 0:
+    if counts["needs_revision"] > 0 and req_file.source:
+        print(f"Next step:     follow the notes on {counts['needs_revision']} Requirement(s) with bvp review update")
+    elif counts["needs_revision"] > 0:
         print(
             f"Next step:     bvp revise --cap 120000 "
             f"({counts['needs_revision']} Requirement(s) have review notes for the model)"

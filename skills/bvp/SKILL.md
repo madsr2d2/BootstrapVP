@@ -20,7 +20,13 @@ bvp status
 
 Use `bvp --help` (and `bvp <command> --help`) as the live reference rather than memorizing flags.
 
-## 2. Standard workflow
+## 2. Short path
+
+`bvp draft <pdf> --cap <tokens> [--pages 14-85] [--scope "Clauses 5 to 8"]` reads the pages directly and writes `requirements.toml`; there is no profile, conversion or Chunk. Agree the cap, pages and scope with the user first. It never overwrites an existing `requirements.toml`: give another with `--requirements`, and then give the same to `bvp review --serve` and every `bvp review update`. After a stop at the cap, run it again with a higher one: replies are kept.
+
+Read `report.md` beside the replies for what the checks left open and tell the user. Then review as in Stage 2 below. Citations are lines of the PDF, `p12-7` or `p12-7:9`, so there are no sources to verify, and `bvp convert`, `ground` and `revise` do not apply: follow review notes with `bvp review update`.
+
+## 3. Standard workflow
 
 1. **Onboard a new Specification**:
    - `bvp profile draft <pdf> --out bvp/profiles/<name>.toml`

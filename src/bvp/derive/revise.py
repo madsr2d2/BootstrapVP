@@ -250,6 +250,9 @@ def main(argv: list[str] | None = None) -> int:
         return 2
 
     req_file = read_requirements(args.requirements)
+    if req_file.source:
+        print("These Requirements come from bvp draft: edit them with bvp review update.", file=sys.stderr)
+        return 2
     to_revise = _notes(req_file)
     if not to_revise:
         print(f"No Requirements marked needs_revision in {args.requirements}.")

@@ -11,7 +11,6 @@ Everything written is licensed text and stays local (ADR 0001); only counts are 
 from __future__ import annotations
 
 import argparse
-import hashlib
 import itertools
 import json
 import re
@@ -35,7 +34,20 @@ from bvp.derive.steps import (
     rule,
     say,
 )
-from bvp.mining.requirements import DerivedRequirement
+from bvp.lines import Lines, cited, source_of
+from bvp.mining.requirements import (
+    DerivedAssumption,
+    DerivedRequirement,
+    KeptQuestion,
+    KeptUncited,
+    OpenQuestion,
+    Permission,
+    Requirement,
+    RequirementsFile,
+    Source,
+    requirements_lock,
+    write_requirements,
+)
 from bvp.paths import resolve_workspace
 from bvp.reader import Line, read_lines, write_image
 
@@ -48,7 +60,6 @@ BINDING = (
 and "will" are left out, as they seldom bind and would mark hundreds of lines."""
 IMAGE_BYTES = 22_000_000
 """What fits in a request of 32 MB, in base64 and with the text beside it."""
-_CITATION = re.compile(r"(p\d+)-(\d+)(?::(\d+))?")
 _LISTS = ("requirements", "permissions", "assumptions", "uncited", "questions")
 
 
@@ -56,15 +67,6 @@ _LISTS = ("requirements", "permissions", "assumptions", "uncited", "questions")
 class PageImage:
     caption: str
     crop_path: str
-
-
-def cited(citation: str) -> list[str]:
-    """The IDs of the lines in ``p12-7`` or ``p12-7:9``; none if it is no citation."""
-    found = _CITATION.fullmatch(citation.strip())
-    if not found:
-        return []
-    page, first, last = found.groups()
-    return [f"{page}-{n}" for n in range(int(first), int(last or first) + 1)]
 
 
 @dataclass
@@ -234,13 +236,13 @@ class Draft:
 
     # -- What is left ------------------------------------------------------------------------
 
-    def write(self, out: Path, source: dict, *, finished: bool) -> None:
+    def write(self, out: Path, source: Source, *, finished: bool) -> None:
         """``answer.json``, or ``unfinished.json`` after a stop, and ``report.md`` for a reviewer."""
         for name in ("answer.json", "unfinished.json"):
             (out / name).unlink(missing_ok=True)
         left = self.check()
         path = out / ("answer.json" if finished else "unfinished.json")
-        path.write_text(json.dumps({"source": source} | self.answer, ensure_ascii=False, indent=1) + "\n")
+        path.write_text(json.dumps({"source": source.model_dump()} | self.answer, ensure_ascii=False, indent=1) + "\n")
         parts = {
             "Still found by code": [f"{f['kind']}: {f['id'] or ''}: {f['fix']}" for f in left],
             "Changed after the last Comparison": sorted(self.unchecked),
@@ -257,6 +259,53 @@ class Draft:
             f"{len(self.unchecked)} changed after the last Comparison; {self.model.used()} tokens.")  # fmt: skip
         say(self.model.by_step())
         say(f"Wrote {path} and {out / 'report.md'}")
+
+
+def to_review(answer: dict, source: Source) -> tuple[RequirementsFile, list[str]]:
+    """``answer`` as the file a human reviews, numbered in printed order, and what it could not hold."""
+    lines, file, left_out = Lines(source), RequirementsFile(source=source), []
+
+    def cites(item: dict) -> list[str]:
+        good = [i for i in item.get("from") or [] if not lines.why_not(i)]
+        return list(dict.fromkeys(good))
+
+    ids: dict[str, str] = {}
+    for item in answer["requirements"]:
+        try:
+            made = lines.ground(item["id"], item | {"from": cites(item)})
+        except ValueError as error:
+            left_out.append(str(error))
+            continue
+        ids[item["id"]] = f"R{len(ids) + 1}"
+        file.requirement.append(Requirement(id=ids[item["id"]], pages=made.pages, **made.requirement.model_dump()))
+
+    def keep(what: str, item: dict) -> None:
+        if what == "uncited":
+            file.uncited.append(KeptUncited(sentence=item["lines"], why=item["why"]))
+            return
+        named = [ids[i] for i in dict.fromkeys(item.get("requirements") or []) if i in ids]
+        item = item | {"from": cites(item), "requirements": named}
+        if what == "permissions":
+            file.permission.append(Permission.model_validate(item))
+        elif what == "questions":
+            file.question.append(KeptQuestion(**OpenQuestion.model_validate(item).model_dump()))
+        elif named:
+            file.question.append(KeptQuestion.decide(DerivedAssumption.model_validate(item), named))
+        else:
+            made = DerivedAssumption.model_validate(item)
+            file.question.append(KeptQuestion(
+                question=f"No Requirement rests on this assumption. Is it right? {made.assumption}",
+                context=f"{made.why} The other reading: {made.alternative}", cites=made.cites,
+            ))  # fmt: skip
+
+    for what in ("permissions", "questions", "assumptions", "uncited"):
+        for item in answer[what]:
+            try:
+                keep(what, item)
+            except (KeyError, ValidationError) as error:
+                left_out.append(f"in {what}: {error}")
+    file._number_in_order(lambda _: None)
+    return file, left_out
 
 
 def _pages(asked: str, count: int) -> list[int]:
@@ -280,11 +329,16 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--pages", help="the pages to read, as 14-85,90 (default: all)")
     parser.add_argument("--binding", default=BINDING, help="words that may bind, in capitals or not (default: %(default)s)")
     parser.add_argument("--cap", type=int, required=True, help="tokens it may take in all")
-    parser.add_argument("--out", type=Path, default=ws.out_dir / "draft")
+    parser.add_argument("--out", type=Path, default=ws.out_dir / "draft", help="where the model's replies and the report go")
+    parser.add_argument("--requirements", type=Path, default=ws.requirements, help="the file to review; it must not exist yet")
     add_model_arguments(parser)
     add_policies_argument(parser, ws.policies)
     args = parse_model_arguments(parser, argv)
 
+    taken = f"{args.requirements} exists and may hold a review: move it away, or give another --requirements."
+    if args.requirements.exists():
+        say(taken, error=True)
+        return 2
     document = pymupdf.open(args.pdf)
     try:
         numbers = _pages(args.pages or f"1-{len(document)}", len(document))
@@ -294,7 +348,7 @@ def main(argv: list[str] | None = None) -> int:
     if not any(pages.values()):
         say(f"{args.pdf} holds no text, only images: run text recognition (OCR) on it first.", error=True)
         return 2
-    ws.ensure_gitignore_for(args.out)
+    ws.ensure_gitignore_for(args.out, args.requirements)
     images = args.out / "pages"
     images.mkdir(parents=True, exist_ok=True)
     for n in numbers:
@@ -309,7 +363,7 @@ def main(argv: list[str] | None = None) -> int:
     model.prompts, model.room = PROMPTS, ROOM | {"derive": 128_000, "compare": 50_000, "repair": 70_000}
     words = "|".join(re.escape(w.strip()) for w in args.binding.split(",") if w.strip())
     draft = Draft(pages, images, args.scope, re.compile(rf"\b(?:{words})\b", re.IGNORECASE), model)
-    source = {"pdf": str(args.pdf), "sha256": hashlib.sha256(args.pdf.read_bytes()).hexdigest(), "pages": numbers}
+    source = source_of(args.pdf, numbers)
     say(f"{len(numbers)} pages, {len(draft.lines)} lines, {sum(bool(draft.binding.search(i.text)) for i in draft.lines.values())} that may bind")
     try:
         draft.run()
@@ -319,6 +373,15 @@ def main(argv: list[str] | None = None) -> int:
             draft.write(args.out, source, finished=False)
         return 3
     draft.write(args.out, source, finished=True)
+    file, left_out = to_review(draft.answer, source)
+    for reason in left_out:
+        say(f"Left out: {reason}", error=True)
+    with requirements_lock(args.requirements):
+        if args.requirements.exists():  # made while the model worked
+            say(taken, error=True)
+            return 2
+        write_requirements(args.requirements, file)
+    say(f"Wrote {args.requirements}. Review it with: bvp review --serve --requirements {args.requirements}")
     return 0
 
 
