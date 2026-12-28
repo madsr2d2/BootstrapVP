@@ -1,0 +1,167 @@
+"""``bvp draft``, against a ``claude`` that replies what the test says."""
+
+import json
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+import pymupdf
+import pytest
+from fake_claude import FakeClaude, faithful, repair, requirement
+
+from bvp.draft import PROMPTS, cited
+
+TEXT = {1: ["4.2 Doors", "The door shall close in 5 s.", "It shall lock."], 2: ["The lamp may be red.", "It is lit."]}
+
+
+class Drafting(FakeClaude):
+    def __init__(self, root: Path):
+        super().__init__(root)
+        document = pymupdf.open()
+        for lines in TEXT.values():
+            page = document.new_page()
+            for n, line in enumerate(lines):
+                page.insert_text((72, 100 + 20 * n), line)
+        document.save(root / "doors.pdf")
+
+    def run(self, *replies: dict, more: tuple[str, ...] = ("--cap", "900000")) -> subprocess.CompletedProcess[str]:
+        command = [str(self.root / "doors.pdf"), "--out", str(self.root / "out"), "--policies", str(self.root / "none")]
+        return self.run_module("bvp.draft", *command, *more, replies=replies)
+
+    def answer(self, name: str = "answer.json") -> dict:
+        return json.loads((self.root / "out" / name).read_text())
+
+
+@pytest.fixture
+def drafting(tmp_path) -> Drafting:
+    return Drafting(tmp_path)
+
+
+CLOSE = requirement("p1-2")
+LOCK = requirement("p1-3", name="Locking", rule="It locks.")
+RED = {"permission": "A red lamp.", "applies_to": "lamp", "requirements": [], "from": ["p2-1"]}
+GOOD = {"requirements": [CLOSE, LOCK], "permissions": [RED]}
+
+
+def test_a_citation_names_a_line_or_a_run_of_lines():
+    assert cited("p12-7") == ["p12-7"]
+    assert cited("p12-7:9") == ["p12-7", "p12-8", "p12-9"]
+    assert cited("p12-9:7") == cited("Table 2") == cited("") == []
+
+
+def test_a_good_set_takes_two_calls_that_see_every_page(drafting):
+    done = drafting.run(GOOD, faithful("R1", "R2"), more=("--cap", "900000", "--scope", "Clause 4.2"))
+    assert done.returncode == 0, done.stderr
+    assert drafting.steps() == ["Derive", "Compare"]
+    assert drafting.images(1) == drafting.images(2) == ["Page 1", "Page 2"]
+    assert "Clause 4.2" in drafting.text(1)
+    assert "[p1-1] 4.2 Doors\n[p1-2]* The door shall close in 5 s." in drafting.text(1)
+    assert [r["id"] for r in drafting.answer()["requirements"]] == ["R1", "R2"]
+    assert drafting.answer()["source"]["pages"] == [1, 2]
+    assert "0 findings left by code; 0 rejected by the repair; 0 changed" in done.stdout
+    assert "door" not in done.stdout.lower().replace(str(drafting.root).lower(), "")  # counts only
+
+
+def test_a_binding_line_that_nothing_cites_is_repaired_and_the_change_compared(drafting):
+    wider = CLOSE | {"id": "R1", "from": ["p1-2:3"]}
+    done = drafting.run({"requirements": [CLOSE], "permissions": [RED]}, faithful("R1"), repair(wider), faithful("R1"))
+    assert done.returncode == 0, done.stderr
+    assert drafting.steps() == ["Derive", "Compare", "Repair", "Compare"]
+    assert "Cite or explain: p1-3." in drafting.text(3)
+    assert '"id": "R1"' in drafting.text(3)  # whole, to be extended
+    assert drafting.images(3) == drafting.images(4) == ["Page 1"]
+    assert "0 findings left by code" in done.stdout
+
+
+def test_a_reason_accounts_for_a_line_and_can_come_from_the_repair(drafting):
+    explained = repair(uncited=[{"lines": "p1-3", "why": "out of scope"}])
+    done = drafting.run({"requirements": [CLOSE], "permissions": [RED]}, faithful("R1"), explained)
+    assert done.returncode == 0, done.stderr
+    assert "0 findings left by code" in done.stdout
+
+
+def test_a_line_that_does_not_exist_is_found(drafting):
+    wrong = LOCK | {"from": ["p1-3", "p1-9"]}
+    fixed = LOCK | {"id": "R2"}
+    done = drafting.run(GOOD | {"requirements": [CLOSE, wrong]}, faithful("R1", "R2"), repair(fixed), faithful("R2"))
+    assert "There is no line 'p1-9'" in drafting.text(3)
+    assert "0 findings left by code" in done.stdout
+
+
+def test_a_requirement_without_a_field_is_refused_and_named_in_the_report(drafting):
+    broken = {k: v for k, v in LOCK.items() if k != "rule"}
+    done = drafting.run(GOOD | {"requirements": [CLOSE, broken]}, faithful("R1", "R2"), repair(), faithful())
+    assert done.returncode == 0, done.stderr
+    assert "refused: R2: rule: Field required" in (drafting.root / "out/report.md").read_text()
+
+
+def test_a_repair_removes_merges_and_links(drafting):
+    told = {"assumption": "Locked means bolted.", "alternative": "Shut.", "why": "Policy.", "requirements": ["R2"], "from": ["p1-3"]}
+    found = faithful("R1") | {"uncited": [{"lines": "p2-2", "text": "is lit", "fix": "Say it."}]}
+    merged = CLOSE | {"id": "R1", "from": ["p1-2:3"]}
+    new = told | {"assumption": "Lit means above 5 lux.", "requirements": ["R1", "R2"]}
+    done = drafting.run(
+        GOOD | {"assumptions": [told]}, found, repair(merged, removed=["R2"], assumptions=[new]), faithful("R1")
+    )
+    assert done.returncode == 0, done.stderr
+    answer = drafting.answer()
+    assert [r["id"] for r in answer["requirements"]] == ["R1"]
+    assert [(a["id"], a["requirements"]) for a in answer["assumptions"]] == [("A1", []), ("A2", ["R1"])]
+
+
+def test_a_rejected_finding_is_reported_with_its_reason(drafting):
+    found = faithful("R1", "R2") | {"uncited": [{"lines": "p2-2", "text": "is lit", "fix": "Say it."}]}
+    done = drafting.run(GOOD, found, repair(accept=False))
+    assert "1 rejected by the repair" in done.stdout
+    assert "p2-2: uncited: Say it. **Rejected:** Because." in (drafting.root / "out/report.md").read_text()
+
+
+def test_the_cap_stops_it_before_the_call_and_keeps_what_there_is(drafting):
+    first = drafting.run(GOOD, more=("--cap", "1000"))
+    assert first.returncode == 3 and drafting.steps() == []
+    second = drafting.run(GOOD | {"tokens": 140_000}, more=("--cap", "150000"))
+    assert second.returncode == 3 and drafting.steps() == ["Derive"]
+    assert len(drafting.answer("unfinished.json")["requirements"]) == 2
+    assert not (drafting.root / "out/answer.json").exists()
+
+
+def test_a_word_may_bind_in_capitals_or_not(drafting):
+    drafting.run({"requirements": []}, more=("--cap", "900000", "--binding", "SHALL,may"))
+    assert re.findall(r"\[(\S+)\]\*", drafting.text(1)) == ["p1-2", "p1-3", "p2-1"]
+
+
+def test_only_the_pages_asked_for_are_read(drafting):
+    done = drafting.run({"requirements": [], "permissions": [RED]}, more=("--cap", "900000", "--pages", "2"))
+    assert done.returncode == 0, done.stderr
+    assert drafting.images(1) == ["Page 2"] and "p1-2" not in drafting.text(1)
+    assert drafting.run(more=("--cap", "1", "--pages", "3")).returncode == 2
+
+
+def test_a_pdf_without_text_is_refused(drafting):
+    scan = pymupdf.open()
+    scan.new_page().draw_rect((10, 10, 90, 90))
+    scan.save(drafting.root / "scan.pdf")
+    done = drafting.run_module(
+        "bvp.draft", str(drafting.root / "scan.pdf"), "--cap", "9", "--out", str(drafting.root / "o"), replies=()
+    )
+    assert done.returncode == 2 and "no text" in done.stderr
+
+
+def test_the_prompts_hold_nothing_of_the_old_way_of_citing():
+    for path in PROMPTS.glob("*.md"):
+        assert not re.search(r"chunk|\b\d\.\d-\d|numbered sentence", path.read_text(), re.IGNORECASE), path.name
+
+
+def test_a_reply_cut_at_the_output_limit_is_put_together_again(drafting):
+    claude = drafting.root / "bin/claude"
+    whole = json.dumps({"requirements": []})
+    events = [
+        *({"type": "assistant", "message": {"content": [{"type": "text", "text": t}]}} for t in (whole[:9], whole[9:])),
+        {"type": "result", "is_error": False, "num_turns": 2, "result": whole[9:], "usage": {"input_tokens": 9}},
+    ]
+    lines = "\n".join(map(json.dumps, events))
+    claude.write_text(f"#!{sys.executable}\nimport sys\nsys.stdin.read()\nprint({lines!r})\n")
+    done = drafting.run(more=("--cap", "900000", "--pages", "2", "--binding", "never"))
+    assert done.returncode == 0, done.stderr
+    assert drafting.answer()["requirements"] == []

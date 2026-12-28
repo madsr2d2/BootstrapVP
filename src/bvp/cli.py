@@ -19,6 +19,7 @@ from bvp.mining.requirements import read_requirements
 from bvp.paths import resolve_workspace
 
 _SUBCOMMANDS: dict[str, tuple[str, str]] = {
+    "draft": ("bvp.draft", "Derive Requirements straight from a PDF's pages, checked and repaired (new, short path)"),
     "profile": ("bvp.conversion.profile_tools", "Draft or check a Specification profile against a PDF"),
     "convert": ("bvp.conversion.cli", "Convert a Specification PDF with deterministic checks"),
     "review": ("bvp.review.cli", "Build or serve the unified browser review UI"),

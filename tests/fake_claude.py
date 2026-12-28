@@ -1,5 +1,6 @@
 """A ``claude`` that replies what the test says, for the bvp-derive skill's scripts."""
 
+import itertools
 import json
 import os
 import subprocess
@@ -64,9 +65,15 @@ class FakeClaude:
 
     def run_script(self, name: str, *arguments: str, replies: tuple[dict, ...]) -> subprocess.CompletedProcess[str]:
         """``replies`` are all the model ever gives, from the first call on."""
+        return self._run(str(SKILL / name), *arguments, replies=replies)
+
+    def run_module(self, name: str, *arguments: str, replies: tuple[dict, ...]) -> subprocess.CompletedProcess[str]:
+        return self._run("-m", name, *arguments, replies=replies)
+
+    def _run(self, *command: str, replies: tuple[dict, ...]) -> subprocess.CompletedProcess[str]:
         (self.root / "replies.json").write_text(json.dumps(replies))
         return subprocess.run(
-            [sys.executable, str(SKILL / name), *arguments],
+            [sys.executable, *command],
             env=os.environ | {"PATH": f"{self.root / 'bin'}:{os.environ['PATH']}"},
             capture_output=True, text=True,
         )  # fmt: skip
@@ -84,4 +91,4 @@ class FakeClaude:
 
     def images(self, call: int) -> list[str]:
         content = self.asked()[call - 1]["content"]
-        return [c["text"] for c, after in zip(content, content[1:]) if after["type"] == "image"]
+        return [c["text"] for c, after in itertools.pairwise(content) if after["type"] == "image"]

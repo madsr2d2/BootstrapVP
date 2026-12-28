@@ -18,6 +18,7 @@ import threading
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Protocol
 
 from bvp.mining.bundles import BundleFigure
 from bvp.mining.chunks import Chunk
@@ -85,6 +86,15 @@ def parse_step_models(items: Sequence[str] | None) -> dict[str, str]:
     return parsed
 
 
+class Image(Protocol):
+    """What a model is shown beside the text."""
+
+    @property
+    def caption(self) -> str: ...
+    @property
+    def crop_path(self) -> str: ...
+
+
 @dataclass
 class Model:
     """Asks an agent harness, and keeps every reply."""
@@ -98,6 +108,8 @@ class Model:
     """Prefix for lines printed during a parallel run, such as ``[010] ``."""
     policies: str = ""
     """How the project decides what a Specification leaves unclear, as its user wrote it."""
+    prompts: Path = HERE
+    room: dict[str, int] = field(default_factory=lambda: ROOM)
     _lock: threading.Lock = field(default_factory=threading.Lock, init=False, repr=False)
     _reserved: int = field(default=0, init=False, repr=False)
 
@@ -125,13 +137,13 @@ class Model:
         )
 
     def ask(
-        self, step: str, text: str, figures: Sequence[BundleFigure] = (), crops: Path = Path(), *, needs: str = ""
+        self, step: str, text: str, figures: Sequence[Image] = (), crops: Path = Path(), *, needs: str = ""
     ) -> dict:
         """The model's answer to ``step``. ``needs`` names a list the answer must hold: a reply
         that is not whole JSON can still hold an object, which is then not the answer."""
-        prompt = (HERE / f"{step.upper()}.md").read_text()
+        prompt = (self.prompts / f"{step.upper()}.md").read_text()
         if step in _SHARED_RULES_STEPS:
-            prompt = f"{prompt.rstrip()}\n\n{(HERE / 'RULES.md').read_text()}"
+            prompt = f"{prompt.rstrip()}\n\n{(self.prompts / 'RULES.md').read_text()}"
             if self.policies:
                 prompt = f"{prompt.rstrip()}\n\n## Project policies\n\n{self.policies}\n"
         images = [(f.caption, (crops / f.crop_path).read_bytes()) for f in figures]
@@ -148,7 +160,7 @@ class Model:
         with self._lock:
             if not kept.exists():
                 need = math.ceil((len(prompt) + len(text)) / CHARACTERS_PER_TOKEN)
-                need += sum(_image_tokens(image) for _, image in images) + ROOM[step]
+                need += sum(_image_tokens(image) for _, image in images) + self.room[step]
                 if (used := self.used()) + self._reserved + need > self.cap:
                     raise Stopped(
                         f"{used} tokens used, and the next call ({step}) may take {need}: over the cap of "
@@ -205,11 +217,16 @@ class Model:
             # No two calls share a beginning, so a cache would only be written, at twice the price.
             env=os.environ | {"DISABLE_PROMPT_CACHING": "1"},
         )  # fmt: skip
-        for line in reversed(done.stdout.splitlines()):
+        said: list[str] = []
+        for line in done.stdout.splitlines():
             event = json.loads(line) if line.startswith("{") else {}
+            if event.get("type") == "assistant":
+                said += [part["text"] for part in event["message"]["content"] if part["type"] == "text"]
             if event.get("type") == "result":
                 if event.get("is_error"):
                     raise Stopped(f"the model call failed: {event.get('result')}")
+                if event.get("num_turns", 1) > 1:  # cut at the output limit: the result is the last part only
+                    event["result"] = "".join(said)
                 return event
         raise Stopped(f"the model call gave no result: {done.stderr.strip()[-500:]}")
 

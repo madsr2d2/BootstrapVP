@@ -1,0 +1,326 @@
+"""``bvp draft``: a Specification PDF to Requirements that cite its lines.
+
+    bvp draft standard.pdf --scope "Clauses 5 to 8 and Annex A" --pages 14-85 --cap 900000
+
+A model reads the pages in one go and writes the Requirements. Code checks that what they cite
+exists, and that every line with a binding word is cited or explained. A fresh model compares
+each Requirement with the text, and a repair settles what either finds.
+Everything written is licensed text and stays local (ADR 0001); only counts are printed.
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import itertools
+import json
+import re
+from collections.abc import Iterable
+from dataclasses import dataclass, field
+from pathlib import Path
+
+import pymupdf
+from pydantic import ValidationError
+
+from bvp.derive.steps import (
+    ROOM,
+    ROUNDS,
+    Model,
+    Stopped,
+    add_model_arguments,
+    add_policies_argument,
+    as_json,
+    model_from,
+    parse_model_arguments,
+    rule,
+    say,
+)
+from bvp.mining.requirements import DerivedRequirement
+from bvp.paths import resolve_workspace
+from bvp.reader import Line, read_lines, write_image
+
+PROMPTS = Path(__file__).parent / "prompts"
+BINDING = (
+    "shall,must,should,may,required,recommended,optional,mandatory,allowed,permitted,prohibited,forbidden,"
+    "cannot,always,never,need not,needs to,has to,have to"
+)
+"""Words that may bind, in capitals or not. A word too many costs a short reason for each line; "can"
+and "will" are left out, as they seldom bind and would mark hundreds of lines."""
+IMAGE_BYTES = 22_000_000
+"""What fits in a request of 32 MB, in base64 and with the text beside it."""
+_CITATION = re.compile(r"(p\d+)-(\d+)(?::(\d+))?")
+_LISTS = ("requirements", "permissions", "assumptions", "uncited", "questions")
+
+
+@dataclass(frozen=True)
+class PageImage:
+    caption: str
+    crop_path: str
+
+
+def cited(citation: str) -> list[str]:
+    """The IDs of the lines in ``p12-7`` or ``p12-7:9``; none if it is no citation."""
+    found = _CITATION.fullmatch(citation.strip())
+    if not found:
+        return []
+    page, first, last = found.groups()
+    return [f"{page}-{n}" for n in range(int(first), int(last or first) + 1)]
+
+
+@dataclass
+class Draft:
+    pages: dict[int, list[Line]]
+    images: Path
+    """Where ``page-<n>.png`` of each page is."""
+    scope: str
+    binding: re.Pattern[str]
+    model: Model
+    answer: dict = field(default_factory=dict)
+    rejected: list[dict] = field(default_factory=list)
+    """Findings a repair did not accept, with its reason."""
+    unchecked: set[str] = field(default_factory=set)
+    """Requirements no Comparison has seen as they are now."""
+
+    def __post_init__(self) -> None:
+        self.lines = {line.id: line for lines in self.pages.values() for line in lines}
+
+    def run(self) -> None:
+        asked = f"# In scope\n\n{self.scope}\n\n{self.text(self.pages)}"
+        reply = self.ask("derive", asked, self.pages, needs="requirements")
+        self.answer = {name: reply.get(name) or [] for name in _LISTS}
+        for number, requirement in enumerate(self.answer["requirements"], start=1):
+            requirement["id"] = f"R{number}"
+        self.number_assumptions()
+        self.unchecked = {r["id"] for r in self.answer["requirements"]}
+        for turn in range(ROUNDS):
+            findings = self.check() + self.compare(everything=turn == 0)
+            if not findings:
+                return
+            self.repair([{"finding": n} | f for n, f in enumerate(findings, start=1)])
+
+    # -- What a model is given ---------------------------------------------------------------
+
+    def ask(self, step: str, text: str, pages: Iterable[int], needs: str = "") -> dict:
+        shown = [PageImage(f"Page {n}", f"page-{n}.png") for n in sorted(pages)]
+        return self.model.ask(step, text, shown, self.images, needs=needs)
+
+    def text(self, pages: Iterable[int]) -> str:
+        parts = []
+        for page in sorted(pages):
+            parts.append(f"# Page {page}")
+            parts += [f"[{i.id}]{'*' if self.binding.search(i.text) else ''} {i.text}" for i in self.pages[page]]
+        return "\n".join(parts)
+
+    def pages_of(self, items: Iterable[dict]) -> set[int]:
+        """The pages that anything in ``items`` names a line of."""
+        named = re.findall(r"\bp(\d+)-\d", json.dumps(list(items)))
+        return {int(n) for n in named} & set(self.pages)
+
+    # -- Checks ------------------------------------------------------------------------------
+
+    def check(self) -> list[dict]:
+        """What code finds wrong: a field missing, a line that is not there, a binding line that
+        is neither cited nor explained."""
+        found = []
+        for requirement in self.answer["requirements"]:
+            try:
+                DerivedRequirement.model_validate(requirement)
+            except ValidationError as error:
+                wrong = "; ".join(f"{'.'.join(map(str, e['loc']))}: {e['msg']}" for e in error.errors())
+                found.append({"id": requirement["id"], "kind": "refused", "fix": wrong})
+            if not requirement.get("from"):
+                found.append({"id": requirement["id"], "kind": "refused", "fix": "It cites nothing."})
+        accounted: set[str] = set()
+        for name in _LISTS:
+            for item in self.answer[name]:
+                for citation in [item.get("lines", "")] if name == "uncited" else item.get("from") or []:
+                    lines = cited(citation)
+                    if lines and all(i in self.lines for i in lines):
+                        if name in ("requirements", "permissions", "uncited"):
+                            accounted |= set(lines)
+                    else:
+                        about = item.get("id") or f"in {name}"
+                        found.append({"id": about, "kind": "citation", "fix": f"There is no line {citation!r}."})
+        left = [i for i, line in self.lines.items() if self.binding.search(line.text) and i not in accounted]
+        if left:
+            found.append({"id": None, "kind": "unexplained", "fix": f"Cite or explain: {', '.join(left)}."})
+        return found
+
+    def compare(self, *, everything: bool) -> list[dict]:
+        """A fresh model's findings on what no Comparison has seen yet."""
+        judged = [r for r in self.answer["requirements"] if r["id"] in self.unchecked]
+        if not judged:
+            return []
+        ids = {r["id"] for r in judged}
+        assumed = [a for a in self.answer["assumptions"] if everything or ids & set(a.get("requirements", []))]
+        pages = set(self.pages) if everything else self.pages_of([*judged, *assumed])
+        asked = [
+            self.text(pages),
+            "# Requirements", *map(as_json, judged),
+            "# Assumptions", *map(as_json, assumed),
+        ]  # fmt: skip
+        if everything:
+            asked += [
+                "# In scope", self.scope,
+                "# Permissions", *map(as_json, self.answer["permissions"]),
+                "# Cited by none", *map(as_json, self.answer["uncited"]),
+            ]  # fmt: skip
+        else:
+            asked += ["# Context: the other Requirements", *self.rules(but=ids)]
+        reply = self.ask("compare", "\n\n".join(asked), pages, needs="requirements")
+        self.unchecked -= {verdict["id"] for verdict in reply["requirements"]}
+        findings = [{"id": v["id"], **f} for v in reply["requirements"] for f in v.get("findings", [])]
+        return findings + [{"id": None, "kind": "uncited", **u} for u in reply.get("uncited", [])]
+
+    def rules(self, but: set[str]) -> list[str]:
+        others = [r for r in self.answer["requirements"] if r["id"] not in but]
+        return [rule(r["id"], r) for r in others if {"name", "strength", "rule"} <= set(r)]
+
+    # -- Repair ------------------------------------------------------------------------------
+
+    def repair(self, findings: list[dict]) -> None:
+        about = {name for f in findings for name in (f["id"], f.get("assumption")) if name}
+        # What nothing cites may belong in a Requirement that cites the same page.
+        near = self.pages_of(f for f in findings if f["id"] is None)
+        about |= {r["id"] for r in self.answer["requirements"] if near & self.pages_of([r])}
+        assumed = [a for a in self.answer["assumptions"] if a["id"] in about]
+        about |= {i for a in assumed for i in a.get("requirements", [])}
+        wrong = [r for r in self.answer["requirements"] if r["id"] in about]
+        assumed += [a for a in self.answer["assumptions"] if a not in assumed and about & set(a.get("requirements", []))]
+        pages = self.pages_of([*wrong, *assumed, *findings])
+        asked = [
+            self.text(pages),
+            "# Requirements", *map(as_json, wrong),
+            "# The other Requirements", *self.rules(but=about),
+            "# Permissions", *map(as_json, self.answer["permissions"]),
+            "# Assumptions", *map(as_json, assumed),
+            "# Findings", *map(as_json, findings),
+        ]  # fmt: skip
+        reply = self.ask("repair", "\n\n".join(asked), pages, needs="changed")
+        self.apply(reply, {f["finding"]: f for f in findings})
+
+    def apply(self, reply: dict, findings: dict[int, dict]) -> None:
+        for decision in reply.get("decisions", []):
+            if not decision["accept"] and decision["finding"] in findings:
+                self.rejected.append(findings[decision["finding"]] | {"why_rejected": decision.get("reason", "")})
+        changed = {r["id"]: r for r in reply["changed"]}
+        gone = set(reply.get("removed") or []) - set(changed)
+        assumed = {a["id"]: a for a in self.answer["assumptions"]}
+        for item in reply.get("assumptions") or []:
+            assumed[item.get("id") or f"new {len(assumed)}"] = item
+            self.unchecked |= set(item.get("requirements", []))
+        dropped = set(reply.get("removed_assumptions") or [])
+        requirements = {r["id"]: r for r in self.answer["requirements"]} | changed
+        self.answer |= {
+            "requirements": [r for i, r in requirements.items() if i not in gone],
+            "assumptions": [a for i, a in assumed.items() if i not in dropped],
+            "permissions": reply.get("permissions") or self.answer["permissions"],
+            "uncited": self.answer["uncited"] + (reply.get("uncited") or []),
+            "questions": self.answer["questions"] + (reply.get("new_questions") or []),
+        }
+        left = set(requirements) - gone
+        for item in [*self.answer["assumptions"], *self.answer["permissions"]]:
+            item["requirements"] = [i for i in item.get("requirements", []) if i in left]
+        self.number_assumptions()
+        self.unchecked = (self.unchecked | set(changed)) & left
+
+    def number_assumptions(self) -> None:
+        """Give each Assumption an ID of its own, for a repair to name."""
+        taken = {a.get("id") for a in self.answer["assumptions"]}
+        free = (name for n in itertools.count(1) if (name := f"A{n}") not in taken)
+        for assumption in self.answer["assumptions"]:
+            if not assumption.get("id"):
+                assumption["id"] = next(free)
+
+    # -- What is left ------------------------------------------------------------------------
+
+    def write(self, out: Path, source: dict, *, finished: bool) -> None:
+        """``answer.json``, or ``unfinished.json`` after a stop, and ``report.md`` for a reviewer."""
+        for name in ("answer.json", "unfinished.json"):
+            (out / name).unlink(missing_ok=True)
+        left = self.check()
+        path = out / ("answer.json" if finished else "unfinished.json")
+        path.write_text(json.dumps({"source": source} | self.answer, ensure_ascii=False, indent=1) + "\n")
+        parts = {
+            "Still found by code": [f"{f['kind']}: {f['id'] or ''}: {f['fix']}" for f in left],
+            "Changed after the last Comparison": sorted(self.unchecked),
+            "Findings the repair rejected": [
+                f"{f['id'] or f.get('lines')}: {f['kind']}: {f['fix']} **Rejected:** {f['why_rejected']}"
+                for f in self.rejected
+            ],
+        }
+        (out / "report.md").write_text("\n\n".join(
+            f"# {title}\n\n" + ("\n".join(f"- {item}" for item in items) or "None.") for title, items in parts.items()
+        ) + "\n")  # fmt: skip
+        say(", ".join(f"{len(self.answer[name])} {name}" for name in _LISTS))
+        say(f"{len(left)} findings left by code; {len(self.rejected)} rejected by the repair; "
+            f"{len(self.unchecked)} changed after the last Comparison; {self.model.used()} tokens.")  # fmt: skip
+        say(self.model.by_step())
+        say(f"Wrote {path} and {out / 'report.md'}")
+
+
+def _pages(asked: str, count: int) -> list[int]:
+    """``14-85,90`` as page numbers."""
+    pages: set[int] = set()
+    for part in asked.split(","):
+        first, _, last = part.partition("-")
+        pages |= set(range(int(first), int(last or first) + 1))
+    if not pages or min(pages) < 1 or max(pages) > count:
+        raise ValueError(f"the PDF has pages 1 to {count}")
+    return sorted(pages)
+
+
+def main(argv: list[str] | None = None) -> int:
+    ws = resolve_workspace()
+    parser = argparse.ArgumentParser(
+        prog="bvp draft", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
+    parser.add_argument("pdf", type=Path)
+    parser.add_argument("--scope", default="All of it.", help="what to derive Requirements from, in your own words")
+    parser.add_argument("--pages", help="the pages to read, as 14-85,90 (default: all)")
+    parser.add_argument("--binding", default=BINDING, help="words that may bind, in capitals or not (default: %(default)s)")
+    parser.add_argument("--cap", type=int, required=True, help="tokens it may take in all")
+    parser.add_argument("--out", type=Path, default=ws.out_dir / "draft")
+    add_model_arguments(parser)
+    add_policies_argument(parser, ws.policies)
+    args = parse_model_arguments(parser, argv)
+
+    document = pymupdf.open(args.pdf)
+    try:
+        numbers = _pages(args.pages or f"1-{len(document)}", len(document))
+    except ValueError as error:
+        parser.error(f"--pages: {error}")
+    pages = {n: read_lines(document[n - 1]) for n in numbers}
+    if not any(pages.values()):
+        say(f"{args.pdf} holds no text, only images: run text recognition (OCR) on it first.", error=True)
+        return 2
+    ws.ensure_gitignore_for(args.out)
+    images = args.out / "pages"
+    images.mkdir(parents=True, exist_ok=True)
+    for n in numbers:
+        write_image(document[n - 1], images / f"page-{n}.png")
+
+    size = sum((images / f"page-{n}.png").stat().st_size for n in numbers)
+    if size > IMAGE_BYTES:
+        say(f"The images of {len(numbers)} pages are too large for one request: read fewer with --pages.", error=True)
+        return 2
+
+    model = model_from(args, args.out)
+    model.prompts, model.room = PROMPTS, ROOM | {"derive": 128_000, "compare": 50_000, "repair": 70_000}
+    words = "|".join(re.escape(w.strip()) for w in args.binding.split(",") if w.strip())
+    draft = Draft(pages, images, args.scope, re.compile(rf"\b(?:{words})\b", re.IGNORECASE), model)
+    source = {"pdf": str(args.pdf), "sha256": hashlib.sha256(args.pdf.read_bytes()).hexdigest(), "pages": numbers}
+    say(f"{len(numbers)} pages, {len(draft.lines)} lines, {sum(bool(draft.binding.search(i.text)) for i in draft.lines.values())} that may bind")
+    try:
+        draft.run()
+    except Stopped as stopped:
+        say(f"Stopped: {stopped}", error=True)
+        if draft.answer:
+            draft.write(args.out, source, finished=False)
+        return 3
+    draft.write(args.out, source, finished=True)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
