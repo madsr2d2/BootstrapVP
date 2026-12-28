@@ -63,7 +63,7 @@ def test_a_good_set_takes_two_calls_that_see_every_page(drafting):
     assert "[p1-1] 4.2 Doors\n[p1-2]* The door shall close in 5 s." in drafting.text(1)
     assert [r["id"] for r in drafting.answer()["requirements"]] == ["R1", "R2"]
     assert drafting.answer()["source"]["pages"] == [1, 2]
-    assert "0 findings left by code; 0 rejected by the repair; 0 changed" in done.stdout
+    assert "0 findings left by code; 0 not repaired; 0 rejected by the repair; 0 changed" in done.stdout
     assert "door" not in done.stdout.lower().replace(str(drafting.root).lower(), "")  # counts only
 
 
@@ -97,7 +97,7 @@ def test_a_requirement_without_a_field_is_refused_and_named_in_the_report(drafti
     broken = {k: v for k, v in LOCK.items() if k != "rule"}
     done = drafting.run(GOOD | {"requirements": [CLOSE, broken]}, faithful("R1", "R2"), repair(), faithful())
     assert done.returncode == 0, done.stderr
-    assert "refused: R2: rule: Field required" in (drafting.root / "out/report.md").read_text()
+    assert "R2 (of the draft, not in the file): refused: rule: Field required" in (drafting.root / "out/report.md").read_text()
 
 
 def test_a_repair_removes_merges_and_links(drafting):
@@ -128,6 +128,24 @@ def test_the_cap_stops_it_before_the_call_and_keeps_what_there_is(drafting):
     assert second.returncode == 3 and drafting.steps() == ["Derive"]
     assert len(drafting.answer("unfinished.json")["requirements"]) == 2
     assert not (drafting.root / "out/answer.json").exists()
+    assert not drafting.requirements.exists()  # no Comparison has seen it
+
+
+def test_a_stop_after_a_comparison_gives_a_set_to_review_and_what_is_open(drafting):
+    found = faithful("R1", "R2")
+    found["requirements"][0] |= {"faithful": False, "findings": [{"kind": "lost", "fix": "Say it, as R2 does."}]}
+    found["tokens"] = 60_000
+    given = GOOD | {"requirements": [LOCK, CLOSE], "tokens": 140_000}
+    stopped = drafting.run(given, found, more=("--cap", "200000"))
+    assert stopped.returncode == 3 and "1 not repaired" in stopped.stdout, stopped.stderr
+    assert drafting.steps() == ["Derive", "Compare"]
+    assert [r.name for r in read_requirements(drafting.requirements).requirement] == ["Closing", "Locking"]
+    assert "- R2: lost: Say it, as R1 does." in (drafting.root / "out/report.md").read_text()  # as numbered in the file
+
+    more = ("--cap", "900000", "--requirements", str(drafting.root / "second.toml"))
+    done = drafting.run(given, found, repair(LOCK | {"id": "R1"}), faithful("R1"), more=more)
+    assert done.returncode == 0 and "0 not repaired" in done.stdout, done.stderr
+    assert drafting.steps() == ["Derive", "Compare", "Repair", "Compare"]  # the first two were kept
 
 
 def test_a_word_may_bind_in_capitals_or_not(drafting):

@@ -35,7 +35,7 @@ def path(tmp_path, monkeypatch):
     document.save("doors.pdf")
     empty = {name: [] for name in ("permissions", "assumptions", "uncited", "questions")}
     made = [requirement("p1-2:3", id="R1"), requirement("p2-1", id="R2", name="Lamp", rule="It is red.")]
-    file, left_out = to_review(empty | {"requirements": made}, source_of(tmp_path / "doors.pdf", [1, 2]))
+    file, left_out, _ = to_review(empty | {"requirements": made}, source_of(tmp_path / "doors.pdf", [1, 2]))
     assert not left_out
     write_requirements(tmp_path / "requirements.toml", file)
     return tmp_path / "requirements.toml"

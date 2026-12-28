@@ -80,6 +80,8 @@ class Draft:
     answer: dict = field(default_factory=dict)
     rejected: list[dict] = field(default_factory=list)
     """Findings a repair did not accept, with its reason."""
+    open: list[dict] | None = None
+    """What the last Comparison found and no repair has settled; None before the first is done."""
     unchecked: set[str] = field(default_factory=set)
     """Requirements no Comparison has seen as they are now."""
 
@@ -95,10 +97,12 @@ class Draft:
         self.number_assumptions()
         self.unchecked = {r["id"] for r in self.answer["requirements"]}
         for turn in range(ROUNDS):
-            findings = self.check() + self.compare(everything=turn == 0)
+            self.open = self.compare(everything=turn == 0)
+            findings = self.check() + self.open
             if not findings:
                 return
             self.repair([{"finding": n} | f for n, f in enumerate(findings, start=1)])
+            self.open = []
 
     # -- What a model is given ---------------------------------------------------------------
 
@@ -236,33 +240,42 @@ class Draft:
 
     # -- What is left ------------------------------------------------------------------------
 
-    def write(self, out: Path, source: Source, *, finished: bool) -> None:
-        """``answer.json``, or ``unfinished.json`` after a stop, and ``report.md`` for a reviewer."""
+    def save(self, out: Path, source: Source, *, finished: bool) -> None:
+        """``answer.json``, or ``unfinished.json`` after a stop."""
         for name in ("answer.json", "unfinished.json"):
             (out / name).unlink(missing_ok=True)
-        left = self.check()
         path = out / ("answer.json" if finished else "unfinished.json")
         path.write_text(json.dumps({"source": source.model_dump()} | self.answer, ensure_ascii=False, indent=1) + "\n")
+        say(f"Wrote {path}")
+
+    def report(self, out: Path, ids: dict[str, str]) -> None:
+        """``report.md`` for a reviewer, with each Requirement by its ID in the file to review."""
+        left, unsettled = self.check(), self.open or []
+
+        def found(f: dict) -> str:
+            return f"{f['id'] or f.get('lines') or 'lines'}: {f['kind']}: {f['fix']}"
+
         parts = {
-            "Still found by code": [f"{f['kind']}: {f['id'] or ''}: {f['fix']}" for f in left],
-            "Changed after the last Comparison": sorted(self.unchecked),
-            "Findings the repair rejected": [
-                f"{f['id'] or f.get('lines')}: {f['kind']}: {f['fix']} **Rejected:** {f['why_rejected']}"
-                for f in self.rejected
-            ],
+            "Still found by code": [found(f) for f in left],
+            "Found by the last Comparison and not repaired": [found(f) for f in unsettled],
+            "Changed after the last Comparison": sorted(self.unchecked, key=lambda i: int(i[1:])),
+            "Findings the repair rejected": [f"{found(f)} **Rejected:** {f['why_rejected']}" for f in self.rejected],
         }
-        (out / "report.md").write_text("\n\n".join(
+        text = "\n\n".join(
             f"# {title}\n\n" + ("\n".join(f"- {item}" for item in items) or "None.") for title, items in parts.items()
-        ) + "\n")  # fmt: skip
+        )
+        text = re.sub(r"\bR\d+\b", lambda m: ids.get(m[0], f"{m[0]} (of the draft, not in the file)"), text)
+        (out / "report.md").write_text(text + "\n")
         say(", ".join(f"{len(self.answer[name])} {name}" for name in _LISTS))
-        say(f"{len(left)} findings left by code; {len(self.rejected)} rejected by the repair; "
+        say(f"{len(left)} findings left by code; {len(unsettled)} not repaired; {len(self.rejected)} rejected by the repair; "
             f"{len(self.unchecked)} changed after the last Comparison; {self.model.used()} tokens.")  # fmt: skip
         say(self.model.by_step())
-        say(f"Wrote {path} and {out / 'report.md'}")
+        say(f"Wrote {out / 'report.md'}")
 
 
-def to_review(answer: dict, source: Source) -> tuple[RequirementsFile, list[str]]:
-    """``answer`` as the file a human reviews, numbered in printed order, and what it could not hold."""
+def to_review(answer: dict, source: Source) -> tuple[RequirementsFile, list[str], dict[str, str]]:
+    """``answer`` as the file a human reviews, numbered in printed order; what it could not hold;
+    and the ID in the file of each Requirement of ``answer``."""
     lines, file, left_out = Lines(source), RequirementsFile(source=source), []
 
     def cites(item: dict) -> list[str]:
@@ -304,8 +317,8 @@ def to_review(answer: dict, source: Source) -> tuple[RequirementsFile, list[str]
                 keep(what, item)
             except (KeyError, ValidationError) as error:
                 left_out.append(f"in {what}: {error}")
-    file._number_in_order(lambda _: None)
-    return file, left_out
+    renamed = file._number_in_order(lambda _: None)
+    return file, left_out, {old: renamed[new] for old, new in ids.items()}
 
 
 def _pages(asked: str, count: int) -> list[int]:
@@ -360,20 +373,24 @@ def main(argv: list[str] | None = None) -> int:
         return 2
 
     model = model_from(args, args.out)
-    model.prompts, model.room = PROMPTS, ROOM | {"derive": 128_000, "compare": 50_000, "repair": 70_000}
+    model.prompts, model.room = PROMPTS, ROOM | {"derive": 128_000, "compare": 50_000, "repair": 25_000}
     words = "|".join(re.escape(w.strip()) for w in args.binding.split(",") if w.strip())
     draft = Draft(pages, images, args.scope, re.compile(rf"\b(?:{words})\b", re.IGNORECASE), model)
     source = source_of(args.pdf, numbers)
     say(f"{len(numbers)} pages, {len(draft.lines)} lines, {sum(bool(draft.binding.search(i.text)) for i in draft.lines.values())} that may bind")
+    finished = True
     try:
         draft.run()
     except Stopped as stopped:
         say(f"Stopped: {stopped}", error=True)
-        if draft.answer:
-            draft.write(args.out, source, finished=False)
-        return 3
-    draft.write(args.out, source, finished=True)
-    file, left_out = to_review(draft.answer, source)
+        finished = False
+        if not draft.answer:
+            return 3
+    draft.save(args.out, source, finished=finished)
+    file, left_out, ids = to_review(draft.answer, source)
+    draft.report(args.out, ids)
+    if draft.open is None:
+        return 3  # no Comparison has seen the set: not worth a human's time yet
     for reason in left_out:
         say(f"Left out: {reason}", error=True)
     with requirements_lock(args.requirements):
@@ -382,6 +399,9 @@ def main(argv: list[str] | None = None) -> int:
             return 2
         write_requirements(args.requirements, file)
     say(f"Wrote {args.requirements}. Review it with: bvp review --serve --requirements {args.requirements}")
+    if not finished:
+        say("Its open findings are in the report. To settle them first, run again with another --requirements.")
+        return 3
     return 0
 
 
