@@ -238,7 +238,7 @@ def test_a_reply_cut_at_the_output_limit_is_put_together_again(drafting):
 
 
 def test_the_set_is_written_to_be_reviewed_in_printed_order(drafting):
-    assumed = {"assumption": "Red is pure red.", "alternative": "Any red.", "why": "No colour is given [p2-1]."}
+    assumed = {"question": "Which red counts?", "assumption": "Red is pure red.", "alternative": "Any red.", "why": "No colour is given [p2-1]."}
     done = drafting.run(
         GOOD | {
             "requirements": [LOCK, CLOSE],
@@ -257,6 +257,7 @@ def test_the_set_is_written_to_be_reviewed_in_printed_order(drafting):
     assert file.permission[0].requirements == ["R2"]
     assert [(q.answer, q.updated) for q in file.question] == [("", []), ("Red is pure red.", ["R1"]), ("", [])]
     assert [q.cites for q in file.question] == [["p2-1"]] * 3
+    assert file.question[1].question == "Which red counts?"
     assert file.question[0].context == "Two are drawn [p2-1]."  # there is no p2-9
     assert file.uncited[0].sentence == "p2-2"
     assert file.source and file.source.pages == [1, 2]

@@ -22,7 +22,7 @@ Answer only this JSON. Give changed and new Requirements whole, in the form you 
 {"decisions": [{"finding": 1, "accept": true, "reason": "..."}],
  "changed": [{"id": "R1", "name": "...", "rule": "... [p12-3:5].", "strength": "...", "monitor": ["..."], "white_box_signals": ["..."], "trigger": "...", "coverage": ["..."]}],
  "removed": ["R4"],
- "assumptions": [{"id": "A2", "assumption": "...", "alternative": "...", "why": "... [p12-3], ... [p13-8:9].", "requirements": ["R1"]}],
+ "assumptions": [{"id": "A2", "question": "...", "assumption": "...", "alternative": "...", "why": "... [p12-3], ... [p13-8:9].", "requirements": ["R1"]}],
  "removed_assumptions": ["A3"],
  "uncited": [{"lines": "p12-20:21", "why": "..."}],
  "new_questions": [{"question": "...", "context": "... [p12-6]."}]}
