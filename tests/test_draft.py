@@ -140,6 +140,17 @@ def test_a_citation_that_does_not_exist_is_taken_out_of_the_rule(drafting):
     assert [r.rule for r in read_requirements(drafting.requirements).requirement][1] == "The door closes in 5 s [p1-3]."
 
 
+def test_a_repair_gets_both_requirements_that_overlap_with_their_pages(drafting):
+    lamp = says("p2-1", name="Lamp", rule="It is red")
+    found = faithful("R1", "R2", "R3")
+    found["requirements"][0]["findings"] = [{"kind": "overlap", "requirement": "R3", "fix": "Fold it in."}]
+    done = drafting.run(GOOD | {"requirements": [CLOSE, LOCK, lamp]}, found, repair(accept=False), repair(accept=False))
+    assert done.returncode == 0, done.stderr
+    whole = drafting.text(3).split("# The other Requirements")[0]
+    assert '"id": "R1"' in whole and '"id": "R3"' in whole and '"id": "R2"' not in whole
+    assert drafting.images(3) == ["Page 1", "Page 2"]
+
+
 def test_a_rejected_finding_is_reported_with_its_reason(drafting):
     found = faithful("R1", "R2") | {"uncited": [{"lines": "p2-2", "text": "is lit", "fix": "Say it."}]}
     done = drafting.run(GOOD, found, repair(accept=False))

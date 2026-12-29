@@ -190,6 +190,8 @@ class Draft:
 
     def repair(self, findings: list[dict]) -> None:
         about = {name for f in findings for name in (f["id"], f.get("assumption")) if name}
+        # To merge two that overlap takes both, whole and with their pages.
+        about |= {i for f in findings if f["kind"] == "overlap" for i in re.findall(r"\bR\d+\b", f"{f.get('requirement')} {f['fix']}")}
         # What nothing cites may belong in a Requirement that cites the same page.
         near = self.pages_of(f for f in findings if f["id"] is None)
         about |= {r["id"] for r in self.answer["requirements"] if near & self.pages_of([r])}
@@ -405,7 +407,7 @@ def main(argv: list[str] | None = None) -> int:
         return 2
 
     model = model_from(args, args.out)
-    model.prompts, model.room = PROMPTS, ROOM | {"derive": 128_000, "compare": 50_000, "repair": 25_000}
+    model.prompts, model.room = PROMPTS, ROOM | {"derive": 128_000, "compare": 25_000, "repair": 25_000}
     words = "|".join(re.escape(w.strip()) for w in args.binding.split(",") if w.strip())
     draft = Draft(pages, images, args.scope, re.compile(rf"\b(?:{words})\b", re.IGNORECASE), model)
     source = source_of(args.pdf, numbers)
