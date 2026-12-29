@@ -217,6 +217,8 @@ class KeptQuestion(OpenQuestion):
     """The answer the deriving model gave. The Requirements in ``updated`` are written by it."""
     alternative: str = ""
     """The best answer not chosen."""
+    reason: str = ""
+    """Why the human gave another answer than the model, in their words."""
     accepted: bool = False
     to_check: list[str] = []
     """Requirements the answer may affect, besides those that share a citation with the question."""
@@ -275,6 +277,7 @@ class KeptQuestion(OpenQuestion):
             if self.decided and self.answer:
                 self.alternative = self.answer
             self.answer = answer.strip()
+            self.reason = ""
             self.searched = []
             self.check_again({*self.updated, *self.not_affected})
 
@@ -466,7 +469,7 @@ def write_requirements(path: Path, requirements: RequirementsFile) -> None:
     ):
         for item in items:
             values = item.model_dump(by_alias=True)
-            for name in ("decided", "alternative", "to_check", "updated", "not_affected", "searched", "checked"):
+            for name in ("decided", "alternative", "reason", "to_check", "updated", "not_affected", "searched", "checked"):
                 if not values.get(name):
                     values.pop(name, None)  # said only once there is something to say
             parts.append(_table(heading, values))

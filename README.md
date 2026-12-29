@@ -41,8 +41,8 @@ This is what happens in the movie at the top:
 1. **You read a Requirement** beside the lines it cites, highlighted in the standard.
 2. **You ask about anything on your screen.** What is an RMW cycle? Do these two rules contradict each other? The agent answers from the text and names the lines, and one click shows them to you.
 3. **You find a decision.** The standard recommends that a bus signal is not held "indefinitely", but never says how long that is. The draft chose a limit, says so, and asks you about it in question Q12.
-4. **You overrule it.** "Too strict for us. Allow at most one extra clock cycle." The agent records your answer, rewrites the one Requirement that depends on it, and searches all the others for the same topic.
-5. **You accept.** First the answer, then the changed Requirement. The rule keeps its link to the question, so whoever reads it next can see that the limit was decided.
+4. **You overrule it.** "Too strict for us: our arbiter tolerates one idle clock. Allow at most one extra clock cycle." The agent records your answer and your reason, rewrites the one Requirement that depends on it, and searches all the others for the same topic.
+5. **You accept.** First the answer, then the changed Requirement. The rule keeps its link to the question, where whoever reads it next finds that the limit was your decision, and why.
 
 The movie joins two real sessions with Claude Code on the Wishbone B4 standard, shortened and sped up.
 

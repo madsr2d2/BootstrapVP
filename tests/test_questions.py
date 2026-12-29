@@ -302,3 +302,15 @@ def test_a_merge_shifts_no_question(decided):
     write_requirements(decided, file)
     merge_requirements(decided, "R1", ["R2"], patch={}, for_question=2)
     assert {q.question: q.updated for q in read_requirements(decided).question} == {ASKED: [], "Second?": ["R1"], "Third?": []}
+
+
+def test_the_card_says_when_the_answer_is_the_humans_and_why(decided):
+    assert not _cards(decided)["questions"][0]["overruled"]
+    with pytest.raises(ValueError, match="an answer the user gave"):
+        update_question(decided, index=1, reason="It is ours.")
+    update_question(decided, index=1, answer="Closed is when it is shut.", reason="Our sensor is late.")
+    card = _cards(decided)["questions"][0]
+    assert card["overruled"] and card["reason"] == "Our sensor is late." and card["alternative"] == CLOSED["assumption"]
+    update_question(decided, index=1, answer=CLOSED["assumption"])  # the draft's own again
+    card = _cards(decided)["questions"][0]
+    assert not card["overruled"] and card["reason"] == ""

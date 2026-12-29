@@ -80,12 +80,12 @@ def _describe(card: dict) -> list[str]:
     lines = []
     for field in (
         "index", "id", "name", "strength", "status", "scope", "rule", "signals", "check",
-        "coverage", "question", "answer", "alternative", "context", "questions",
+        "coverage", "question", "answer", "overruled", "reason", "alternative", "context", "questions",
     ):  # fmt: skip
         value = card.get(field)
         if field == "questions":
             value = [f"Q{q.get('index')} {q.get('question')} {q.get('answer') or '(open)'}" for q in value or ()]
-        if value not in (None, "", []):
+        if value not in (None, "", [], False):
             lines.append(f"  {field}: {value}")
     if cites := [c for c in card.get("citations") or () if isinstance(c, dict)]:
         lines.append("  citations:")

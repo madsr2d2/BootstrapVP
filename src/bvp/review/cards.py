@@ -49,7 +49,9 @@ def _questions(file: RequirementsFile, cited: dict[str, dict]) -> list[dict]:
             "context": q.context,
             "answer": q.answer,
             "alternative": q.alternative,
+            "reason": q.reason,
             "as_decided": q.as_decided,
+            "overruled": bool(q.answer and q.decided) and not q.as_decided,
             "accepted": q.accepted,
             "searched": q.searched,
             "affected": [

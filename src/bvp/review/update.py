@@ -333,6 +333,7 @@ def update_question(
     req_path: Path,
     *,
     answer: str | None = None,
+    reason: str | None = None,
     index: int | None = None,
     question: str | None = None,
     to_check: list[str] | None = None,
@@ -344,7 +345,7 @@ def update_question(
 
     ``to_check`` are candidates besides those that share a citation with the question;
     ``not_affected`` gives the reason for each one the answer leaves as it is. Without ``answer``
-    the recorded one stays. A new answer has every candidate checked again, and so has ``recheck``.
+    the recorded one stays. ``reason`` is why the human gave it, in their words. A new answer has every candidate checked again, and so has ``recheck``.
     ``search`` are the terms the other Requirements were searched for. Only the human accepts.
     """
     if (index is None) == (question is None):
@@ -365,6 +366,10 @@ def update_question(
         if answer is not None:
             kept.accepted = kept.accepted and kept.answer == answer.strip()
             kept.give(answer)
+        if reason is not None:
+            if not kept.answer or kept.as_decided:
+                raise ValueError("--reason is for an answer the user gave: the reason for the model's own stands in the context.")
+            kept.reason = " ".join(reason.split())
         if bare := [i for i, why in (not_affected or {}).items() if not why.strip()]:
             raise ValueError(f"Say why the answer does not affect {bare[0]}.")
         if linked := sorted(req_file.linked(req_file.question.index(kept) + 1) & set(not_affected or {})):
@@ -469,7 +474,7 @@ def _change_question(args: argparse.Namespace) -> None:
         print(f"Requirements concerned: {', '.join(done.updated) or 'none'}")
         return
     kept = update_question(
-        args.requirements, answer=args.answer, index=args.index, question=args.question,
+        args.requirements, answer=args.answer, reason=args.reason, index=args.index, question=args.question,
         to_check=args.to_check, not_affected=_reasons(args.not_affected),
         recheck=args.recheck, search=args.search,
     )
@@ -570,6 +575,7 @@ def main(argv: list[str]) -> int:
     p_q.add_argument("--index", type=int, help="its number, as 3 for Q3")
     p_q.add_argument("--question", help="its exact text, in place of --index")
     p_q.add_argument("--answer", help="the agreed answer; empty clears it")
+    p_q.add_argument("--reason", help="why the user gave this answer, in their words; the card shows it")
     p_q.add_argument(
         "--to-check", nargs="+", metavar="ID", default=[],
         help="more Requirements the answer may affect, besides those citing the same passages",

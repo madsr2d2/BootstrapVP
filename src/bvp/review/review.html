@@ -545,13 +545,15 @@ const QUESTIONS = {
   status: (c) => c.accepted ? "accepted" : "needs_review",
   html(card) {
     const left = card.answer ? openAffected(card).length : 0;
-    const notes = left ? [`<span class="pill to-check">${left} to check by agent</span>`] : [];
+    const notes = card.overruled ? ['<span class="tag-chip">Your decision, not the draft\'s</span>'] : [];
+    if (left) notes.push(`<span class="pill to-check">${left} to check by agent</span>`);
     // The agent's own answer is changed or accepted, not cleared: its Requirements are written by it.
-    const rows = [row("Answer", !card.answer ? '<span class="hint">None yet. Ask the agent to answer it, or tell it the answer.</span>'
+    const rows = [row(card.overruled ? "Your answer" : "Answer", !card.answer ? '<span class="hint">None yet. Ask the agent to answer it, or tell it the answer.</span>'
       : formatRuleHtml(card.answer) + (card.as_decided ? "" : '<button type="button" id="clear-answer" class="aff-mark">Clear answer</button>'))];
+    if (card.reason) rows.push(row("Your reason", formatRuleHtml(card.reason)));
     if (card.alternative) rows.push(row("Other answer", formatRuleHtml(card.alternative)
       + (card.answer ? '<button type="button" id="use-other" class="aff-mark">Use this answer instead</button>' : "")));
-    rows.push(row(card.as_decided ? "Why" : "Context", citedTextHtml(card.context, card.citations)));
+    rows.push(row(card.as_decided ? "Why" : card.overruled ? "Why the draft answered otherwise" : "Context", citedTextHtml(card.context, card.citations)));
     rows.push(row("Affects", affectedHtml(card)));
     return cardHtml(`Q${card.index}`, card.question, notes, `<div class="fields first">${rows.join("")}</div>`);
   },

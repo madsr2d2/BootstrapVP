@@ -39,7 +39,7 @@ A question is a point the text leaves open. A Requirement cannot be accepted bef
 
 **Carry a new answer through**, in the same turn and without asking again:
 
-1. Record it: `bvp review update question --index <N> --answer "..."`. If the user took the other answer on the page, leave out `--answer`. It lists the Requirements that may be affected.
+1. Record it: `bvp review update question --index <N> --answer "..."`. If the user took the other answer on the page, leave out `--answer`. If they said why, add it in their words with `--reason "..."`; never make one up. It lists the Requirements that may be affected.
 2. Judge each. Many are not affected. Edit those that are, with `--for-question <N>`, and change only what the answer changes.
 3. Rule out the others: `bvp review update question --index <N> --not-affected R4="why" R7="why"`.
 4. Search the rest by topic, in the Specification's own words: `bvp review update question --index <N> --search "term" "other term"`. Edit those affected the same way.

@@ -72,7 +72,7 @@ What a Specification allows and no design can fail, so that it gets no checker a
 _Avoid_: Optional requirement
 
 **Question**:
-A point a Specification leaves open and a Requirement rests on. It is open, answered, or accepted by a human. The deriving model answers it if two readings can be defended: the answer, the best other answer, why, the text on both sides, and every Requirement written by it. Questions are orthogonal: any answer can be changed without changing or contradicting another. Where a passage of the text settles the point, the Requirement cites that passage and there is no question. A Requirement can be accepted once every question it rests on is.
+A point a Specification leaves open and a Requirement rests on. It is open, answered, or accepted by a human. Where the human overrules the model's answer, the Question keeps both, and the human's reason if they gave one. The deriving model answers it if two readings can be defended: the answer, the best other answer, why, the text on both sides, and every Requirement written by it. Questions are orthogonal: any answer can be changed without changing or contradicting another. Where a passage of the text settles the point, the Requirement cites that passage and there is no question. A Requirement can be accepted once every question it rests on is.
 _Avoid_: Interpretation, guess
 
 **Assumption**:
