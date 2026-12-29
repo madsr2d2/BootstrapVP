@@ -1471,15 +1471,43 @@ function affectedHtml(card, answer) {
 
 // Put a card on screen, also when the filters hide it.
 function openCard(tabId, match) {
+  leaveCard();
+  const position = findCard(tabId, match);
+  if (position >= 0) visit(position);
+}
+
+function findCard(tabId, match) {
   const find = () => activeDeck().findIndex((it) => it.t.kind.id === tabId && match(it.card));
-  let position = find();
-  if (position < 0) { resetReqFilters(); position = find(); }
-  if (position < 0) return;
+  const position = find();
+  if (position >= 0) return position;
+  resetReqFilters();
+  return find();
+}
+
+// Each card the reviewer goes to is a step in the browser's history, so that Back returns to the
+// one before, with its filters and where it was scrolled to.
+let _going = false;
+function leaveCard() {
+  history.replaceState({ filters: { ...reqFilters }, y: window.scrollY }, "");
+}
+function goTo(position, y = 0) {
   deckPos = position;
   tab.entered = null;
   render();
-  window.scrollTo(0, 0);
+  window.scrollTo(0, y);
 }
+function visit(position) {
+  _going = true;
+  goTo(position);
+  _going = false;
+}
+history.scrollRestoration = "manual";
+window.addEventListener("popstate", ({ state }) => {
+  const [tabId, ...key] = location.hash.slice(1).split("/");
+  if (state && state.filters) { Object.assign(reqFilters, state.filters); saveReqFilters(); }
+  const position = findCard(tabId, (card) => String(tabs.find((t) => t.kind.id === tabId).kind.key(card)) === decodeURIComponent(key.join("/")));
+  if (position >= 0) goTo(position, state ? state.y : 0);
+});
 
 const QUESTIONS = {
   id: "questions", title: "Questions", nouns: "questions", file: "questions-review.json",
@@ -1599,7 +1627,9 @@ const _initialCardKey = _hashParts.length > 1 ? decodeURIComponent(_hashParts.sl
 function _syncHash() {
   const c = tab.card();
   const suffix = c ? `/${encodeURIComponent(String(tab.kind.key(c)))}` : "";
-  history.replaceState(null, "", `#${tab.kind.id}${suffix}`);
+  const address = `#${tab.kind.id}${suffix}`;
+  if (_going && address !== location.hash) history.pushState(null, "", address);
+  else history.replaceState(history.state, "", address);
 }
 
 let deckPos = 0;
@@ -1864,9 +1894,8 @@ function connectLiveEvents() {
 function step(by) {
   const deck = activeDeck();
   if (!deck.length) return;
-  deckPos = Math.max(0, Math.min(deckPos + by, deck.length - 1));
-  render();
-  window.scrollTo(0, 0);
+  leaveCard();
+  visit(Math.max(0, Math.min(deckPos + by, deck.length - 1)));
 }
 
 $("wrong").onclick = () => { const card = tab.card(); if (card) requestReject(card, "discuss"); };
