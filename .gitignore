@@ -1,8 +1,6 @@
 # Licensed specs (e.g. ISO PDFs): never commit
 specs/local/
 *.pdf
-# Wishbone B4 is in the public domain, as its own page 3 says.
-!tests/data/wishbone-b4-pages.pdf
 
 # Outputs derived from licensed specs (ADR 0001): never commit
 out/
@@ -10,4 +8,5 @@ out/
 # Python tooling
 __pycache__/
 .pytest_cache/
+.ruff_cache/
 .venv/

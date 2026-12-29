@@ -46,7 +46,7 @@ else
     git clone --quiet --branch "$REF" "$REPO" "$BVP_HOME"
 fi
 
-# 3. Install bvp CLI tools onto PATH via uv (auto-fetches Python 3.12 if needed).
+# 3. Install the bvp command onto PATH via uv (auto-fetches Python 3.12 if needed).
 info "Installing bvp CLI (Python 3.12 via uv)..."
 uv tool install --python 3.12 --force --editable "$BVP_HOME"
 
@@ -56,9 +56,9 @@ if [ "${BVP_SKIP_SKILLS:-0}" != "1" ]; then
         mkdir -p "$target"
         ln -sfn "$BVP_HOME/skills/bootstrap-pv" "$target/bootstrap-pv"
         ln -sfn "$BVP_HOME/skills/bvp" "$target/bvp"
-        ln -sfn "$BVP_HOME/skills/bvp-derive" "$target/bvp-derive"
+        if [ -L "$target/bvp-derive" ]; then rm "$target/bvp-derive"; fi  # linked by earlier versions
     done
-    info "Linked skills (bootstrap-pv, bvp, bvp-derive) into ~/.agents/skills, ~/.claude/skills, and ~/.gemini/config/skills"
+    info "Linked skills (bootstrap-pv, bvp) into ~/.agents/skills, ~/.claude/skills, and ~/.gemini/config/skills"
 fi
 
 echo ""
@@ -71,4 +71,4 @@ echo ""
 echo "Or open your coding agent (agy, claude, opencode) in your RTL/project directory and run:"
 echo "  /bootstrap-pv @my-standard.pdf"
 echo ""
-echo "Checkout & skill scripts live at: $BVP_HOME"
+echo "The checkout is at: $BVP_HOME"
