@@ -1,27 +1,47 @@
 # BootstrapVP (`bvp`)
 
-**Turn a hardware or protocol standard into a verification plan you can check line by line.**
+**From a technical standard to a verification plan. Your coding agent does the legwork, and you make the decisions.**
 
-`bvp` reads a specification PDF and drafts Requirements, each one something a single testbench checker can judge. Every rule cites the printed lines it rests on, and you accept each Requirement beside the highlighted page.
+![A review: the engineer asks the agent about the question on screen, asks for a change, and accepts the result beside the highlighted PDF](docs/images/review.gif)
 
-![The review page: Requirement R12 of Wishbone B4 on the left, and the cited lines of RULE 3.25 highlighted in the PDF on the right](docs/images/review.png)
+## The problem
 
-## Why
+Before you can verify a design against a standard, someone has to turn the standard into requirements. That job is:
 
-Writing a verification plan means reading a standard of a hundred pages or more and copying out its rules by hand. A chatbot is faster, but you cannot tell what it left out, what it made up, or where it guessed.
+- **Hard.** One rule can be spread over a paragraph, a table, a figure and an exception forty pages later. You have to find all of them and turn them into something a checker can judge.
+- **Slow.** It means reading a hundred dense pages or more, line by line, before the first checker is written.
+- **Easy to get wrong.** A missed "unless" becomes a checker that passes a broken design. And where the standard is vague, every engineer quietly fills the gap in their own way.
 
-`bvp` lets a model do the reading, and makes its work checkable:
+Handing the whole job to an AI does not solve it. You get a long list that looks right, and no way to tell what it missed, made up or guessed. Someone still has to answer for the plan, and that is you.
 
-- **Every rule cites its lines.** Code checks that they exist, and the review page highlights them.
-- **Nothing binding is passed over quietly.** Each line with a word like `shall` or `must` is cited, explained, or listed in a report.
-- **Decisions are put in front of you.** Where the standard leaves something open, the model records what it decided, the other reading, and why.
-- **Only you accept.** The model cannot sign off its own work.
+## The idea: you steer, your agent works
 
-It runs in the coding agent you already use (**Claude Code**, **Antigravity `agy`**, **Gemini CLI**, **OpenCode**, or a command of your own), so `bvp` itself needs no API key.
+BootstrapVP is not a button that writes your verification plan. It is a way for you and your coding agent to work through a standard together.
+
+| Your agent | You |
+| :--- | :--- |
+| Reads every page you choose, and drafts the Requirements | Choose the pages, the scope and the token budget |
+| Cites the printed lines behind every rule | See those lines highlighted in the PDF |
+| Points out where the standard is vague, and proposes an answer | Decide: accept the answer, take the other one, or give your own |
+| Explains whatever is on your screen when you ask | Ask, object and correct, in plain words |
+| Carries each decision through every Requirement it affects | Accept each Requirement. The agent has no command for it |
+
+Between the two of you stands `bvp`, plain code that checks the work. It refuses citations of lines that do not exist, reports lines with a `shall` or `must` that nobody accounted for, and sends every edited Requirement back to you for review.
+
+**Use the agent you already have:** Claude Code, Antigravity (`agy`), Gemini CLI, OpenCode, or a command of your own. There is no new chat window to learn, and `bvp` needs no API key.
+
+## What a review looks like
+
+The movie above replays a real exchange with Claude Code about the Wishbone B4 standard, shortened and sped up:
+
+1. **The draft asks you something.** The standard recommends that a bus signal is not held "indefinitely", but never says how long that is. The draft proposes an answer, shows the other one, and highlights the text.
+2. **You ask why.** The agent sees the question on your screen. It names the pages its answer comes from, and says that it is "still a choice, not something the standard states as a rule".
+3. **You disagree.** "Too strict for us. Allow at most one extra clock cycle." The agent records your answer, rewrites the one Requirement that depends on it, and searches all the others for the same topic.
+4. **You accept.** First the answer, then the changed Requirement. Your decision stays marked in the rule for whoever reads it next.
 
 ## What you get
 
-A Requirement from the [Wishbone B4 example](examples/wishbone-b4/), shortened:
+A Requirement from the [Wishbone B4 example](examples/wishbone-b4/), with the fields that matter most:
 
 ```toml
 id = "R13"
@@ -33,7 +53,7 @@ check = "at the rising CLK_I edge that ends the last transfer, when the MASTER h
 coverage = ["cycle type (SINGLE, BLOCK, RMW)", "next request (none, much later)"]
 ```
 
-`[p33-18:20]` is page 33, lines 18 to 20. The standard says "not indefinitely" and gives no time, so a checker could never fail. `[decided Q12]` marks that the time was decided, and question Q12 asks you to accept or change it.
+`[p33-18:20]` is page 33, lines 18 to 20. The standard says "not indefinitely" and gives no time, so a checker could never fail. `[decided Q12]` marks that the time was decided, not read. This is the draft, before the engineer in the movie changed it.
 
 That draft read 66 pages and wrote **44 Requirements and 21 questions in 10½ minutes**, with 698,200 tokens of Opus 5.6. All 186 lines with a binding word are cited or explained. How complete such a draft is has not been measured yet, which is why you review it.
 
@@ -64,7 +84,9 @@ Ask your agent, in your project's folder:
 /bootstrap-pv @my-standard.pdf
 ```
 
-It agrees with you on the pages, the scope and a cap on tokens, then runs these steps. You can also run them yourself:
+It agrees with you on the pages, the scope and a cap on tokens, drafts the Requirements, and opens the review. From there you work as in the movie: decide in the browser, and talk to your agent about the rest.
+
+The same steps by hand:
 
 ```sh
 # 1. Derive Requirements from the pages you name
@@ -80,9 +102,9 @@ bvp review update freeze
 bvp status
 ```
 
-About 65 dense pages take 700,000 tokens. `bvp draft` stops before a call that might go over the cap, and a higher cap goes on from there. To change a Requirement during the review, tell your agent: it sees what is on your screen.
+About 65 dense pages take 700,000 tokens. `bvp draft` stops before a call that might go over the cap, and a higher cap goes on from there.
 
-## How it works
+## Under the hood
 
 1. **Derive.** The model gets the pages as images and as numbered lines, and writes Requirements that cite those lines.
 2. **Check.** Code finds citations of lines that do not exist, rules without a citation, and binding lines that nothing cites or explains.
