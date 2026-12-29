@@ -1,4 +1,4 @@
-"""Asks a model through an agent harness, keeps every reply, and holds the cap on tokens."""
+"""Asks a model through an agent harness, keeps every reply, and holds a cap on tokens if one is given."""
 
 from __future__ import annotations
 
@@ -71,7 +71,8 @@ class Model:
     """Asks an agent harness, and keeps every reply."""
 
     out: Path
-    cap: int
+    cap: int | None
+    """Tokens all replies may take together; None for no limit."""
     model: str
     harness: str = HARNESS
     step_models: dict[str, str] = field(default_factory=dict)
@@ -114,7 +115,7 @@ class Model:
         if not kept.exists():
             need = math.ceil((len(prompt) + len(text)) / CHARACTERS_PER_TOKEN)
             need += sum(_image_tokens(image) for _, image in images) + ROOM[step]
-            if (used := self.used()) + need > self.cap:
+            if self.cap is not None and (used := self.used()) + need > self.cap:
                 raise Stopped(
                     f"{used} tokens used, and the next call ({step}) may take {need}: over the cap of "
                     f"{self.cap}. Run again with a higher --cap to go on from here."
@@ -123,13 +124,13 @@ class Model:
                 result = self._call(prompt, text, images, chosen)
             except OSError as error:
                 raise Stopped(f"could not run the harness {self.harness!r}: {error}") from error
-            if not _tokens(result):  # the harness does not say, and the cap must still hold
+            if not _tokens(result):  # the harness does not say: count what was estimated
                 result["usage"] = {"input_tokens": need}
             whole = kept.with_name(f".{kept.name}.tmp")
             whole.write_text(json.dumps(result))
             whole.replace(kept)
         reply = json.loads(kept.read_text())
-        say(f"{step}: {_tokens(reply)} tokens; {self.used()} of {self.cap} used")
+        say(f"{step}: {_tokens(reply)} tokens; {self.used()}{f" of {self.cap}" if self.cap is not None else ""} used")
         try:
             answer = _extract_json(reply["result"])
             form.model_validate(answer)

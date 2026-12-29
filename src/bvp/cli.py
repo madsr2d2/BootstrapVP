@@ -14,7 +14,7 @@ from bvp.review import cli as review
 
 _STEPS = """\
 From a Specification PDF to reviewed Requirements:
-  1. bvp draft <pdf> --cap <tokens> [--pages 14-85] [--scope "Clauses 5 to 8"]
+  1. bvp draft <pdf> [--pages 14-85] [--scope "Clauses 5 to 8"]
   2. bvp review                    # serves the page to review them on
   3. bvp review update freeze      # makes the IDs final, once all are reviewed
 
@@ -33,7 +33,7 @@ def status(argv: list[str]) -> int:
         print(error, file=sys.stderr)
         return 2
     if not file.source:
-        print(f"No Requirements in {path} yet.\nNext: bvp draft <pdf> --cap <tokens>")
+        print(f"No Requirements in {path} yet.\nNext: bvp draft <pdf>")
         return 0
     counts = Counter(r.status for r in file.requirement)
     left = sum(not q.accepted for q in file.question)

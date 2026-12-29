@@ -1,14 +1,15 @@
 """bvp draft: a Specification PDF to Requirements that cite its lines.
 
-    bvp draft standard.pdf --scope "Clauses 5 to 8 and Annex A" --pages 14-85 --cap 900000
+    bvp draft standard.pdf --scope "Clauses 5 to 8 and Annex A" --pages 14-85
 
 A model reads the pages in one go and writes the Requirements. Code checks that what they cite
 exists, and that every line with a binding word is cited or explained. A fresh model compares
 each Requirement with the text, and a repair settles what either finds.
 
-Every reply is kept. At the cap it stops with exit code 3 and writes what it has: the same
-command with a higher --cap goes on from there, with another --requirements if that file was
-written. What it writes holds text of the standard, so keep it local if that is licensed.
+It makes five calls at most. Every reply is kept: if it stops before the end, with exit code 3,
+the same command goes on from there. With --cap it also stops before a call that might go over,
+and writes what can be reviewed already: to go on then, give a higher --cap and another
+--requirements. What it writes holds text of the standard, so keep it local if that is licensed.
 """
 
 from __future__ import annotations
@@ -57,6 +58,8 @@ BINDING = (
 )
 """Words that may bind, in capitals or not. A word too many costs a short reason for each line; "can"
 and "will" are left out, as they seldom bind and would mark hundreds of lines."""
+WHOLE = 3.6
+"""What a draft took in all, as a multiple of its first call: at most this in four full ones."""
 IMAGE_BYTES = 22_000_000
 """What fits in a request of 32 MB, in base64 and with the text beside it."""
 _CITING = {"requirements": "rule", "assumptions": "why", "questions": "context"}
@@ -152,7 +155,10 @@ class Draft:
 
     def run(self) -> None:
         asked = f"# In scope\n\n{self.scope}\n\n{self.text(self.pages)}"
+        before = self.model.used()
         reply = self.ask("derive", asked, self.pages)
+        if took := self.model.used() - before:  # none if the reply was kept from an earlier run
+            say(f"Expect up to about {took * WHOLE:,.0f} tokens in all")
         self.answer = {name: reply.get(name) or [] for name in _LISTS}
         for name, letter in (("requirements", "R"), ("assumptions", "A")):
             for number, item in enumerate(self.answer[name], start=1):
@@ -482,7 +488,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--scope", default="All of it.", help="what to derive Requirements from, in your own words")
     parser.add_argument("--pages", help="the pages to read, as 14-85,90 (default: all)")
     parser.add_argument("--binding", default=BINDING, help="words that may bind, in capitals or not (default: %(default)s)")
-    parser.add_argument("--cap", type=int, required=True, help="tokens it may take in all, those of kept replies included")
+    parser.add_argument("--cap", type=int, help="stop before a call that might take more tokens than this in all, those of kept replies included (default: no limit)")
     parser.add_argument("--out", type=Path, default=ws.draft, help="where the model's replies and the report go (default: %(default)s)")
     parser.add_argument("--requirements", type=Path, default=ws.requirements, help="the file to review; it must not exist yet (default: %(default)s)")
     add_model_arguments(parser)
@@ -529,12 +535,16 @@ def main(argv: list[str] | None = None) -> int:
         draft.run()
     except Stopped as stopped:
         say(f"Stopped: {stopped}", error=True)
+        if args.cap is None:
+            say("Every reply so far is kept: the same command goes on from here.", error=True)
         finished = False
         if not draft.answer:
             return 3
     draft.save(args.out, source, finished=finished)
     file, left_out, ids = to_review(draft.answer, source)
     draft.report(args.out, ids)
+    if not finished and args.cap is None:
+        return 3  # a call failed: a file now would keep the same command from going on
     if draft.open is None:
         return 3  # no Comparison has seen the set: not worth a human's time yet
     for reason in left_out:

@@ -25,9 +25,13 @@ An edited Requirement is to be reviewed again, and none can be accepted before t
 
 `requirements.toml` names its PDF by path and SHA-256. A path that is not absolute counts from the folder you run `bvp` in.
 
-## The cap on tokens
+## Tokens
 
-Before each call, `bvp draft` stops with exit code 3 if the call might go over `--cap`. Every reply is kept, so the same command with a higher cap goes on from there. If it had already written Requirements to review, give that second run another `--requirements`, as it never overwrites a file.
+A draft makes five calls at most: one to derive, then up to two rounds of comparing and repairing. About 65 dense pages take 700,000 tokens in all, and 72 pages up to 830,000. After the first call, `bvp draft` says what to expect.
+
+Every reply is kept. If a call fails, for example at a usage limit, `bvp draft` ends with exit code 3, and the same command goes on from there.
+
+There is no limit unless you set one. With `--cap <tokens>`, it also ends with exit code 3 before a call that might go over. It reckons with the longest reply, so it can stop a run that would have stayed under. What can be reviewed already is then written: to go on, give a higher `--cap` and another `--requirements`, as it never overwrites a file.
 
 ## Models
 

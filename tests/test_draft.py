@@ -35,7 +35,7 @@ def test_a_citation_names_a_line_or_a_run_of_lines():
 
 
 def test_a_good_set_takes_two_calls_that_see_every_page(drafting):
-    done = drafting.run(GOOD, faithful("R1", "R2"), more=("--cap", "900000", "--scope", "Clause 4.2"))
+    done = drafting.run(GOOD, faithful("R1", "R2"), more=("--scope", "Clause 4.2"))
     assert done.returncode == 0, done.stderr
     assert drafting.steps() == ["Derive", "Compare"]
     assert drafting.images(1) == drafting.images(2) == ["Page 1", "Page 2"]
@@ -195,22 +195,41 @@ def test_a_stop_after_a_comparison_gives_a_set_to_review_and_what_is_open(drafti
     assert [r.name for r in read_requirements(drafting.requirements).requirement] == ["Closing", "Locking"]
     assert "- R2: lost: Say it, as R1 does." in (drafting.root / "out/report.md").read_text()  # as numbered in the file
 
-    more = ("--cap", "900000", "--requirements", str(drafting.root / "second.toml"))
+    more = ("--requirements", str(drafting.root / "second.toml"))
     done = drafting.run(given, found, repair(LOCK | {"id": "R1"}), faithful("R1"), more=more)
     assert done.returncode == 0 and "0 not repaired" in done.stdout, done.stderr
     assert drafting.steps() == ["Derive", "Compare", "Repair", "Compare"]  # the first two were kept
 
 
+def test_without_a_cap_it_runs_to_the_end_and_says_what_to_expect(drafting):
+    done = drafting.run(GOOD | {"tokens": 5_000_000}, faithful("R1", "R2"))
+    assert done.returncode == 0, done.stderr
+    assert "Expect up to about 18,000,000 tokens in all" in done.stdout
+
+
+def test_after_a_failed_call_the_same_command_goes_on(drafting):
+    found = faithful("R1", "R2")
+    found["requirements"][0] |= {"faithful": False, "findings": [{"kind": "lost", "fix": "Say it."}]}
+    stopped = drafting.run(GOOD, found)  # there is no third reply, so the repair fails
+    assert stopped.returncode == 3 and "the same command goes on" in stopped.stderr
+    assert not drafting.requirements.exists()
+    for asked in drafting.root.glob("asked-3.json"):
+        asked.unlink()
+    done = drafting.run(GOOD, found, repair(accept=False))
+    assert done.returncode == 0 and drafting.requirements.exists(), done.stderr
+    assert drafting.steps() == ["Derive", "Compare", "Repair"] and "Expect" not in done.stdout
+
+
 def test_a_word_may_bind_in_capitals_or_not(drafting):
-    drafting.run({"requirements": []}, more=("--cap", "900000", "--binding", "SHALL,may"))
+    drafting.run({"requirements": []}, more=("--binding", "SHALL,may"))
     assert re.findall(r"\[(\S+)\]\*", drafting.text(1)) == ["p1-2", "p1-3", "p2-1"]
 
 
 def test_only_the_pages_asked_for_are_read(drafting):
-    done = drafting.run({"requirements": [], "permissions": [RED]}, more=("--cap", "900000", "--pages", "2"))
+    done = drafting.run({"requirements": [], "permissions": [RED]}, more=("--pages", "2"))
     assert done.returncode == 0, done.stderr
     assert drafting.images(1) == ["Page 2"] and "p1-2" not in drafting.text(1)
-    assert drafting.run(more=("--cap", "1", "--pages", "3")).returncode == 2
+    assert drafting.run(more=("--pages", "3")).returncode == 2
 
 
 def test_pages_that_name_none_are_refused_and_not_dropped():
@@ -228,7 +247,7 @@ def test_a_pdf_without_text_is_refused(drafting):
     scan.new_page().draw_rect((10, 10, 90, 90))
     scan.save(drafting.root / "scan.pdf")
     done = drafting.run_module(
-        "bvp.draft", str(drafting.root / "scan.pdf"), "--cap", "9", "--out", str(drafting.root / "o"),
+        "bvp.draft", str(drafting.root / "scan.pdf"), "--out", str(drafting.root / "o"),
         "--requirements", str(drafting.requirements), replies=(),
     )  # fmt: skip
     assert done.returncode == 2 and "no text" in done.stderr
@@ -239,7 +258,7 @@ def test_a_pdf_that_cannot_be_opened_is_refused(drafting):
     locked.new_page()
     locked.save(drafting.root / "locked.pdf", encryption=5, user_pw="a", owner_pw="b")
     for name, why in (("none.pdf", "no such file"), ("locked.pdf", "password")):
-        done = drafting.run_module("bvp.draft", str(drafting.root / name), "--cap", "9", replies=())
+        done = drafting.run_module("bvp.draft", str(drafting.root / name), replies=())
         assert done.returncode == 2 and why in done.stderr and "Traceback" not in done.stderr
 
 
@@ -274,7 +293,7 @@ def test_a_reply_cut_at_the_output_limit_is_put_together_again(drafting):
     ]
     lines = "\n".join(map(json.dumps, events))
     claude.write_text(f"#!{sys.executable}\nimport sys\nsys.stdin.read()\nprint({lines!r})\n")
-    done = drafting.run(more=("--cap", "900000", "--pages", "2", "--binding", "never"))
+    done = drafting.run(more=("--pages", "2", "--binding", "never"))
     assert done.returncode == 0, done.stderr
     assert drafting.answer()["requirements"] == []
 

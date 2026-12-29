@@ -22,7 +22,7 @@ BootstrapVP is not a button that writes your verification plan. It is a way for 
 
 | Your agent | You |
 | :--- | :--- |
-| Reads every page you choose, and drafts the Requirements | Choose the pages, the scope and the token budget |
+| Reads every page you choose, and drafts the Requirements | Choose the pages and the scope |
 | Cites the printed lines behind every rule | See those lines highlighted in the PDF |
 | Points out where the standard is vague, and proposes an answer | Decide: accept the answer, take the other one, or give your own |
 | Explains whatever is on your screen when you ask | Ask, object and correct, in plain words |
@@ -91,13 +91,13 @@ Ask your agent, in your project's folder:
 /bootstrap-pv @my-standard.pdf
 ```
 
-It agrees with you on the pages, the scope and a cap on tokens, drafts the Requirements, and opens the review. From there you work as in the movie: decide in the browser, and talk to your agent about the rest.
+It agrees with you on the pages and the scope, drafts the Requirements, and opens the review. From there you work as in the movie: decide in the browser, and talk to your agent about the rest.
 
 The same steps by hand:
 
 ```sh
 # 1. Derive Requirements from the pages you name
-bvp draft my-standard.pdf --pages 14-85 --scope "Clauses 5 to 8 and Annex A" --cap 1000000
+bvp draft my-standard.pdf --pages 14-85 --scope "Clauses 5 to 8 and Annex A"
 
 # 2. Review them in the browser, beside the PDF
 bvp review   # open http://bootstrapvp.localhost:8765/
@@ -109,7 +109,7 @@ bvp review update freeze
 bvp status
 ```
 
-About 65 dense pages take 700,000 tokens. `bvp draft` stops before a call that might go over the cap, and a higher cap goes on from there.
+About 65 dense pages take 700,000 tokens, in five calls at most. If a draft is interrupted, for example by a usage limit, the same command goes on where it stopped.
 
 ## Under the hood
 

@@ -46,7 +46,7 @@ def test_custom_command_harness_passes_prompt_and_image_paths(drafting):
     runner.chmod(0o755)
     done = drafting.run(
         GOOD, faithful("R1", "R2"),
-        more=("--cap", "900000", "--harness", str(runner), "--model", "my-custom-model"),
+        more=("--harness", str(runner), "--model", "my-custom-model"),
     )
     assert done.returncode == 0, done.stderr
     first = json.loads((drafting.root / "custom-1.json").read_text())
@@ -71,7 +71,7 @@ def test_step_model_overrides_model_for_selected_step(drafting):
     runner.chmod(0o755)
     done = drafting.run(
         GOOD, faithful("R1", "R2"),
-        more=("--cap", "900000", "--harness", str(runner), "--model", "big-model", "--step-model", "compare=fast-model"),
+        more=("--harness", str(runner), "--model", "big-model", "--step-model", "compare=fast-model"),
     )
     assert done.returncode == 0, done.stderr
     assert json.loads((drafting.root / "step-1.json").read_text())["model"] == "big-model"
@@ -93,7 +93,7 @@ def test_agy_and_gemini_harnesses_parse_replies_and_usage(drafting):
         "}}))\n"
     )
     agy_bin.chmod(0o755)
-    done = drafting.run(GOOD, faithful("R1", "R2"), more=("--cap", "900000", "--harness", "agy", "--model", "neon-test"))
+    done = drafting.run(GOOD, faithful("R1", "R2"), more=("--harness", "agy", "--model", "neon-test"))
     assert done.returncode == 0, done.stderr
     assert "750 tokens" in done.stdout
     assert "--dangerously-skip-permissions" in json.loads((drafting.root / "agy-1.json").read_text())
@@ -114,7 +114,7 @@ def test_agy_and_gemini_harnesses_parse_replies_and_usage(drafting):
     gemini_bin.chmod(0o755)
     done = drafting.run(
         GOOD, faithful("R1", "R2"),
-        more=("--cap", "900000", "--harness", "gemini", "--model", "gem-test", "--out", str(drafting.root / "gem-out"), "--requirements", str(drafting.root / "gem.toml")),
+        more=("--harness", "gemini", "--model", "gem-test", "--out", str(drafting.root / "gem-out"), "--requirements", str(drafting.root / "gem.toml")),
     )
     assert done.returncode == 0, done.stderr
     assert "500 tokens" in done.stdout
@@ -136,7 +136,7 @@ def test_agy_and_gemini_harnesses_parse_replies_and_usage(drafting):
     opencode_bin.chmod(0o755)
     done = drafting.run(
         GOOD, faithful("R1", "R2"),
-        more=("--cap", "900000", "--harness", "opencode", "--model", "deepseek/deepseek-flash", "--out", str(drafting.root / "oc-out"), "--requirements", str(drafting.root / "oc.toml")),
+        more=("--harness", "opencode", "--model", "deepseek/deepseek-flash", "--out", str(drafting.root / "oc-out"), "--requirements", str(drafting.root / "oc.toml")),
     )
     assert done.returncode == 0, done.stderr
     assert "400 tokens" in done.stdout
@@ -155,12 +155,12 @@ def test_the_cap_holds_for_a_harness_that_reports_no_usage(drafting):
 
 
 def test_an_unknown_step_is_named_without_a_traceback(drafting):
-    done = drafting.run(more=("--cap", "1", "--step-model", "nope=x"))
+    done = drafting.run(more=("--step-model", "nope=x"))
     assert done.returncode == 2 and "unknown step 'nope'" in done.stderr
     assert "Traceback" not in done.stderr
 
 
 def test_a_harness_that_is_not_there_is_named(drafting):
-    done = drafting.run(more=("--cap", "900000", "--harness", "claud"))
+    done = drafting.run(more=("--harness", "claud"))
     assert done.returncode == 3 and "could not run the harness 'claud'" in done.stderr
     assert "Traceback" not in done.stderr

@@ -36,7 +36,7 @@ class Drafting(FakeClaude):
         write_pdf(root / "doors.pdf", TEXT.values())
         self.requirements = root / "requirements.toml"
 
-    def run(self, *replies: dict, more: tuple[str, ...] = ("--cap", "900000")) -> subprocess.CompletedProcess[str]:
+    def run(self, *replies: dict, more: tuple[str, ...] = ()) -> subprocess.CompletedProcess[str]:
         command = [str(self.root / "doors.pdf"), "--out", str(self.root / "out"), "--requirements", str(self.requirements)]  # fmt: skip
         return self.run_module("bvp.draft", *command, *more, replies=replies)
 
