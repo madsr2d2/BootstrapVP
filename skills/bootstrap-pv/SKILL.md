@@ -20,7 +20,7 @@ Run the full, human-gated BootstrapVP (`bvp`) requirements extraction pipeline o
 2. If the user passed a Specification PDF (e.g. `/bootstrap-pv @docs/my-standard.pdf` or `/bootstrap-pv path/to/spec.pdf`), resolve it to a local file path (strip any leading `@` if passed literally) and verify it exists.
 3. **If `bvp/local/requirements.toml` already exists and is fully reviewed (`0 needs_review`, `0 needs_revision`) — never overwrite or re-extract automatically:**
    - **Same PDF or no PDF passed:** report the current counts and `frozen`/`unfrozen` status, then ask what the user wants to change:
-     1. **Edit or re-review Requirements** — open Stage 2 live review (`bvp review --serve` at `http://127.0.0.1:8765/#requirements` + `bvp review wait`), or discuss changes directly in chat and apply them via `bvp review update ...`. If `frozen`, note that existing IDs stay intact and new Requirements get `R{last+1}`.
+     1. **Edit or re-review Requirements** — open Stage 2 live review (`bvp review --serve` at `http://127.0.0.1:8765/#requirements`), or discuss changes directly in chat and apply them via `bvp review update ...`. If `frozen`, note that existing IDs stay intact and new Requirements get `R{last+1}`.
      2. **Freeze Requirement IDs** (if `unfrozen`) — run `bvp ground --freeze`.
      3. **Re-check Conversion** — open Stage 1 review (`http://127.0.0.1:8765/`) without touching `requirements.toml` until the user explicitly asks to re-derive/re-ground.
    - **Different PDF passed (e.g. a newer spec revision):** warn that a reviewed (or frozen) `bvp/local/requirements.toml` already exists for the previous PDF, and get explicit confirmation before re-profiling, re-converting, or re-deriving.
@@ -55,9 +55,8 @@ Figures, Tables and formulas are **not** reviewed here: the user checks them lat
    ```sh
    bvp review --serve
    ```
-   Give the user `http://127.0.0.1:8765/#texts` and run `bvp review wait`. Otherwise go straight to Step 3.
-3. When `bvp review wait` prints a `DISCUSS` event (**💬 Discuss with agent**) on a Text miss, discuss until aligned, then loop back to `bvp review wait`.
-4. When the user clicks **Finish review** or **Pause review**, re-run `bvp convert` (no flags needed — reads `bvp/local/state.toml`) so the explanations are applied.
+   Give the user `http://127.0.0.1:8765/#texts`; they pick a reason for each or ask you about it. Otherwise go straight to Step 3.
+3. When the user says they are done, re-run `bvp convert` (no flags needed — reads `bvp/local/state.toml`) so the explanations are applied.
 
 ## Step 3 — Bundle, Chunk, Derive, Join & Ground
 
@@ -90,17 +89,17 @@ Figures, Tables and formulas are **not** reviewed here: the user checks them lat
 
 ## Step 4 — Stage 2 Live Questions & Requirements Review Gate
 
-1. Ensure `bvp review --serve` is running in the background and give the user `http://127.0.0.1:8765/#questions` (resolve **Questions** first, then **Requirements**). There are no Figures, Tables or Formulas tabs. On a Requirement or Question card, a cited source shows *to verify* or *verified* (or *auto-checked*, in conversions made before ADR 0018); clicking it opens its review beside the card (box editor, grid, LaTeX) with **✓ Verify source** and **💬 Discuss**. A card cannot be accepted while a source it cites is *to verify*; the server refuses it otherwise. Uncited sources are never reviewed.
-2. Run `bvp review wait`:
-   - Clicking **✓ Accept** saves directly into `bvp/local/requirements.toml`.
-   - On a `DISCUSS` event (**💬 Discuss with agent**), discuss in chat and apply agreed edits only via the guarded CLI:
+1. Ensure `bvp review --serve` is running in the background and give the user `http://127.0.0.1:8765/#questions` (resolve **Questions** first, then **Requirements**). There are no Figures, Tables or Formulas tabs. On a Requirement or Question card, a cited source shows *to verify* or *verified* (or *auto-checked*, in conversions made before ADR 0018); clicking it opens its review beside the card (box editor, grid, LaTeX) with **✓ Verify source**. A card cannot be accepted while a source it cites is *to verify*; the server refuses it otherwise. Uncited sources are never reviewed.
+2. The page is for reading and deciding, this chat for everything else:
+   - **Accept** and **In scope** save directly into `bvp/local/requirements.toml`.
+   - When the user says "this", asks about a word, or names no ID, run `bvp review show`: it prints the card on screen, the citation or word opened from it, and what you still have to check for recorded answers. Explain from the Specification's text, not from memory, and say where it stands.
+   - When the user finds something wrong, discuss it and apply agreed edits only via the guarded CLI:
      - **When resolving a Question, or changing its answer:** the user never edits; you do, from the discussion. Once the answer is agreed, record it: `bvp review update question --index <N> --answer "..."`. It prints the Requirements that cite the same passages. In the same turn, without asking again, carry the answer through:
        1. Judge each listed Requirement. Being listed does not mean it is affected: many are not.
        2. Edit each affected one (`requirement`, `add`, `merge`, `delete` or `scope`) with `--for-question <N>`. Change only what the answer changes; an edit that changes nothing is refused.
        3. Rule out the others, each with a short reason: `bvp review update question --index <N> --not-affected R4="..." R7="..."`.
        4. Search all Requirements by topic for affected ones that were not listed: `bvp review update question --index <N> --search "term" "other term"`. Use the words the Specification uses for what the answer changes. Edit those affected the same way. The terms show on the card.
-       5. Tell the user in a few lines what you changed, then run `bvp review wait`. It refuses to wait while a listed Requirement is unchecked or the search is not done, and **✓ Accept** is refused too. Edited Requirements return to `needs_review`. `add`, `merge` and `delete` renumber IDs until frozen, so read them again after each.
-     - An `APPLY-ANSWER` event is a Question already answered: do not discuss it. `bvp review update question --index <N>` lists what is still to check; start at step 1.
+       5. Tell the user in a few lines what you changed. While a listed Requirement is unchecked or the search is not done, `bvp review show` lists it and **Accept** is refused. Edited Requirements return to `needs_review`. `add`, `merge` and `delete` renumber IDs until frozen, so read them again after each.
      - `bvp review update requirement <ID> --json '{"rule": "...", ...}'`
      - `bvp review update requirement <ID> --reject --reason "..."`
      - `bvp review update add --json '{"name": "...", "rule": "...", ...}'`
@@ -108,10 +107,9 @@ Figures, Tables and formulas are **not** reviewed here: the user checks them lat
      - `bvp review update delete <ID>`
      - `bvp review update scope <ID...> --out-of-scope --reason "..."` (or `--in-scope`)
      - `bvp review update question --index <N> --answer "..."`
-     - **On a source (Figure, Table, Formula) discussed from a card:** apply agreed proposals via `bvp review update table|formula ...`, as in Figure/Table review.
-   - **Questions come first.** A Requirement cannot be accepted while a question it rests on is not. Open ones are on top, then those the agent answered, by how many Requirements rest on them; their Requirements are already written by the answer. The user accepts an answer, taps **Use this answer instead** for the other one (an `APPLY-ANSWER` event), or discusses it.
+     - **On a source (Figure, Table, Formula) cited by a card:** apply agreed proposals via `bvp review update table|formula ...`, as in Figure/Table review.
+   - **Questions come first.** A Requirement cannot be accepted while a question it rests on is not. Open ones are on top, then those the agent answered, by how many Requirements rest on them; their Requirements are already written by the answer. The user accepts an answer, taps **Use this answer instead** for the other one and asks you to carry it through (`bvp review update question --index <N>` lists what to check; start at step 1), or tells you another. Asked to answer one yourself, draft the best answer the cited passages support and record it at once, unaccepted.
    - **Keep the questions orthogonal:** it must be possible to change any answer without changing or contradicting another. Where two questions decide the same thing, or one answer follows from another, merge them: give one of them the joint answer and all Requirements with `--index <N> --json`, then `--index <M> --remove` the other.
    - If you decide a point the text leaves open yourself while editing, never leave it silent (where a passage settles it, cite that passage in the Requirement instead). First look for a question that already decides it. Otherwise: `bvp review update question --json '{"question": "...", "answer": "...", "alternative": "...", "context": "why", "requirements": ["R4"], "from": ["4.2-1"]}'`. `--index <N>` with `--json` changes one, `--remove` is for a point the text settles after all. The user accepts it like any other.
-   - Loop on `bvp review wait` until **Finish review** (if the user clicks **Pause review**, stop cleanly and let them resume later).
 3. **If any source was corrected** (a box redrawn, cells or LaTeX written), propagate it: `bvp convert`, `bvp bundle`, `bvp chunks`, then `bvp ground bvp/out/join/answer.json --of all`. Requirements citing a changed source are marked **Source changed** and reopened, and the output names the Chunks to derive again; re-derive and re-join only those after agreeing caps with the user.
 4. Only freeze Requirement IDs (`bvp ground --freeze`) when the user confirms the full Specification (Questions and Requirements) is reviewed and ready for testbench tagging.

@@ -15,7 +15,7 @@ from bvp.mining.requirements import (
     read_requirements,
     write_requirements,
 )
-from bvp.review.cli import _format_reject_event
+from bvp.review.cli import _describe
 from bvp.review.page import question_cards, requirement_cards
 from bvp.review.tabs import (
     QuestionVerdict,
@@ -185,9 +185,9 @@ def test_the_agent_is_told_what_was_answered_and_what_else_could_be(workspace, t
     path, chunks, conversion = workspace
     question_tab(path).record(verdict(other=True))
     card = question_cards(path, tmp_path / "none.pdf", chunks, conversion, cites_index={})[0]
-    said = _format_reject_event({"tab": "questions", "key": ASKED, "action": "apply_answer", "card": card})
+    said = "\n".join(_describe(card))
     assert f"answer: {CLOSED['alternative']}" in said and f"alternative: {CLOSED['assumption']}" in said
-    assert "R1 (open), R2 (open)" in said and "do not discuss" in said
+    assert "R1 (open), R2 (open)" in said
 
 
 def test_the_agent_adds_changes_and_removes_answered_questions_through_the_cli(workspace):

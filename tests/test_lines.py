@@ -174,6 +174,19 @@ def test_a_reviewer_accepts_it_on_the_served_page(path, monkeypatch):
     assert (accepted.status, accepted.stale_sources) == ("accepted", [])
 
 
+def test_a_word_leads_to_the_line_that_explains_it(tmp_path):
+    with pymupdf.open() as document:
+        for lines in (["ACK acknowledgement ........ 2", "The ACK follows."], ["1.2 ACK acknowledgement", "DAT_O() data output"], ["ACK again"]):
+            page = document.new_page()
+            for i, text in enumerate(lines):
+                page.insert_text((72, 100 + 20 * i), text)
+        document.save(tmp_path / "terms.pdf")
+    lines = Lines(source_of(tmp_path / "terms.pdf", [3]))
+    terms = lines.terms({"rule": "DAT_O holds until ACK or NACK.", "monitor": ["ACK"]})
+    assert {word: found["id"] for word, found in terms.items()} == {"ACK": "p2-1", "DAT_O": "p2-2"}
+    assert terms["ACK"]["page"] == 2 and terms["ACK"]["boxes"]
+
+
 def test_another_pdf_is_refused(path, capsys):
     (path.parent / "doors.pdf").write_bytes(b"another")
     assert review.main(["--requirements", str(path)]) == 2

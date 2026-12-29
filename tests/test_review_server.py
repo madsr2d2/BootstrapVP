@@ -1,12 +1,9 @@
 """The development review server: serves the page and saves verdicts as they are made."""
 
 import json
-import socket
 import threading
-import time
 import urllib.error
 import urllib.request
-from urllib.parse import urlparse
 
 import pytest
 
@@ -217,30 +214,18 @@ def test_saved_files_are_imported_into_the_tab_they_came_from(tmp_path, capsys):
 def test_malformed_content_length_returns_400(server):
     url, _ = server
     request = urllib.request.Request(
-        f"{url}/api/reject", data=b"{}", headers={"Content-Length": "abc"}, method="POST"
+        f"{url}/api/view", data=b"{}", headers={"Content-Length": "abc"}, method="POST"
     )
     with pytest.raises(urllib.error.HTTPError) as raised:
         urllib.request.urlopen(request)
     assert raised.value.code == 400
 
 
-def test_a_waiter_that_hung_up_does_not_take_the_next_event(server):
-    url, _ = server
-    address = urlparse(url)
-    dead = socket.create_connection((address.hostname, address.port))
-    dead.sendall(b"GET /api/next-event HTTP/1.1\r\nHost: localhost\r\n\r\n")
-    time.sleep(0.2)  # it is waiting now
-    dead.close()
-    assert post(f"{url}/api/reject", {"tab": "figures", "key": "9"}) == 200
-    with urllib.request.urlopen(f"{url}/api/next-event?timeout=3") as response:
-        assert response.status == 200 and json.loads(response.read())["key"] == "9"
-
-
 def test_another_web_site_may_not_post(server):
     url, _ = server
     body = json.dumps({"tab": "figures", "key": "9"}).encode()
     for origin, status in (("http://evil.example", 403), (url, 200)):
-        request = urllib.request.Request(f"{url}/api/reject", data=body, headers={"Origin": origin})
+        request = urllib.request.Request(f"{url}/api/view", data=body, headers={"Origin": origin})
         try:
             with urllib.request.urlopen(request) as response:
                 assert response.status == status

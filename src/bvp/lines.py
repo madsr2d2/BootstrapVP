@@ -20,6 +20,9 @@ from bvp.mining.requirements import (
 )
 from bvp.reader import Line, read_lines
 
+# What reads as an abbreviation or the name of a signal: LLC, DAT_O, L_Data.Request.
+_TERM = re.compile(r"(?<![\w.])(?:[A-Za-z]+(?:_[A-Za-z]+)+(?:\.\w+)*|[A-Z][A-Z0-9]+)(?!\w)")
+_CONTENTS = re.compile(r"[._]{4,}\s*\d+$")
 _CITATION = re.compile(r"(p\d+)-(\d+)(?::(\d+))?")
 
 
@@ -60,6 +63,27 @@ class Lines:
         with pymupdf.open(self.pdf) as document:
             return len(document)
 
+    @cached_property
+    def _explained(self) -> dict[str, dict]:
+        """For each term that begins a line, the first such line: where lists of abbreviations,
+        signals and services explain it. All pages count, also those nothing was derived from."""
+        found: dict[str, dict] = {}
+        with pymupdf.open(self.pdf) as document:
+            for number in range(1, len(document) + 1):
+                page = document[number - 1]
+                for line in read_lines(page):
+                    term = _TERM.match(re.sub(r"^[\d.]+\s+", "", line.text))
+                    if term and term[0] not in found and not _CONTENTS.search(line.text):
+                        found[term[0]] = _shown(line.id, number, [line], (page.rect.width, page.rect.height))
+        return found
+
+    def terms(self, card: dict) -> dict[str, dict]:
+        """The terms in the texts of a review card that the Specification explains, each with where."""
+        texts = [card.get(n) or "" for n in ("rule", "trigger", "answer", "alternative", "context")]
+        texts += [t for n in ("monitor", "white_box_signals", "coverage") for t in card.get(n) or ()]
+        words = {word for text in texts for word in _TERM.findall(text)}
+        return {word: self._explained[word] for word in sorted(words) if word in self._explained}
+
     def why_not(self, citation: str) -> str | None:
         """Why ``citation`` cannot be cited; None if it can."""
         lines = cited(citation)
@@ -70,11 +94,7 @@ class Lines:
         lines, sizes = self._read
         found = [lines[i] for i in cited(citation) if i in lines]
         page = page_of(citation)
-        width, height = sizes.get(page, (1, 1))
-        return {
-            "id": citation, "kind": "lines", "page": page, "text": "\n".join(i.text for i in found),
-            "boxes": [[round(v / of, 4) for v, of in zip(i.box, (width, height) * 2, strict=True)] for i in found],
-        }  # fmt: skip
+        return _shown(citation, page, found, sizes.get(page, (1, 1)))
 
     def cards(self, file: RequirementsFile) -> dict[str, dict]:
         """Every citation in ``file`` as the review page shows it."""
@@ -97,3 +117,10 @@ class Lines:
 def page_of(citation: str) -> int:
     found = _CITATION.fullmatch(citation.strip())
     return int(found[1][1:]) if found else 1
+
+
+def _shown(citation: str, page: int, lines: list[Line], size: tuple[float, float]) -> dict:
+    return {
+        "id": citation, "kind": "lines", "page": page, "text": "\n".join(i.text for i in lines),
+        "boxes": [[round(v / of, 4) for v, of in zip(i.box, size * 2, strict=True)] for i in lines],
+    }  # fmt: skip

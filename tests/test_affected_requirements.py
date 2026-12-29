@@ -6,10 +6,9 @@ from pathlib import Path
 import pytest
 
 from bvp.mining.requirements import KeptQuestion, read_requirements, write_requirements
-from bvp.review.cli import _format_reject_event
 from bvp.review.cli import main as review_main
 from bvp.review.page import question_cards
-from bvp.review.server import _LiveState, make_server
+from bvp.review.server import make_server
 from bvp.review.tabs import QuestionVerdict, RefusedVerdict, question_tab
 from bvp.review.update import (
     add_requirement,
@@ -166,35 +165,27 @@ def test_regrounding_keeps_a_checked_question_until_a_candidate_changes(deriving
     assert not reopened.accepted and not reopened.checked and reopened.not_affected == {}
 
 
-@pytest.mark.parametrize(
-    ("action", "tag", "told"),
-    [("discuss", "DISCUSS", "at once check"), ("auto_answer", "AUTO-ANSWER", "at once check"),
-     ("apply_answer", "APPLY-ANSWER", "do not discuss it again")],
-)
-def test_the_waiting_agent_is_told_to_carry_the_answer_through(action, tag, told):
-    card = {"index": 4, "affected": [{"id": "R1", "outcome": "open"}]}
-    printed = _format_reject_event({"tab": "questions", "key": "Why?", "action": action, "card": card})
-    assert printed.startswith(tag) and "R1 (open)" in printed and told in printed
-
-
-def test_the_agent_cannot_wait_for_the_next_item_with_candidates_unchecked(workspace, tmp_path, capsys):
+def test_the_agent_is_shown_what_is_still_to_check(workspace, tmp_path, capsys):
     req_path, _ = workspace
     server = make_server(
         tmp_path, tabs=[question_tab(req_path)], host="127.0.0.1", port=0,
         reload_cards=lambda: {"questions": question_cards(req_path, NONE, NONE, NONE, cites_index={})},
     )
     threading.Thread(target=server.serve_forever, daemon=True).start()
-    wait = ["wait", "--port", str(server.server_address[1]), "--timeout", "0"]
+    show = ["show", "--port", str(server.server_address[1])]
+
+    def shown() -> str:
+        assert review_main(show) == 0
+        return capsys.readouterr().out
+
     try:
-        assert review_main(wait) == 1  # nothing answered: it waits
+        assert "Still to do" not in shown()  # nothing answered
         update_question(req_path, index=1, answer="No.")
-        assert review_main(wait) == 3
-        assert "Q1: R1" in capsys.readouterr().out
+        assert "Q1: R1" in shown()
         update_question(req_path, index=1, not_affected={"R1": "Only about closing."})
-        assert review_main(wait) == 3
-        assert "Q1: topic search" in capsys.readouterr().out
+        assert "Q1: topic search" in shown()
         update_question(req_path, index=1, search=["beep"])
-        assert review_main(wait) == 1
+        assert "Still to do" not in shown()
     finally:
         server.shutdown()
         server.server_close()
@@ -253,26 +244,7 @@ def test_checking_again_has_every_requirement_judged_anew_and_keeps_the_acceptan
     req_path, _ = workspace
     update_question(req_path, index=1, answer="No.", not_affected={"R1": "Only about closing."}, search=["beep"])
     _accept(req_path)
-    card = _card(req_path)
-    printed = _format_reject_event({"tab": "questions", "key": "Why?", "action": "apply_answer", "card": card})
-    assert "--recheck" in printed
     command = ["update", "--port", "1", "question", "--index", "1", "--requirements", str(req_path)]
     assert review_main([*command, "--recheck"]) == 0
     assert "R1 Closing" in capsys.readouterr().out
     assert _question(req_path).accepted and _question(req_path).to_check == ["R1"]
-
-
-def test_a_question_shows_as_being_checked_until_the_agent_asks_for_the_next_item():
-    state = _LiveState()
-    for key in ("Q1", "Q2", "Q1"):
-        state.push_reject("questions", key, action="apply_answer")
-    assert state.applying == ["Q1", "Q2"] and state.discussing is None
-    first = state.next_agent_event(0)
-    assert first is not None and first["key"] == "Q1"
-    state.bump_refresh()  # an edit by the agent on the way
-    assert state.applying == ["Q1", "Q2"]
-    event = state.next_agent_event(0)
-    assert event is not None and state.applying == ["Q2"]
-    state.requeue_agent_event(event)
-    assert state.next_agent_event(0) == event and state.applying == ["Q2"]
-    assert state.next_agent_event(0) is None and state.applying == []

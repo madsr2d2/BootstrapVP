@@ -51,12 +51,12 @@ flowchart LR
     B -->|writes single source of truth| C["Local Files (bvp/)<br/>bvp/local/requirements.toml<br/>bvp/local/reviews/*.json"]
     A -->|opens on demand| D["Unified Browser UI<br/>bvp review --serve<br/>PDF + Crops + Model Notes"]
     D -->|saves verdicts & notes directly| C
-    D -->|Finish review -> Agent| A
+    D -->|what is on screen| A
 ```
 
 1. **Control surface (Your Agent Harness + Skills)** — Talk to your agent in the terminal (`/bootstrap-pv @my-standard.pdf`, `skills/bvp/SKILL.md`, `skills/bvp-derive/SKILL.md`). The agent runs `bvp status`, orchestrates conversion/derivation/revision, and edits testbenches.
 2. **Deterministic Engine (`bvp` CLI)** — Pure Python, CPU-only, no machine-learning models, zero LLM keys ([ADR 0018](docs/adr/0018-conversion-uses-pymupdf-alone.md)). Handles profiling, PDF conversion, traceability, chunking, citation grounding, and stable IDs.
-3. **Visual Gate (`bvp review --serve`)** — A local, private-network-only browser UI for the things terminals can't do well: reviewing Requirements side-by-side with the **highlighted PDF**, and verifying the figure crops, wide tables and KaTeX formulas each one cites right on its card (plus a one-click **Raw PDF** toggle). Leave a `review_note` on any Requirement, click **Finish review → Agent**, and let `bvp revise` update only the flagged Requirements.
+3. **Visual Gate (`bvp review --serve`)** — A local, private-network-only browser UI for the things terminals can't do well: reviewing Requirements side-by-side with the **highlighted PDF**, and verifying the figure crops, wide tables and KaTeX formulas each one cites right on its card (plus a one-click **Raw PDF** toggle). Tap a citation, or a word such as a signal name, to see where the Specification has it. Ask your agent in the terminal about what you see: `bvp review show` tells it what is on your screen.
 
 ---
 

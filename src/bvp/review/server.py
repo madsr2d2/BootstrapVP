@@ -1,8 +1,8 @@
 """A development server for the review page, so it can be reviewed locally or from a phone.
 
-It serves the generated page, saves each verdict as it is made, wakes a waiting agent on
-``POST /api/reject`` or ``POST /api/done``, and pushes live-refresh events over SSE when
-the agent updates underlying files. It has no login: what can reach it is up to the network.
+It serves the generated page, saves each verdict as it is made, knows what the reviewer has on
+screen (``/api/view``), and pushes live-refresh events over SSE when the agent updates
+underlying files. It has no login: what can reach it is up to the network.
 """
 
 from __future__ import annotations
@@ -10,13 +10,11 @@ from __future__ import annotations
 import json
 import re
 import threading
-import time
-from collections import deque
 from collections.abc import Callable
 from functools import lru_cache, partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import urlparse
 
 from pydantic import ValidationError
 
@@ -41,15 +39,12 @@ def _render_pdf_page(pdf_path: str, page_number: int) -> bytes | None:
 
 
 class _LiveState:
-    """Thread-safe coordination between browser actions, watched files, and a waiting agent."""
+    """What the reviewer has on screen, and a version that counts the changes the page has to show."""
 
     def __init__(self, watch_paths: list[Path] | None = None) -> None:
         self.cond = threading.Condition()
-        self.agent_events: deque[dict] = deque()
-        self.discussing: dict[str, str] | None = None
-        self.applying: list[str] = []
-        """Questions whose answer the agent was asked to carry through and has not finished."""
-        self._handed: str | None = None
+        self.view: dict[str, str] = {}
+        """The tab and key of the card last looked at, and the citation or word opened from it."""
         self.version: int = 0
         self.closed: bool = False
         self._watch_paths = list(watch_paths or [])
@@ -75,74 +70,17 @@ class _LiveState:
                 return True
             return False
 
-    def push_reject(
-        self, tab_id: str, key: str, card: dict | None = None, *, action: str = "discuss"
-    ) -> None:
-        with self.cond:
-            if action == "apply_answer":
-                if key in self.applying:
-                    return
-                self.applying.append(key)
-            else:
-                self.discussing = {"tab": tab_id, "key": key, "action": action}
-            self.agent_events.append(
-                {"event": "reject", "tab": tab_id, "key": key, "action": action, "card": card or {}}
-            )
-            self.version += 1
-            self.cond.notify_all()
-
-    def push_done(self, *, paused: bool = False) -> None:
-        with self.cond:
-            self.discussing = None
-            self.agent_events.append({"event": "done", "paused": paused})
-            self.version += 1
-            self.cond.notify_all()
-
     def acknowledge_own_write(self) -> None:
         """Update watched mtimes after the server's own browser-initiated write."""
         with self.cond:
             self._mtimes = self._snapshot_mtimes()
 
-    def clear_discussing_if(self, tab_id: str, key: str) -> None:
-        with self.cond:
-            if self.discussing and self.discussing["tab"] == tab_id and str(self.discussing["key"]) == key:
-                self.discussing = None
-                self.version += 1
-                self.cond.notify_all()
-
     def bump_refresh(self) -> int:
         with self.cond:
-            self.discussing = None
             self._mtimes = self._snapshot_mtimes()
             self.version += 1
             self.cond.notify_all()
             return self.version
-
-    def next_agent_event(self, timeout: float | None = None) -> dict | None:
-        deadline = None if timeout is None else time.monotonic() + timeout
-        with self.cond:
-            if self._handed in self.applying:  # an agent that asks for more is done with the last one
-                self.applying.remove(self._handed)
-                self.version += 1
-                self.cond.notify_all()
-            self._handed = None
-            while not self.agent_events and not self.closed:
-                remaining = None if deadline is None else deadline - time.monotonic()
-                if remaining is not None and remaining <= 0:
-                    return None
-                self.cond.wait(timeout=remaining)
-            if self.agent_events:
-                event = self.agent_events.popleft()
-                self._handed = event["key"] if event.get("action") == "apply_answer" else None
-                return event
-            return None
-
-    def requeue_agent_event(self, event: dict) -> None:
-        """Put an undelivered event back at the front when a stale waiter disconnects."""
-        with self.cond:
-            self.agent_events.appendleft(event)
-            self._handed = None
-            self.cond.notify_all()
 
     def close(self) -> None:
         with self.cond:
@@ -234,33 +172,11 @@ class _ReviewHandler(SimpleHTTPRequestHandler):
             with self.lock:
                 cards = self.reload_cards() if self.reload_cards else {}
                 verdicts = {tid: [v.model_dump() for v in t.load()] for tid, t in self.tabs.items()}
-                discussing, applying = self.state.discussing, list(self.state.applying)
-            self._reply(
-                200,
-                json.dumps({"cards": cards, "verdicts": verdicts, "discussing": discussing, "applying": applying}),
-                "application/json",
-            )
+            self._reply(200, json.dumps({"cards": cards, "verdicts": verdicts}), "application/json")
         elif path == "/api/events":
             self._serve_sse()
-        elif path == "/api/next-event":
-            qs = parse_qs(parsed.query)
-            timeout_str = qs.get("timeout", [None])[0]
-            try:
-                timeout = float(timeout_str) if timeout_str is not None else None
-            except ValueError:
-                self._reply(400, "invalid timeout")
-                return
-            if timeout is not None and timeout < 0:
-                self._reply(400, "timeout must be non-negative")
-                return
-            event = self.state.next_agent_event(timeout=timeout)
-            if event is None:
-                self._reply(204, "")
-            else:
-                try:
-                    self._reply(200, json.dumps(event), "application/json")
-                except (BrokenPipeError, ConnectionResetError):
-                    self.state.requeue_agent_event(event)
+        elif path == "/api/view":
+            self._reply(200, json.dumps(self.state.view), "application/json")
         elif path == "/spec.pdf" and self.pdf is not None and self.pdf.exists():
             self._reply_bytes(200, self.pdf.read_bytes(), "application/pdf", cache="private, max-age=300")
         elif (match := _PAGE_API.match(path)) and self.pdf is not None and self.pdf.exists():
@@ -303,38 +219,15 @@ class _ReviewHandler(SimpleHTTPRequestHandler):
             self._reply(403, "only the review page itself may post here")  # another web site
             return
         path = self.path.split("?", 1)[0]
-        if path == "/api/done":
-            paused = False
-            raw_len = self.headers.get("Content-Length")
-            if raw_len and raw_len != "0":
-                payload = self._read_json_body()
-                if payload is None:
-                    return
-                paused = bool(payload.get("paused", False))
-            self.state.push_done(paused=paused)
-            self._reply(200, "done")
-            def _stop() -> None:
-                time.sleep(0.05)
-                self.server.shutdown()
-            threading.Thread(target=_stop, daemon=True).start()
-            return
         if path == "/api/refresh":
             version = self.state.bump_refresh()
             self._reply(200, json.dumps({"version": version}), "application/json")
             return
-        if path == "/api/reject":
-            payload = self._read_json_body()
-            if payload is None:
-                return
-            tab_id = str(payload.get("tab") or "").strip()
-            key = str(payload.get("key") or "").strip()
-            if not tab_id or not key or tab_id not in self.tabs:
-                self._reply(400, "reject requires a valid tab and key")
-                return
-            card = payload.get("card") if isinstance(payload.get("card"), dict) else {}
-            action = str(payload.get("action") or "discuss").strip() or "discuss"
-            self.state.push_reject(tab_id, key, card, action=action)
-            self._reply(200, "queued")
+        if path == "/api/view":
+            view = self._read_json_body()
+            if view is not None:
+                self.state.view = {name: str(value) for name, value in view.items() if value}
+                self._reply(200, "seen")
             return
         tab = self._tab()
         if tab is None:
@@ -359,12 +252,6 @@ class _ReviewHandler(SimpleHTTPRequestHandler):
                 self._reply(409, str(refusal))
                 return
             self.state.acknowledge_own_write()
-        if getattr(verdict, "status", "settled") is not None:
-            verdict_key = next(
-                (str(getattr(verdict, attr)) for attr in ("id", "key", "number", "fingerprint", "question") if hasattr(verdict, attr)),
-                "",
-            )
-            self.state.clear_discussing_if(tab.id, verdict_key)
         self._reply(200, "saved")
 
 

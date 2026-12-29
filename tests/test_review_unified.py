@@ -124,12 +124,6 @@ def test_review_server_writes_requirements_verdicts_directly_to_toml_and_serves_
             assert resp.status == 200 and resp.read(4) == b"%PDF"
         with urllib.request.urlopen(f"{base}/api/page/1.png") as resp:
             assert resp.status == 200 and resp.read(4) == b"\x89PNG"
-
-        # 5. POST /api/done cleanly shuts down the review server to hand back to the agent.
-        status, body = _post_json(f"{base}/api/done", {})
-        assert status == 200 and body == "done"
-        thread.join(timeout=5)
-        assert not thread.is_alive()
     finally:
         server.shutdown()
         server.server_close()

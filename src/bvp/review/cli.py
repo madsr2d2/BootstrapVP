@@ -115,35 +115,14 @@ def import_saved(saved: Path, tabs: list[ReviewTab]) -> None:
             print(f"Skipped verdicts on changed {tab.id}, review them again: {skipped}")
 
 
-def _format_reject_event(event: dict) -> str:
-    tab = event.get("tab", "")
-    key = event.get("key", "")
-    action = str(event.get("action") or "discuss")
-    card = event.get("card") or {}
-    tag = {"auto_answer": "AUTO-ANSWER", "apply_answer": "APPLY-ANSWER"}.get(action, "DISCUSS")
-    lines = [f"{tag} [{tab}] {key}"]
+def _describe(card: dict) -> list[str]:
+    """What a card holds, as lines for the agent."""
+    lines = []
     for field in (
-        "index",
-        "name",
-        "caption",
-        "page",
-        "clause_id",
-        "strength",
-        "rule",
-        "monitor",
-        "trigger",
-        "coverage",
-        "white_box_signals",
-        "latex",
-        "question",
-        "context",
-        "answer",
-        "text",
-        "stale_sources",
-        "alternative",
-        "questions",
-        "review_note",
-    ):
+        "index", "id", "name", "caption", "page", "clause_id", "strength", "status", "scope", "rule", "monitor",
+        "white_box_signals", "trigger", "coverage", "latex", "question", "answer", "alternative", "context", "text",
+        "stale_sources", "questions", "review_note",
+    ):  # fmt: skip
         value = card.get(field)
         if field == "questions":
             value = [f"Q{q.get('index')} {q.get('question')} {q.get('answer') or '(open)'}" for q in value or ()]
@@ -157,27 +136,7 @@ def _format_reject_event(event: dict) -> str:
             lines.append(f"    {label}: {body}" if body else f"    {label}")
     if affected := [a for a in card.get("affected") or () if isinstance(a, dict)]:
         lines.append(f"  may affect: {', '.join(f'{a.get("id")} ({a.get("outcome")})' for a in affected)}")
-    if action == "auto_answer":
-        lines.append(
-            "Draft the best grounded answer from the cited passages and apply it immediately with "
-            "`bvp review update question --index <N> --answer ...` (leave unaccepted for human review; no confirmation turn needed). "
-            "Then at once check every Requirement it lists and edit those the answer affects."
-        )
-    elif action == "apply_answer":
-        done = card.get("searched") and all(a.get("outcome") != "open" for a in card.get("affected") or ())
-        again = " --recheck" if done else ""
-        lines.append(
-            f"The answer is agreed; do not discuss it again. Run `bvp review update question --index <N>{again}` "
-            "to list the Requirements still to check, then edit those it affects."
-        )
-    elif tab == "questions":
-        lines.append(
-            "Discuss with the user until the answer is agreed. Record it with `bvp review update question "
-            "--index <N> --answer ...`, then at once check every Requirement it lists and edit those the answer affects."
-        )
-    else:
-        lines.append("Prompt the user for what is wrong, discuss until aligned, then apply edits with `bvp review update ...`.")
-    return "\n".join(lines)
+    return lines
 
 
 def addresses(host: str) -> list[str]:
@@ -195,13 +154,8 @@ def addresses(host: str) -> list[str]:
     return list(dict.fromkeys(found))
 
 
-def _unfinished(base: str) -> list[str]:
-    """What the agent still has to check for the answers it recorded, as lines to print."""
-    try:
-        with urllib.request.urlopen(f"{base}/api/cards", timeout=60) as resp:
-            questions = json.loads(resp.read().decode()).get("cards", {}).get("questions") or []
-    except (OSError, ValueError):
-        return []  # waiting itself reports a server that cannot be reached
+def _unfinished(questions: list[dict]) -> list[str]:
+    """What the agent still has to check for the answers that were recorded, as lines to print."""
     return [
         f"  Q{card['index']}: {', '.join(left)}"
         for card in questions
@@ -213,46 +167,42 @@ def _unfinished(base: str) -> list[str]:
     ]
 
 
-def wait_main(argv: list[str] | None = None) -> int:
-    """Block until the reviewer clicks Reject or Finish review in the browser."""
-    parser = argparse.ArgumentParser(
-        prog="bvp review wait",
-        description="Wait for the next Reject or Finish review event from the running review server.",
-    )
+def show_main(argv: list[str] | None = None) -> int:
+    """Print what the reviewer has on screen, and what is still to check for the recorded answers."""
+    parser = argparse.ArgumentParser(prog="bvp review show", description=show_main.__doc__)
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8765)
-    parser.add_argument("--timeout", type=float, default=None, help="Optional timeout in seconds")
     args = parser.parse_args(argv)
-
     base = f"http://{args.host}:{args.port}"
-    if unfinished := _unfinished(base):
-        print("Not waiting: this is still to do for the recorded answers.")
-        print("\n".join(unfinished))
-        print("Edit each one it affects (--for-question <N>), rule out the rest (--not-affected ID=REASON), search the others (--search TERM...), then wait again.")
-        return 3
-    url = f"{base}/api/next-event"
-    if args.timeout is not None:
-        url += f"?timeout={args.timeout}"
-    try:
-        with urllib.request.urlopen(url, timeout=None if args.timeout is None else args.timeout + 5) as resp:
-            if resp.status == 204:
-                print("Timed out waiting for review event.")
-                return 1
-            event = json.loads(resp.read().decode())
-    except urllib.error.URLError as error:
-        print(f"Could not reach review server at http://{args.host}:{args.port}/ ({error}). If it was started with --host, give the same here.", file=sys.stderr)
-        return 2
 
-    if event.get("event") == "done":
-        if event.get("paused"):
-            print("Review paused (unreviewed items remain).")
-        else:
-            print("Review session finished.")
-        return 0
-    if event.get("event") == "reject":
-        print(_format_reject_event(event))
-        return 0
-    print(json.dumps(event))
+    def get(path: str) -> dict:
+        with urllib.request.urlopen(f"{base}/api/{path}", timeout=60) as resp:
+            return json.loads(resp.read().decode())
+
+    try:
+        view, cards = get("view"), get("cards")["cards"]
+    except (OSError, ValueError) as error:
+        print(f"Could not reach review server at {base}/ ({error}). If it was started with --host, give the same here.", file=sys.stderr)
+        return 2
+    tab, key = view.get("tab", ""), view.get("key")
+    card = next(
+        (c for c in cards.get(tab, ()) if key in [str(c.get(n)) for n in ("id", "question", "key", "number", "fingerprint")]),
+        None,
+    )
+    if card is None:
+        print("Nothing is on screen: the page is not open, or its card is gone.")
+    else:
+        print(f"On screen: {tab}")
+        print("\n".join(_describe(card)))
+        if citation := view.get("citation"):
+            print(f"Open beside it: [{citation}]")
+        if word := view.get("word"):
+            found = card.get("terms", {}).get(word, {})
+            print(f"Word tapped last: {word}, shown at [{found.get('id')}]: {found.get('text')}")
+    if unfinished := _unfinished(cards.get("questions") or []):
+        print("Still to do for the recorded answers:")
+        print("\n".join(unfinished))
+        print("Edit each one it affects (--for-question <N>), rule out the rest (--not-affected ID=REASON), search the others (--search TERM...).")
     return 0
 
 
@@ -310,10 +260,13 @@ def _review_lines(args: argparse.Namespace, source: Source) -> int:
     def build_cards() -> dict[str, list[dict]]:
         given = (args.requirements, args.pdf, args.chunks, args.conversion)
         index = lines.cards(read_requirements(args.requirements))
-        return {
+        cards = {
             "requirements": requirement_cards(*given, cites_index=index),
             "questions": question_cards(*given, cites_index=index),
         }
+        for card in (*cards["requirements"], *cards["questions"]):
+            card["terms"] = lines.terms(card)
+        return cards
 
     cards = build_cards()
     page = write_review_page(args.out, cards, gate={"total_pages": lines.page_count})
@@ -330,8 +283,8 @@ def main(argv: list[str] | None = None) -> int:
         from bvp.review.update import main as update_main
 
         return update_main(args_list[1:])
-    if args_list and args_list[0] == "wait":
-        return wait_main(args_list[1:])
+    if args_list and args_list[0] == "show":
+        return show_main(args_list[1:])
 
     ws = resolve_workspace()
     parser = argparse.ArgumentParser(description=__doc__)
