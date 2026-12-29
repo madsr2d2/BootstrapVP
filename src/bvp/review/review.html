@@ -205,12 +205,21 @@
   .card-link { font: inherit; text-align: left; padding: 3px 0; border: 0; background: none; color: var(--edit); cursor: pointer; }
   .card-link:hover { text-decoration: underline; }
   .card-link + .pill { white-space: nowrap; }
+  .pdf-tools { position: sticky; top: 0; z-index: 2; flex-wrap: nowrap; margin: 0 -16px 8px; padding: 8px 16px; background: #fff; border-bottom: 1px solid var(--line); }
+  .pdf-tools button { padding: 6px 9px; }
+  .pdf-nav, .hit-nav { display: flex; align-items: center; gap: 6px; white-space: nowrap; font-size: 14px; }
+  .pdf-tools:not(.searching) .hit-nav { display: none; }
+  #pdf-find { flex: 1; min-width: 0; max-width: 320px; margin-left: auto; padding: 6px 8px; font: 16px/1.2 system-ui, sans-serif; border: 1px solid var(--line); border-radius: 6px; }
+  #hit-count { min-width: 66px; text-align: right; color: var(--muted); }
   .cite-no.decided { color: var(--warn); }
   .cite-no.accepted { color: var(--ok); }
   .cite-no.active { background: var(--edit); color: #fff; margin: -3px 0 -3px 1px; }
   @media (max-width: 1099px) {  /* the page stays in sight below the rule */
     .sides.cited-in-text { display: block; }
     .cited-in-text .pdf-pane { position: sticky; bottom: calc(69px + env(safe-area-inset-bottom)); max-height: 38vh; overflow-y: auto; background: #fff; border-top: 2px solid var(--edit); }
+    .pdf-tools .wide, .searching .pdf-nav { display: none; }
+    #pdf-find { max-width: none; }
+    .cited-in-text .pdf-pane:has(#pdf-find:focus) { position: fixed; z-index: 4; left: 0; right: 0; bottom: auto; top: calc(var(--from) + 40px); height: calc(var(--seen) - 40px); max-height: none; }
   }
   .marks { position: absolute; inset: 0; opacity: .22; pointer-events: none; }  /* as one, so that an overlap is no darker */
   .box.cite { border: 0; border-radius: 2px; background: var(--edit); }
@@ -1080,21 +1089,89 @@ function citesDrawerHtml(citations, staleSources = []) {
   </div>`;
 }
 
+// Finding text in the PDF. The field keeps its focus: a hit changes only the page beside the card.
+const hitCount = () => {
+  const { hits, at } = pdfState.find || {};
+  return !hits ? "" : hits.length ? `${at + 1} of ${hits.length}` : "0 found";
+};
+const search = async (query) => {
+  const response = await fetch(`api/find?q=${encodeURIComponent(query)}`).catch(() => null);
+  return response && response.ok ? response.json() : [];
+};
+async function findInPdf(query) {
+  if (!query.trim()) {
+    pdfState.find = null;
+  } else {
+    const hits = await search(query);
+    if (!$("pdf-find") || $("pdf-find").value !== query) return;  // typed on since
+    const from = pdfState.find ? pdfState.find.from : pdfState.page;  // where the search began, not where typing led
+    pdfState.find = { query, hits, from, at: Math.max(0, hits.findIndex((h) => h.page >= from)) };
+  }
+  showHit(0);
+}
+// The same search for a word tapped on the card, from where the Specification explains it.
+async function findWord(word) {
+  const hits = await search(word);
+  if (!hits.length) return flash(`The PDF does not have ${word}.`);
+  const at = Math.max(0, hits.findIndex((h) => h.explains));
+  Object.assign(pdfState, {
+    open: true, activeCite: -1, activePermCite: null, source: null,
+    page: hits[at].page, boxes: hits[at].boxes, find: { query: word, hits, from: hits[at].page, at },
+  });
+  markHome();
+  render();
+  tellView();
+}
+function showHit(by) {
+  const find = pdfState.find;
+  document.querySelector(".pdf-tools").classList.toggle("searching", Boolean(find));
+  if (find && find.hits.length) {
+    find.at = (find.at + by + find.hits.length) % find.hits.length;
+    const hit = find.hits[find.at];
+    Object.assign(pdfState, { page: hit.page, boxes: hit.boxes, activeCite: -1, activePermCite: null });
+    markHome();
+    for (const other of document.querySelectorAll(".cite-no.active")) other.classList.remove("active");
+    document.querySelector(".pdf-pane .marks").innerHTML = marksHtml();
+    $("pdf-page-input").value = hit.page;
+    $("pdf-prev").disabled = hit.page <= 1;
+    $("pdf-next").disabled = hit.page >= GATE.total_pages;
+    const image = $("pdf-img");
+    if (!image.src.endsWith(`api/page/${hit.page}.png`)) image.src = `api/page/${hit.page}.png`;
+    scrollToMark();
+  }
+  for (const word of document.querySelectorAll(".term")) word.classList.toggle("active", Boolean(find) && word.textContent === find.query);
+  $("hit-count").textContent = hitCount();
+  tellView();
+}
+function scrollToMark() {
+  const pane = document.querySelector(".cited-in-text .pdf-pane"), image = $("pdf-img");
+  const show = () => {
+    const mark = pane.querySelector(".box.cite");
+    if (mark) pane.scrollTop += mark.getBoundingClientRect().top - pane.getBoundingClientRect().top - pane.clientHeight / 4;
+  };
+  if (!pane || !image) return;
+  if (image.complete) show(); else image.addEventListener("load", show, { once: true });
+}
+const marksHtml = () => (pdfState.boxes || []).map(([x0, y0, x1, y1]) =>
+  `<div class="box cite" style="left:${x0*100}%;top:${y0*100}%;width:${(x1-x0)*100}%;height:${(y1-y0)*100}%"></div>`).join("");
+
 function pdfPaneHtml() {
   const p = pdfState.page || 1;
   const total = GATE.total_pages || "";
   const totalLbl = total ? ` of ${total}` : "";
-  const boxesHtml = (pdfState.boxes || []).map(([x0, y0, x1, y1]) =>
-    `<div class="box cite" style="left:${x0*100}%;top:${y0*100}%;width:${(x1-x0)*100}%;height:${(y1-y0)*100}%"></div>`
-  ).join("");
   return `<div class="pdf-pane"><div>
-    <div class="drawer-body" style="padding:8px 16px 14px">
-      <div class="tools" style="margin-top:0">
-        <button type="button" id="pdf-prev" title="Previous page" ${p <= 1 ? "disabled" : ""}>◀</button>
-        <span class="pdf-jump">Page <input id="pdf-page-input" type="number" min="1"${total ? ` max="${total}"` : ""} value="${p}" aria-label="Page number">${totalLbl}</span>
-        <button type="button" id="pdf-next" title="Next page" ${total && p >= total ? "disabled" : ""}>▶</button>
+    <div class="drawer-body" style="padding:0 16px 14px">
+      <div class="tools pdf-tools ${pdfState.find ? "searching" : ""}">
+        <span class="pdf-nav">
+          <button type="button" id="pdf-prev" title="Previous page" ${p <= 1 ? "disabled" : ""}>◀</button>
+          <span class="pdf-jump"><span class="wide">Page</span> <input id="pdf-page-input" type="number" min="1"${total ? ` max="${total}"` : ""} value="${p}" aria-label="Page number">${totalLbl}</span>
+          <button type="button" id="pdf-next" title="Next page" ${total && p >= total ? "disabled" : ""}>▶</button>
+        </span>
+        ${GATE.find ? `<input id="pdf-find" type="search" placeholder="Find in the PDF" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="next" value="${escapeHtml(pdfState.find ? pdfState.find.query : "")}">
+        <span class="hit-nav"><span id="hit-count" aria-live="polite">${hitCount()}</span>
+          <button type="button" id="hit-prev" title="Previous hit">▲</button><button type="button" id="hit-next" title="Next hit">▼</button></span>` : ""}
       </div>
-      <div class="pagewrap"><img id="pdf-img" src="api/page/${p}.png" alt="Page ${p}" onerror="this.onerror=null;this.src='pages/page-${p}.png'"><div class="marks">${boxesHtml}</div></div>
+      <div class="pagewrap"><img id="pdf-img" src="api/page/${p}.png" alt="Page ${p}" onerror="this.onerror=null;this.src='pages/page-${p}.png'"><div class="marks">${marksHtml()}</div></div>
     </div>
   </div></div>`;
 }
@@ -1180,7 +1257,7 @@ function bindPdfPane(card, rerender) {
     pdfState.open = !pdfState.open;
     if (isWide()) pdfClosed = !pdfState.open;
     if (!pdfState.open) editing = false;
-    if (pdfState.open && !pdfState.term && pdfState.activeCite < 0 && card.citations && card.citations[0]) {
+    if (pdfState.open && !pdfState.find && pdfState.activeCite < 0 && card.citations && card.citations[0]) {
       const c = card.citations[0];
       pdfState.activeCite = 0;
       pdfState.page = c.page || 1;
@@ -1196,7 +1273,7 @@ function bindPdfPane(card, rerender) {
       if (!c) return;
       pdfState.open = true;
       pdfState.activeCite = idx;
-      pdfState.term = null;
+      pdfState.find = null;
       pdfState.activePermCite = null;
       pdfState.page = c.page || 1;
       pdfState.boxes = c.boxes || [];
@@ -1213,7 +1290,7 @@ function bindPdfPane(card, rerender) {
       if (!c) return;
       pdfState.open = true;
       pdfState.activeCite = -1;
-      pdfState.term = null;
+      pdfState.find = null;
       pdfState.source = null;
       pdfState.activePermCite = btn.dataset.permCite;
       pdfState.page = c.page || 1;
@@ -1225,6 +1302,16 @@ function bindPdfPane(card, rerender) {
   const prev = $("pdf-prev"), next = $("pdf-next");
   if (prev) prev.onclick = () => { stepPage(pdfState.page - 1); rerender(); };
   if (next) next.onclick = () => { stepPage(pdfState.page + 1); rerender(); };
+  const field = $("pdf-find");
+  if (field) {
+    let typing;
+    field.oninput = () => { clearTimeout(typing); typing = setTimeout(() => findInPdf(field.value), 200); };
+    field.onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); showHit(e.shiftKey ? -1 : 1); } };
+    for (const [id, by] of [["hit-prev", -1], ["hit-next", 1]]) {
+      $(id).onpointerdown = $(id).onmousedown = (e) => e.preventDefault();  // the field keeps its focus, and a phone its keyboard
+      $(id).onclick = () => showHit(by);
+    }
+  }
   const pageInput = $("pdf-page-input");
   if (pageInput) {
     const jump = () => {
@@ -1241,18 +1328,12 @@ function bindPdfPane(card, rerender) {
     pageInput.onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); jump(); } };
   }
   if (pdfState.open) bindSourcePanel(card, rerender);
-  const pane = document.querySelector(".cited-in-text .pdf-pane"), mark = pane && pane.querySelector(".box.cite");
-  if (mark) {
-    const image = $("pdf-img"), tapped = document.querySelector(".cite-no.active, .term.first.active, .term.active");
-    const show = () => {
-      if (tapped && innerWidth < 1100) {  // bring the number out from behind the page
-        const hidden = tapped.getBoundingClientRect().bottom + 60 - (innerHeight * 0.62 - 104);
-        if (hidden > 0) window.scrollBy(0, hidden);
-      }
-      pane.scrollTop += mark.getBoundingClientRect().top - pane.getBoundingClientRect().top - pane.clientHeight / 4;
-    };
-    if (image.complete) show(); else image.addEventListener("load", show, { once: true });
+  const tapped = document.querySelector(".cite-no.active, .term.active");
+  if (tapped && !isWide()) {  // bring it out from behind the page
+    const hidden = tapped.getBoundingClientRect().bottom + 60 - (innerHeight * 0.62 - 104);
+    if (hidden > 0) window.scrollBy(0, hidden);
   }
+  scrollToMark();
 }
 
 const FILTER_STORE_KEY = `bvp-filters:${location.pathname}`;
@@ -1309,7 +1390,7 @@ const REQUIREMENTS = {
   enter(card) {
     const first = card.citations[0];
     pdfState.open = isWide() && !pdfClosed;
-    pdfState.term = null;
+    pdfState.find = null;
     pdfState.activeCite = pdfState.open && first ? 0 : -1;
     pdfState.source = null;
     pdfState.activePermCite = null;
@@ -1495,7 +1576,7 @@ const QUESTIONS = {
   enter(card) {
     const first = card.citations[0];
     pdfState.open = isWide() && !pdfClosed;
-    pdfState.term = null;
+    pdfState.find = null;
     pdfState.activeCite = pdfState.open && first ? 0 : -1;
     pdfState.source = null;
     pdfState.citesOpen = false;
@@ -1720,19 +1801,19 @@ function render() {
   $("toggle-scope").hidden = kind !== REQUIREMENTS;
   drawAccept(kind, card);
   const y = scroller().scrollTop;
+  const typed = document.activeElement && document.activeElement.id === "pdf-find" ? $("pdf-find").value : null;
   main.innerHTML = kind.html(card, tab.verdict(card), tab.status(card), `${deckPos + 1} of ${deck.length} shown`);
-  markTerms(card);
+  markTerms();
   scroller().scrollTop = y;
   kind.bind(card);
+  if (typed !== null && $("pdf-find")) { $("pdf-find").value = typed; $("pdf-find").focus({ preventScroll: true }); }
 }
 
-// Make the words the Specification explains tappable: the PDF opens where it does. Only the first
-// of each on a card is underlined.
-function markTerms(card) {
-  const terms = card.terms || {};
-  const names = Object.keys(terms).sort((a, b) => b.length - a.length);
-  if (!names.length) return;
-  const find = new RegExp(`(?<![\\w.])(${names.map((n) => n.replaceAll(".", "\\.")).join("|")})(?!\\w)`);
+// What reads as an abbreviation or the name of a signal (LLC, DAT_O, L_Data.Request) can be tapped
+// to find it in the PDF. Only the first of each on a card is underlined.
+function markTerms() {
+  if (!GATE.find) return;
+  const find = /(?<![\w.])([A-Za-z]+(?:_[A-Za-z]+)+(?:\.\w+)*|[A-Z][A-Z0-9]+)(?!\w)/;
   const seen = new Set();
   const texts = document.createTreeWalker(document.querySelector(".item"), NodeFilter.SHOW_TEXT,
     (node) => node.parentElement.closest("button, h2, h3, .hint") ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT);
@@ -1744,13 +1825,9 @@ function markTerms(card) {
     node.replaceWith(...parts.map((part, i) => {
       if (i % 2 === 0) return part;
       const word = document.createElement("span");
-      word.className = `term ${seen.has(part) ? "" : "first"} ${pdfState.open && pdfState.term === part ? "active" : ""}`;
+      word.className = `term ${seen.has(part) ? "" : "first"} ${pdfState.open && pdfState.find && pdfState.find.query === part ? "active" : ""}`;
       word.textContent = part;
-      word.onclick = () => {
-        Object.assign(pdfState, { open: true, activeCite: -1, activePermCite: null, source: null, term: part, page: terms[part].page, boxes: terms[part].boxes });
-        markHome();
-        render();
-      };
+      word.onclick = () => findWord(part);
       seen.add(part);
       return word;
     }));
@@ -1788,11 +1865,23 @@ function tellView() {
   const card = tab.card();
   if (!tab.served || !card) return;
   const cite = pdfState.open && card.citations && card.citations[pdfState.activeCite];
+  const hit = pdfState.open && pdfState.find && pdfState.find.hits[pdfState.find.at];
   fetch("api/view", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ tab: tab.kind.id, key: String(tab.kind.key(card)), citation: cite ? cite.id : "", word: pdfState.term || "" }),
+    body: JSON.stringify({ tab: tab.kind.id, key: String(tab.kind.key(card)), citation: cite ? cite.id : "",
+      find: hit ? pdfState.find.query : "", found: hit ? `[${hit.id}]: ${hit.text}` : "" }),
   }).catch(() => {});
+}
+// While a phone's reader types in the PDF's field, the page takes the room its keyboard leaves.
+if (window.visualViewport) {
+  const fit = () => {
+    document.body.style.setProperty("--seen", `${visualViewport.height}px`);
+    document.body.style.setProperty("--from", `${visualViewport.offsetTop}px`);
+  };
+  visualViewport.addEventListener("resize", fit);
+  visualViewport.addEventListener("scroll", fit);
+  fit();
 }
 // Of two devices, the one touched last counts.
 document.addEventListener("click", () => setTimeout(tellView));

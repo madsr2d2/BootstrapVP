@@ -21,6 +21,8 @@ class Line:
     text: str
     box: tuple[float, float, float, float]
     """Where it stands on the page as shown, in points."""
+    words: tuple[tuple[str, float, float], ...] = ()
+    """Its words, each with where it begins and ends from left to right."""
 
 
 def read_lines(page: pymupdf.Page) -> list[Line]:
@@ -49,7 +51,7 @@ def read_lines(page: pymupdf.Page) -> list[Line]:
         row.sort(key=lambda w: w[0])
         x0, y0, x1, y1 = zip(*(word[5] for word in row), strict=True)
         box = (min(x0), min(y0), max(x1), max(y1))
-        lines.append(Line(f"p{page.number + 1}-{number}", " ".join(word[4] for word in row), box))
+        lines.append(Line(f"p{page.number + 1}-{number}", " ".join(word[4] for word in row), box, tuple((w[4], w[5].x0, w[5].x1) for w in row)))
     return lines
 
 

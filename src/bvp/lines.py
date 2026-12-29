@@ -20,8 +20,6 @@ from bvp.mining.requirements import (
 )
 from bvp.reader import Line, read_lines
 
-# What reads as an abbreviation or the name of a signal: LLC, DAT_O, L_Data.Request.
-_TERM = re.compile(r"(?<![\w.])(?:[A-Za-z]+(?:_[A-Za-z]+)+(?:\.\w+)*|[A-Z][A-Z0-9]+)(?!\w)")
 _CONTENTS = re.compile(r"[._]{4,}\s*\d+$")
 _CITATION = re.compile(r"(p\d+)-(\d+)(?::(\d+))?")
 
@@ -64,25 +62,28 @@ class Lines:
             return len(document)
 
     @cached_property
-    def _explained(self) -> dict[str, dict]:
-        """For each term that begins a line, the first such line: where lists of abbreviations,
-        signals and services explain it. All pages count, also those nothing was derived from."""
-        found: dict[str, dict] = {}
+    def _all(self) -> list[tuple[Line, int, tuple[float, float]]]:
+        """Every line of the PDF with its page and that page's size, also of pages nothing was derived from."""
         with pymupdf.open(self.pdf) as document:
-            for number in range(1, len(document) + 1):
-                page = document[number - 1]
-                for line in read_lines(page):
-                    term = _TERM.match(re.sub(r"^[\d.]+\s+", "", line.text))
-                    if term and term[0] not in found and not _CONTENTS.search(line.text):
-                        found[term[0]] = _shown(line.id, number, [line], (page.rect.width, page.rect.height))
-        return found
+            pages = [document[n] for n in range(len(document))]
+            return [(line, n, (p.rect.width, p.rect.height)) for n, p in enumerate(pages, 1) for line in read_lines(p)]
 
-    def terms(self, card: dict) -> dict[str, dict]:
-        """The terms in the texts of a review card that the Specification explains, each with where."""
-        texts = [card.get(n) or "" for n in ("rule", "trigger", "answer", "alternative", "context")]
-        texts += [t for n in ("monitor", "white_box_signals", "coverage") for t in card.get(n) or ()]
-        words = {word for text in texts for word in _TERM.findall(text)}
-        return {word: self._explained[word] for word in sorted(words) if word in self._explained}
+    def find(self, query: str) -> list[dict]:
+        """The lines that hold ``query`` as it is written. Capitals count only if it has any. A line that
+        begins with it ``explains`` it, as lists of abbreviations, signals and services do."""
+        query = query.strip()
+        if not query:
+            return []
+        wanted = re.compile(re.escape(query), 0 if query != query.lower() else re.IGNORECASE)
+        explains = re.compile(rf"(?:[\d.]+\s+)?{re.escape(query)}(?!\w)")
+        return [
+            _shown(line.id, page, [line], size) | {
+                "boxes": [_part((_x(line, m.start()), line.box[1], _x(line, m.end()), line.box[3]), size) for m in matches],
+                "explains": bool(explains.match(line.text)) and not _CONTENTS.search(line.text),
+            }
+            for line, page, size in self._all
+            if (matches := list(wanted.finditer(line.text)))
+        ]  # fmt: skip
 
     def why_not(self, citation: str) -> str | None:
         """Why ``citation`` cannot be cited; None if it can."""
@@ -119,8 +120,24 @@ def page_of(citation: str) -> int:
     return int(found[1][1:]) if found else 1
 
 
+def _x(line: Line, place: int) -> float:
+    """Where the letter at ``place`` of the line's text begins, judged by the widths letters have in a common font."""
+    x = line.box[0]
+    for text, x0, x1 in line.words:
+        if place <= len(text):
+            return x0 + (x1 - x0) * pymupdf.get_text_length(text[:place]) / (pymupdf.get_text_length(text) or 1)
+        place -= len(text) + 1
+        x = x1
+    return x
+
+
+def _part(box: tuple[float, float, float, float], size: tuple[float, float]) -> list[float]:
+    """``box`` as fractions of the page."""
+    return [round(v / of, 4) for v, of in zip(box, size * 2, strict=True)]
+
+
 def _shown(citation: str, page: int, lines: list[Line], size: tuple[float, float]) -> dict:
     return {
         "id": citation, "kind": "lines", "page": page, "text": "\n".join(i.text for i in lines),
-        "boxes": [[round(v / of, 4) for v, of in zip(i.box, size * 2, strict=True)] for i in lines],
+        "boxes": [_part(i.box, size) for i in lines],
     }  # fmt: skip

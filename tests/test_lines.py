@@ -174,7 +174,7 @@ def test_a_reviewer_accepts_it_on_the_served_page(path, monkeypatch):
     assert (accepted.status, accepted.stale_sources) == ("accepted", [])
 
 
-def test_a_word_leads_to_the_line_that_explains_it(tmp_path):
+def test_a_search_tells_which_line_explains_the_word(tmp_path):
     with pymupdf.open() as document:
         for lines in (["ACK acknowledgement ........ 2", "The ACK follows."], ["1.2 ACK acknowledgement", "DAT_O() data output"], ["ACK again"]):
             page = document.new_page()
@@ -182,9 +182,24 @@ def test_a_word_leads_to_the_line_that_explains_it(tmp_path):
                 page.insert_text((72, 100 + 20 * i), text)
         document.save(tmp_path / "terms.pdf")
     lines = Lines(source_of(tmp_path / "terms.pdf", [3]))
-    terms = lines.terms({"rule": "DAT_O holds until ACK or NACK.", "monitor": ["ACK"]})
-    assert {word: found["id"] for word, found in terms.items()} == {"ACK": "p2-1", "DAT_O": "p2-2"}
-    assert terms["ACK"]["page"] == 2 and terms["ACK"]["boxes"]
+    assert [(hit["id"], hit["explains"]) for hit in lines.find("ACK")] == [
+        ("p1-1", False), ("p1-2", False), ("p2-1", True), ("p3-1", True),
+    ]  # fmt: skip
+    assert [(hit["id"], hit["explains"]) for hit in lines.find("DAT_O")] == [("p2-2", True)]
+
+
+def test_text_is_found_as_it_is_written(tmp_path):
+    with pymupdf.open() as document:
+        for text in ("The node is bus-off.", "Bus-off again, bus-off.", "You can use CAN."):
+            document.new_page().insert_text((72, 100), text)
+        document.save(tmp_path / "find.pdf")
+    lines = Lines(source_of(tmp_path / "find.pdf", [1]))
+    pages = {query: [hit["page"] for hit in lines.find(query)] for query in ("bus-off", "Bus-off", "bus off", "node is bus", " ")}
+    assert pages == {"bus-off": [1, 2], "Bus-off": [2], "bus off": [], "node is bus": [1], " ": []}
+    assert [len(lines.find(query)[0]["boxes"]) for query in ("can", "CAN")] == [2, 1]
+    ((x0, _, x1, _),) = lines.find("bus-off")[0]["boxes"]  # only the words, near where the font puts them
+    begin = 72 + pymupdf.get_text_length("The node is ", fontsize=11)
+    assert abs(x0 * 595 - begin) < 2 and abs(x1 * 595 - begin - pymupdf.get_text_length("bus-off", fontsize=11)) < 2
 
 
 def test_another_pdf_is_refused(path, capsys):

@@ -14,7 +14,7 @@ from collections.abc import Callable
 from functools import lru_cache, partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import urlparse
+from urllib.parse import parse_qs, urlparse
 
 from pydantic import ValidationError
 
@@ -44,7 +44,7 @@ class _LiveState:
     def __init__(self, watch_paths: list[Path] | None = None) -> None:
         self.cond = threading.Condition()
         self.view: dict[str, str] = {}
-        """The tab and key of the card last looked at, and the citation or word opened from it."""
+        """The tab and key of the card last looked at, the citation open beside it, and what was searched for."""
         self.version: int = 0
         self.closed: bool = False
         self._watch_paths = list(watch_paths or [])
@@ -109,6 +109,7 @@ class _ReviewHandler(SimpleHTTPRequestHandler):
         state: _LiveState,
         pdf: Path | None = None,
         reload_cards: Callable[[], dict[str, list[dict]]] | None = None,
+        find: Callable[[str], list[dict]] | None = None,
         **kwargs,
     ):
         self.tabs = tabs
@@ -116,6 +117,7 @@ class _ReviewHandler(SimpleHTTPRequestHandler):
         self.state = state
         self.pdf = pdf
         self.reload_cards = reload_cards
+        self.find = find
         super().__init__(*args, **kwargs)
 
     def _tab(self) -> ReviewTab | None:
@@ -177,6 +179,9 @@ class _ReviewHandler(SimpleHTTPRequestHandler):
             self._serve_sse()
         elif path == "/api/view":
             self._reply(200, json.dumps(self.state.view), "application/json")
+        elif path == "/api/find" and self.find is not None:
+            query = parse_qs(parsed.query).get("q", [""])[0]
+            self._reply(200, json.dumps(self.find(query)), "application/json")
         elif path == "/spec.pdf" and self.pdf is not None and self.pdf.exists():
             self._reply_bytes(200, self.pdf.read_bytes(), "application/pdf", cache="private, max-age=300")
         elif (match := _PAGE_API.match(path)) and self.pdf is not None and self.pdf.exists():
@@ -264,6 +269,7 @@ def make_server(
     pdf: Path | None = None,
     reload_cards: Callable[[], dict[str, list[dict]]] | None = None,
     watch_paths: list[Path] | None = None,
+    find: Callable[[str], list[dict]] | None = None,
 ) -> ThreadingHTTPServer:
     """A server for ``root`` that records verdicts and coordinates live agent review."""
     state = _LiveState(watch_paths=watch_paths)
@@ -275,5 +281,6 @@ def make_server(
         state=state,
         pdf=pdf,
         reload_cards=reload_cards,
+        find=find,
     )
     return _ReviewServer((host, port), handler, state=state)

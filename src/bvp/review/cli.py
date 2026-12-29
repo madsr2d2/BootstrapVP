@@ -196,9 +196,8 @@ def show_main(argv: list[str] | None = None) -> int:
         print("\n".join(_describe(card)))
         if citation := view.get("citation"):
             print(f"Open beside it: [{citation}]")
-        if word := view.get("word"):
-            found = card.get("terms", {}).get(word, {})
-            print(f"Word tapped last: {word}, shown at [{found.get('id')}]: {found.get('text')}")
+        if found := view.get("found"):
+            print(f"Searched the PDF for {view.get('find')!r}, stopped at {found}")
     if unfinished := _unfinished(cards.get("questions") or []):
         print("Still to do for the recorded answers:")
         print("\n".join(unfinished))
@@ -207,7 +206,8 @@ def show_main(argv: list[str] | None = None) -> int:
 
 
 def _serve(
-    args: argparse.Namespace, tabs: list[ReviewTab], build_cards: Callable[[], dict[str, list[dict]]], watch: list[Path]
+    args: argparse.Namespace, tabs: list[ReviewTab], build_cards: Callable[[], dict[str, list[dict]]], watch: list[Path],
+    find: Callable[[str], list[dict]] | None = None,
 ) -> None:
     from bvp.review.server import make_server
 
@@ -219,6 +219,7 @@ def _serve(
         pdf=args.pdf,
         reload_cards=build_cards,
         watch_paths=watch,
+        find=find,
     )
     print("Serving (Ctrl-C to stop). Open one of:")
     for address in addresses(args.host):
@@ -260,20 +261,17 @@ def _review_lines(args: argparse.Namespace, source: Source) -> int:
     def build_cards() -> dict[str, list[dict]]:
         given = (args.requirements, args.pdf, args.chunks, args.conversion)
         index = lines.cards(read_requirements(args.requirements))
-        cards = {
+        return {
             "requirements": requirement_cards(*given, cites_index=index),
             "questions": question_cards(*given, cites_index=index),
         }
-        for card in (*cards["requirements"], *cards["questions"]):
-            card["terms"] = lines.terms(card)
-        return cards
 
     cards = build_cards()
-    page = write_review_page(args.out, cards, gate={"total_pages": lines.page_count})
+    page = write_review_page(args.out, cards, gate={"total_pages": lines.page_count, "find": True})
     print(f"{len(cards['requirements'])} Requirements, {len(cards['questions'])} questions from {args.requirements}.")
     print(f"Review page: {page.resolve()}")
     if args.serve:
-        _serve(args, tabs, build_cards, [args.requirements])
+        _serve(args, tabs, build_cards, [args.requirements], lines.find)
     return 0
 
 

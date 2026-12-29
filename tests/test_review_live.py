@@ -250,7 +250,7 @@ def test_the_agent_sees_what_is_on_screen_and_its_edit_updates_the_page(tmp_path
     try:
         show = ["show", "--port", str(port)]
         assert review_main(show) == 0 and "Nothing is on screen" in capsys.readouterr().out
-        status, _ = _post_json(f"{base}/api/view", {"tab": "requirements", "key": "R1", "citation": "6.2-1", "word": ""})
+        status, _ = _post_json(f"{base}/api/view", {"tab": "requirements", "key": "R1", "citation": "6.2-1"})
         assert status == 200
         assert review_main(show) == 0
         printed = capsys.readouterr().out
