@@ -1,6 +1,6 @@
-"""``bvp review``: serve the page on which a human reviews the Requirements, beside the PDF.
+"""bvp review: serve the page on which a human reviews the Requirements, beside the PDF.
 
-``bvp review show`` prints what the reviewer has on screen, and ``bvp review update`` changes the
+bvp review show prints what the reviewer has on screen, and bvp review update changes the
 Requirements; both are for the agent.
 """
 
@@ -74,8 +74,8 @@ def _unfinished(questions: list[dict]) -> list[str]:
 def show(argv: list[str]) -> int:
     """Print what the reviewer has on screen, and what is still to check for the recorded answers."""
     parser = argparse.ArgumentParser(prog="bvp review show", description=show.__doc__)
-    parser.add_argument("--host", default="127.0.0.1")
-    parser.add_argument("--port", type=int, default=8765)
+    parser.add_argument("--host", default="127.0.0.1", help="where the page is served (default: %(default)s)")
+    parser.add_argument("--port", type=int, default=8765, help="the port of the page (default: %(default)s)")
     args = parser.parse_args(argv)
     base = f"http://{args.host}:{args.port}"
 
@@ -118,7 +118,7 @@ def main(argv: list[str]) -> int:
     )
     parser.add_argument("--requirements", type=Path, default=ws.requirements, help="the file to review (default: %(default)s)")
     parser.add_argument("--host", default="0.0.0.0", help="the address to listen on (default: all of them)")
-    parser.add_argument("--port", type=int, default=8765)
+    parser.add_argument("--port", type=int, default=8765, help="the port of the page (default: %(default)s)")
     args = parser.parse_args(argv)
     try:
         file = read_requirements(args.requirements)

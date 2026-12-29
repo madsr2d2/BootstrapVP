@@ -27,7 +27,7 @@ def say(message: str, *, error: bool = False) -> None:
 
 HARNESS = os.environ.get("BVP_HARNESS", "claude")
 DEFAULT_MODELS: dict[str, str] = {
-    "claude": "claude-opus-5-5",
+    "claude": "claude-opus-5-6",
     "agy": "gemini-4-neon-medium",
     "gemini": "auto",
     "opencode": "deepseek/deepseek-flash",
@@ -404,7 +404,8 @@ def add_model_arguments(parser: argparse.ArgumentParser) -> None:
         "--harness", default=HARNESS,
         help=f"agent harness: {', '.join(DEFAULT_MODELS)}, or a custom shell command (default: %(default)s)",
     )  # fmt: skip
-    parser.add_argument("--model", default=None, help="model ID (defaults to the harness's default)")
+    defaults = ", ".join(f"{model} for {harness}" for harness, model in DEFAULT_MODELS.items())
+    parser.add_argument("--model", default=None, help=f"model ID (default: $BVP_MODEL if set, else {defaults})")
     parser.add_argument(
         "--step-model", action="append", metavar="STEP=MODEL",
         help=f"override the model for one step of {', '.join(ROOM)} (repeatable)",

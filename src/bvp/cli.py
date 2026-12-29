@@ -18,14 +18,14 @@ From a Specification PDF to reviewed Requirements:
   2. bvp review                    # serves the page to review them on
   3. bvp review update freeze      # makes the IDs final, once all are reviewed
 
-Run ``bvp <command> --help`` for its options.
+Run bvp <command> --help for its options.
 """
 
 
 def status(argv: list[str]) -> int:
     """Show how far the review is, and what comes next."""
     parser = argparse.ArgumentParser(prog="bvp status", description=status.__doc__)
-    parser.add_argument("--requirements", type=Path, default=resolve_workspace().requirements)
+    parser.add_argument("--requirements", type=Path, default=resolve_workspace().requirements, help="the file under review (default: %(default)s)")
     path = parser.parse_args(argv).requirements
     try:
         file = read_requirements(path)

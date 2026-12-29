@@ -1,11 +1,14 @@
-"""``bvp draft``: a Specification PDF to Requirements that cite its lines.
+"""bvp draft: a Specification PDF to Requirements that cite its lines.
 
     bvp draft standard.pdf --scope "Clauses 5 to 8 and Annex A" --pages 14-85 --cap 900000
 
 A model reads the pages in one go and writes the Requirements. Code checks that what they cite
 exists, and that every line with a binding word is cited or explained. A fresh model compares
 each Requirement with the text, and a repair settles what either finds.
-Everything written is licensed text and stays local (ADR 0001); only counts are printed.
+
+Every reply is kept. At the cap it stops with exit code 3 and writes what it has: the same
+command with a higher --cap goes on from there, with another --requirements if that file was
+written. What it writes holds text of the standard, so keep it local if that is licensed.
 """
 
 from __future__ import annotations
@@ -400,9 +403,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--scope", default="All of it.", help="what to derive Requirements from, in your own words")
     parser.add_argument("--pages", help="the pages to read, as 14-85,90 (default: all)")
     parser.add_argument("--binding", default=BINDING, help="words that may bind, in capitals or not (default: %(default)s)")
-    parser.add_argument("--cap", type=int, required=True, help="tokens it may take in all")
-    parser.add_argument("--out", type=Path, default=ws.draft, help="where the model's replies and the report go")
-    parser.add_argument("--requirements", type=Path, default=ws.requirements, help="the file to review; it must not exist yet")
+    parser.add_argument("--cap", type=int, required=True, help="tokens it may take in all, those of kept replies included")
+    parser.add_argument("--out", type=Path, default=ws.draft, help="where the model's replies and the report go (default: %(default)s)")
+    parser.add_argument("--requirements", type=Path, default=ws.requirements, help="the file to review; it must not exist yet (default: %(default)s)")
     add_model_arguments(parser)
     args = parse_model_arguments(parser, argv)
 

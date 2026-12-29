@@ -30,6 +30,7 @@ from bvp.requirements import (
 )
 
 _FIELDS = frozenset({"name", "rule", "strength", "signals", "check", "coverage", "from"})
+_TOLD = "name, rule (with its citations), strength, signals, check, coverage"
 _PROTECTED = frozenset({"id", "pages", "status", "rejection_reason", "scope", "scope_reason"})
 
 
@@ -534,24 +535,24 @@ def freeze(path: Path) -> int:
 def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(prog="bvp review update", description="Change the Requirements under review, checked.")
     given = argparse.ArgumentParser(add_help=False)
-    given.add_argument("--requirements", type=Path, default=resolve_workspace().requirements)
+    given.add_argument("--requirements", type=Path, default=resolve_workspace().requirements, help="the file under review (default: %(default)s)")
     edit = argparse.ArgumentParser(add_help=False, parents=[given])
     edit.add_argument("--for-question", type=int, metavar="N", help="number of the answered question this edit follows from")
     sub = parser.add_subparsers(dest="kind", required=True)
 
     p_req = sub.add_parser("requirement", parents=[edit], help="change or reject one Requirement")
     p_req.add_argument("id", help="Requirement ID, as R14")
-    p_req.add_argument("--json", help="JSON object of the fields to change, or '-' for stdin")
+    p_req.add_argument("--json", help=f"JSON object of the fields to change, or '-' for stdin; fields: {_TOLD}")
     p_req.add_argument("--reject", action="store_true", help="reject this Requirement for good")
     p_req.add_argument("--reason", default="", help="required with --reject")
 
     p_add = sub.add_parser("add", parents=[edit], help="add a Requirement")
-    p_add.add_argument("--json", required=True, help="JSON object of its fields, or '-' for stdin")
+    p_add.add_argument("--json", required=True, help=f"JSON object, or '-' for stdin, of its fields: {_TOLD}")
 
     p_merge = sub.add_parser("merge", parents=[edit], help="merge Requirements into one of them")
     p_merge.add_argument("keep_id", help="the one to keep")
     p_merge.add_argument("drop_ids", nargs="+", help="those that go into it")
-    p_merge.add_argument("--json", default="{}", help="JSON object of the merged fields, or '-' for stdin")
+    p_merge.add_argument("--json", default="{}", help=f"JSON object of the merged fields, or '-' for stdin; fields: {_TOLD}")
 
     p_del = sub.add_parser("delete", parents=[edit], help="delete a Requirement")
     p_del.add_argument("id", help="Requirement ID")
