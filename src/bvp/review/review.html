@@ -1435,7 +1435,7 @@ const REQUIREMENTS = {
       statement.push(row("Allowed", permsHtml));
     }
     const stale = (card.stale_sources || []).length ? `<div class="gate-banner">⚠ Cited source changed since this Requirement was derived: ${card.stale_sources.map(escapeHtml).join(", ")}. Check the cited passage and re-review.</div>` : "";
-    return cardHtml(card, escapeHtml(card.id), escapeHtml(card.name), notes, `${stale}${statement.join("")}${rows.join("")}<div class="fields"><div><h3 class="how">How to check it</h3><span class="hint">Suggested by the agent, not from the standard</span></div>${checks.join("")}</div>`);
+    return cardHtml(card, escapeHtml(card.id), escapeHtml(card.name), notes, `${stale}${statement.join("")}${rows.join("")}<div class="fields"><h3 class="how">How to check it</h3>${checks.join("")}</div>`);
   },
   bind(card) {
     bindPdfPane(card, () => render());
