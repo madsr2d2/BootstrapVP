@@ -139,29 +139,19 @@
   .spec-row + .spec-row { border-top: 1px solid #eaeef2; }
   .spec-row dt { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin-bottom: 4px; }
   .spec-row dd { margin: 0; min-width: 0; color: #1f2328; }
-  .spec-tags { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
   .aff-list { display: grid; gap: 6px; }
   .aff-mark { justify-self: start; font-size: 13px; padding: 3px 10px; border-radius: 6px; border: 1px solid var(--line); background: #f6f8fa; cursor: pointer; }
   .status-switches { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
-  .accept-toggle { display: inline-flex; align-items: center; gap: 7px; font-size: 13px; font-weight: 500; padding: 3px 10px 3px 6px; border-radius: 6px; border: 1px solid var(--line); background: #f6f8fa; color: var(--muted); cursor: pointer; }
-  .accept-toggle:hover { border-color: #1f2328; color: #1f2328; }
-  .accept-toggle .track { position: relative; width: 28px; height: 16px; border-radius: 999px; background: #8c959f; transition: background .15s; }
-  .accept-toggle .track::after { content: ""; position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 50%; background: #fff; transition: left .15s; }
-  .accept-toggle.on { color: #1f2328; background: #fff; }
-  .accept-toggle.on .track { background: var(--ok); }
-  .accept-toggle.on .track::after { left: 14px; }
+  .toggle { display: inline-flex; align-items: center; gap: 7px; font-size: 13px; font-weight: 500; padding: 3px 10px 3px 6px; border-radius: 6px; border: 1px solid var(--line); background: #f6f8fa; color: var(--muted); cursor: pointer; }
+  .toggle:hover { border-color: #1f2328; color: #1f2328; }
+  .toggle .track { position: relative; width: 28px; height: 16px; border-radius: 999px; background: #8c959f; transition: background .15s; }
+  .toggle .track::after { content: ""; position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 50%; background: #fff; transition: left .15s; }
+  .toggle.on { color: #1f2328; background: #fff; }
+  .toggle.on .track { background: var(--ok); }
+  .toggle.on .track::after { left: 14px; }
   .tag-chip { font-size: 12px; font-weight: 500; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--line); background: #f6f8fa; color: #1f2328; }
   .spec-list { margin: 0; padding-left: 20px; }
   .spec-list li + li { margin-top: 3px; }
-  .wb-sub { margin-top: 6px; padding-top: 6px; border-top: 1px dashed var(--line); }
-  .wb-tag { display: inline-block; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); background: #eaeef2; padding: 1px 6px; border-radius: 4px; margin-right: 6px; vertical-align: middle; }
-  .scope-toggle { display: inline-flex; align-items: center; gap: 7px; font-size: 13px; font-weight: 500; padding: 3px 10px 3px 6px; border-radius: 6px; border: 1px solid var(--line); background: #fff; color: #1f2328; cursor: pointer; }
-  .scope-toggle:hover { border-color: #1f2328; background: #f6f8fa; }
-  .scope-toggle .track { position: relative; width: 28px; height: 16px; border-radius: 999px; background: var(--ok); transition: background .15s; }
-  .scope-toggle .track::after { content: ""; position: absolute; top: 2px; left: 14px; width: 12px; height: 12px; border-radius: 50%; background: #fff; transition: left .15s; }
-  .scope-toggle.oos { color: var(--muted); background: #f6f8fa; }
-  .scope-toggle.oos .track { background: #8c959f; }
-  .scope-toggle.oos .track::after { left: 2px; }
   .cite-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; margin-top: 6px; }
   .cite-item { text-align: left; width: 100%; min-width: 0; max-width: 100%; overflow: hidden; padding: 8px 10px; border: 1px solid var(--line); border-left: 3px solid var(--line); border-radius: 6px; background: #fff; cursor: pointer; font: 14px/1.45 system-ui, sans-serif; color: var(--ink); }
   .cite-item:hover { border-color: var(--edit); background: #f6f8fa; }
@@ -1300,14 +1290,11 @@ const REQUIREMENTS = {
     const listHtml = (items) => items.length === 1
       ? escapeHtml(items[0])
       : `<ul class="spec-list">${items.map((x) => `<li>${escapeHtml(x)}</li>`).join("")}</ul>`;
-    const strengthLabel = { SHALL: "Mandatory", SHOULD: "Recommended", MAY: "Optional" }[card.strength] || card.strength;
-    const monitorItems = Array.isArray(card.monitor) ? card.monitor : [card.monitor];
-    const monitorHtml = listHtml(monitorItems)
-      + (card.white_box_signals.length
-        ? `<div class="wb-sub"><span class="wb-tag">White-box</span>${listHtml(card.white_box_signals)}</div>`
-        : "");
+    const strength = { SHALL: "", SHOULD: "Recommended", MAY: "Optional" }[card.strength];
+    const monitor = Array.isArray(card.monitor) ? card.monitor : [card.monitor];
+    const signals = [["Black-box signals", monitor], ["White-box signals", card.white_box_signals]];
     const rows = [
-      row("Monitor", monitorHtml),
+      ...signals.filter(([, names]) => names.length).map(([label, names]) => row(label, listHtml(names))),
       row("Trigger", escapeHtml(card.trigger)),
     ];
     if (card.coverage.length) rows.push(row("Coverage", listHtml(card.coverage)));
@@ -1322,19 +1309,14 @@ const REQUIREMENTS = {
     const unverifiedN = card.citations.filter((c) => !sourceVerified(c)).length;
     if (unverifiedN) statusWarnings.push(`<span class="pill unreviewed">${unverifiedN} source${unverifiedN > 1 ? "s" : ""} to verify</span>`);
     const statusHtml = `<div class="status-switches">
-      <button type="button" id="toggle-accept" class="accept-toggle ${isAccepted ? "on" : ""}" role="switch" aria-checked="${isAccepted}" title="Toggle accepted verdict"><span class="track"></span>${isAccepted ? "Accepted" : "Needs review"}</button>
-      <button type="button" id="toggle-scope" class="scope-toggle ${isOut ? "oos" : ""}" role="switch" aria-checked="${!isOut}" title="Toggle verification scope"><span class="track"></span>${isOut ? "Out of scope" : "In scope"}</button>
+      <button type="button" id="toggle-accept" class="toggle ${isAccepted ? "on" : ""}" role="switch" aria-checked="${isAccepted}"><span class="track"></span>Accept</button>
+      <button type="button" id="toggle-scope" class="toggle ${isOut ? "" : "on"}" role="switch" aria-checked="${!isOut}"><span class="track"></span>In scope</button>
+      ${strength ? `<span class="tag-chip">${strength}</span>` : ""}
       ${statusWarnings.join("")}
     </div>`;
-    const tagChips = [
-      `<span class="tag-chip">${escapeHtml(strengthLabel)}</span>`,
-      `<span class="tag-chip">${card.black_box ? "Black box" : "White box"}</span>`,
-    ];
     const reqRows = [
-      row("ID", `<code>${escapeHtml(card.id)}</code>`),
       row("Description", `<strong>${escapeHtml(card.name)}</strong>`),
       row("Status", statusHtml),
-      row("Tags", `<div class="spec-tags">${tagChips.join("")}</div>`),
       row("Statement", citedTextHtml(card.rule, card.citations)),
     ];
     if ((card.questions || []).length) reqRows.push(row("Rests on", `<div class="cite-list">${card.questions.map((q) => {
@@ -1360,7 +1342,7 @@ const REQUIREMENTS = {
       }).join("")}</ul>`;
       reqRows.push(row("Allowed", permsHtml));
     }
-    const reqRight = `<span class="drawer-right"><span class="truncate">${escapeHtml(card.name)}</span></span>`;
+    const reqRight = drawerState.req ? "" : `<span class="drawer-right"><span class="truncate">${escapeHtml(card.name)}</span></span>`;
     const reqDrawer = `<div class="drawer">
       <button type="button" id="toggle-req" class="drawer-head ${drawerState.req ? "open" : ""}" aria-expanded="${drawerState.req}">
         <span class="chev">▸</span><span>Requirement ${escapeHtml(card.id)}</span>${reqRight}
@@ -1456,11 +1438,13 @@ const openAffected = (card) => (card.affected || []).filter((a) => a.outcome ===
 function affectedHtml(card, answer) {
   const affected = card.affected || [];
   const left = openAffected(card).length;
+  // The agent wrote them by its own answer: they need no word each until the user changes it.
+  const settled = card.as_decided && !left;
   const words = { updated: "updated", not_affected: "not affected", open: answer ? "not checked yet" : "may be affected" };
   const rows = ["updated", "open", "not_affected"].flatMap((o) => affected.filter((a) => a.outcome === o)).map((a) => {
     const pill = { open: "unreviewed", updated: "verified" }[a.outcome] || "";
     return `<button type="button" class="cite-item ${a.outcome === "open" ? "unverified" : ""}" data-req="${escapeHtml(a.id)}" title="Open this Requirement">
-      <div class="cite-head">${escapeHtml(a.id)} · ${escapeHtml(a.name)}<span class="pill ${pill}">${words[a.outcome]}</span></div>
+      <div class="cite-head">${escapeHtml(a.id)} · ${escapeHtml(a.name)}${settled ? "" : `<span class="pill ${pill}">${words[a.outcome]}</span>`}</div>
       ${a.reason ? `<div class="cite-text">${escapeHtml(a.reason)}</div>` : ""}
     </button>`;
   }).join("");
@@ -1469,16 +1453,14 @@ function affectedHtml(card, answer) {
   let hint;
   if (!affected.length) hint = "No Requirement cites the same passages.";
   else if (!answer) hint = "These cite the same passages. The agent checks them once the answer is agreed.";
-  else if (card.as_decided && !left) hint = "Written by this answer. If you agree, nothing has to change.";
+  else if (settled) hint = "";
   else if (left) hint = `The agent has checked ${affected.length - left} of ${affected.length}.`;
   else hint = `All checked: ${affected.filter((a) => a.outcome === "updated").length} updated, ${affected.filter((a) => a.outcome === "not_affected").length} not affected.`;
-  if (answer && !card.as_decided) hint += searched.length
-    ? ` Searched all requirements for: ${searched.map((t) => `“${escapeHtml(t)}”`).join(", ")}.`
-    : " Not searched by topic yet.";
+  if (answer && !card.as_decided && !searched.length) hint += " Not searched by topic yet.";
   const run = answer && tab.served && (!card.as_decided || left)
     ? `<button type="button" id="apply-answer" class="aff-mark" ${busy ? "disabled" : ""}>${busy ? "Agent is checking…" : left || !searched.length ? "Have the agent check and update" : "Have the agent check again"}</button>`
     : "";
-  return `<div class="aff-list"><span class="hint">${hint}</span>${run}${rows ? `<div class="cite-list">${rows}</div>` : ""}</div>`;
+  return `<div class="aff-list">${hint ? `<span class="hint">${hint}</span>` : ""}${run}${rows ? `<div class="cite-list">${rows}</div>` : ""}</div>`;
 }
 
 // Put a card on screen, also when the filters hide it.
@@ -1519,13 +1501,11 @@ const QUESTIONS = {
     const canAcc = Boolean(answer.trim()) || isAccepted;
     const unverifiedN = card.citations.filter((c) => !sourceVerified(c)).length;
     const statusHtml = `<div class="status-switches">
-      ${canAcc ? `<button type="button" id="toggle-q-accept" class="accept-toggle ${isAccepted ? "on" : ""}" role="switch" aria-checked="${isAccepted}" title="Toggle accepted verdict"><span class="track"></span>${isAccepted ? "Accepted" : "Needs review"}</button>` : `<span class="hint">Discuss with agent to answer</span>`}
-      ${answer.trim() ? `<span class="tag-chip">${card.as_decided ? "Answered by agent" : "Answered with you"}</span>` : ""}
+      ${canAcc ? `<button type="button" id="toggle-q-accept" class="toggle ${isAccepted ? "on" : ""}" role="switch" aria-checked="${isAccepted}"><span class="track"></span>Accept</button>` : `<span class="hint">Discuss with agent to answer</span>`}
       ${unverifiedN ? `<span class="pill unreviewed">${unverifiedN} source${unverifiedN > 1 ? "s" : ""} to verify</span>` : ""}
       ${answer.trim() && openAffected(card).length ? `<span class="pill unreviewed">${openAffected(card).length} to check by agent</span>` : ""}
     </div>`;
     const qRows = [
-      row("ID", `<code>Q${card.index}</code>`),
       row("Status", statusHtml),
       row("Question", formatRuleHtml(card.question)),
     ];
@@ -1536,7 +1516,7 @@ const QUESTIONS = {
     qRows.push(row("Affects", affectedHtml(card, answer.trim())));
     const qDrawer = `<div class="drawer">
       <button type="button" id="toggle-req" class="drawer-head ${drawerState.req ? "open" : ""}" aria-expanded="${drawerState.req}">
-        <span class="chev">▸</span><span>Question Q${card.index}</span><span class="drawer-right"><span class="truncate">${escapeHtml(card.question)}</span></span>
+        <span class="chev">▸</span><span>Question Q${card.index}</span>${drawerState.req ? "" : `<span class="drawer-right"><span class="truncate">${escapeHtml(card.question)}</span></span>`}
       </button>
       ${drawerState.req ? `<div class="drawer-body"><dl class="spec-dl">${qRows.join("")}</dl></div>` : ""}
     </div>`;
