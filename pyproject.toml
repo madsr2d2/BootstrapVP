@@ -6,7 +6,7 @@ authors = [{ name = "madsr2d2" }]
 requires-python = ">=3.12,<3.13"
 dependencies = [
     "pydantic>=2.7",
-    "pymupdf>=1.24",
+    "pymupdf>=1.24,<2",  # 2.x brings in onnxruntime, numpy and more, for features not used here
 ]
 
 [project.scripts]
