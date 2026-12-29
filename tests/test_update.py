@@ -71,6 +71,8 @@ def test_the_marks_in_the_rules_say_what_rests_on_a_question(path):
         set_question(path, index=2, data={"requirements": ["R1"]})
     with pytest.raises(ValueError, match="out of range"):
         update_requirement(path, "R1", patch={"rule": "It closes [p1-2]. So it is [decided Q9]."})
+    with pytest.raises(ValueError, match="names no question"):
+        update_requirement(path, "R1", patch={"rule": "It closes [p1-2]. So it is [decided A2]."})
     set_question(path, index=1)  # removes it, and the other is now the first
     assert read_requirements(path).requirement[1].rule == "It locks [p1-3]. So it is [decided Q1]."
     _, warnings = update_requirement(path, "R2", patch={"rule": "It locks [p1-3]."})

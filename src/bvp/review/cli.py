@@ -17,14 +17,16 @@ from bvp.lines import Lines
 from bvp.paths import resolve_workspace
 from bvp.requirements import read_requirements
 from bvp.review import update
-from bvp.review.server import make_server
+from bvp.review.server import LOCAL_NAME, make_server
 
 
 def addresses(host: str) -> list[str]:
     """Where a server that listens on ``host`` can be opened: this machine, its network, Tailscale."""
+    if host == "127.0.0.1":
+        return [LOCAL_NAME, host]
     if host != "0.0.0.0":
         return [host]
-    found = ["127.0.0.1"]
+    found = [LOCAL_NAME, "127.0.0.1"]
     for towards in ("192.0.2.1", "100.100.100.100"):  # any outside address, and Tailscale's own
         with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
             try:

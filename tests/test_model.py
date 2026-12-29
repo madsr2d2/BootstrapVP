@@ -6,7 +6,7 @@ import sys
 from fake_claude import faithful
 from test_draft import GOOD
 
-from bvp.model import _extract_json
+from bvp.model import Model, _extract_json
 
 
 def test_a_reply_that_is_only_a_piece_of_the_answer_stops_the_run(drafting):
@@ -20,6 +20,12 @@ def test_a_reply_that_is_only_a_piece_of_the_answer_stops_the_run(drafting):
 def test_json_is_found_between_prose_fences_and_braces():
     assert _extract_json('Here is the answer:\n```json\n{"a": 1}\n```\nNote: {not json}') == {"a": 1}
     assert _extract_json('{"a": 1, "b": {"c": 2}} trailing note with } brace') == {"a": 1, "b": {"c": 2}}
+
+
+def test_a_custom_command_may_hold_braces(tmp_path):
+    code = "import json, sys; print(json.dumps({'result': sys.argv[1]}))"
+    harness = f'{sys.executable} -c "{code}" {{model}}'
+    assert Model(tmp_path, 1, "m", harness)._call_command("", "", [], "big")["result"] == "big"
 
 
 def test_custom_command_harness_passes_prompt_and_image_paths(drafting):

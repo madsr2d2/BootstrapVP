@@ -9,6 +9,7 @@ import pymupdf
 import pytest
 from fake_claude import faithful, repair, requirement
 
+from bvp.draft import _pages
 from bvp.lines import cited
 from bvp.model import PROMPTS
 from bvp.requirements import read_requirements
@@ -212,6 +213,16 @@ def test_only_the_pages_asked_for_are_read(drafting):
     assert drafting.run(more=("--cap", "1", "--pages", "3")).returncode == 2
 
 
+def test_pages_that_name_none_are_refused_and_not_dropped():
+    assert _pages("3, 5 - 6,5", 9) == [3, 5, 6]
+    for wrong in ("4-", "-4", "6-5,3", "", "3,", "x"):
+        with pytest.raises(ValueError, match="names no pages"):
+            _pages(wrong, 9)
+    for outside in ("0", "8-10"):
+        with pytest.raises(ValueError, match="1 to 9"):
+            _pages(outside, 9)
+
+
 def test_a_pdf_without_text_is_refused(drafting):
     scan = pymupdf.open()
     scan.new_page().draw_rect((10, 10, 90, 90))
@@ -329,6 +340,13 @@ def test_new_assumptions_without_an_id_are_all_kept(drafting):
     new = [{"question": f"Which {n}?", "assumption": n, "alternative": "None.", "why": "Open [p1-2]."} for n in ("one", "two")]
     drafting.run(GOOD, FOUND, repair(assumptions=new), repair())
     assert [(a["id"], a["assumption"]) for a in drafting.answer()["assumptions"]] == [("A1", "one"), ("A2", "two")]
+
+
+def test_an_assumption_given_and_removed_in_one_reply_is_gone(drafting):
+    new = {"id": "A1", "question": "Which?", "assumption": "One.", "alternative": "None.", "why": "Open [p1-2]."}
+    done = drafting.run(GOOD, FOUND, repair(assumptions=[new], removed_assumptions=["A1"]), repair())
+    assert done.returncode == 0, done.stderr
+    assert drafting.answer()["assumptions"] == []
 
 
 def test_two_questions_with_the_same_words_can_be_told_apart(drafting):

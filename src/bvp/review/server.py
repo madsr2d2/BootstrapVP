@@ -7,9 +7,10 @@ network.
 
 from __future__ import annotations
 
+import ipaddress
 import json
 import re
-import threading
+import select
 from functools import partial
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from importlib.resources import files
@@ -25,33 +26,38 @@ from bvp.review.verdicts import QuestionVerdict, Refused, RequirementVerdict, ju
 
 _PAGE = re.compile(r"/api/page/([1-9]\d*)\.png")
 _MAX_BODY = 256 * 1024
+LOCAL_NAME = "bootstrapvp.localhost"
+"""Browsers take any name under ``localhost`` as this machine, so this one needs no setup."""
+_NAMES = frozenset({"localhost", LOCAL_NAME, "bootstrapvp", "bootstrapvp.local"})
+"""The names the page opens at, beside any IP address and the one given as ``--host``. Another name may be that
+of a web site that points it here, to read the text through the reviewer's browser (DNS rebinding)."""
 
 
-class _State:
-    """What the reviewer has on screen, and whether the server is closing."""
-
-    def __init__(self) -> None:
-        self.view: dict[str, str] = {}
-        """The tab and key of the card last looked at, the citation open beside it, and what was searched for."""
-        self.closed = threading.Event()
-
-
-class _Server(ThreadingHTTPServer):
-    daemon_threads = True
-
-    def __init__(self, address: tuple[str, int], handler, state: _State) -> None:
-        self.state = state
-        super().__init__(address, handler)
-
-    def shutdown(self) -> None:
-        self.state.closed.set()
-        super().shutdown()
+def _is_known(host: str, names: frozenset[str]) -> bool:
+    """Whether a request's ``Host`` is an IP address or one of ``names``."""
+    try:
+        name = urlparse(f"//{host}").hostname or ""
+        if name in names:
+            return True
+        ipaddress.ip_address(name)
+    except ValueError:
+        return False
+    return True
 
 
 class _Handler(BaseHTTPRequestHandler):
-    def __init__(self, *args, requirements: Path, lines: Lines, state: _State, **kwargs) -> None:
-        self.requirements, self.lines, self.state = requirements, lines, state
+    def __init__(self, *args, requirements: Path, lines: Lines, view: dict[str, str], names: frozenset[str], **kwargs) -> None:
+        self.requirements, self.lines, self.view, self.names = requirements, lines, view, names
         super().__init__(*args, **kwargs)
+
+    def parse_request(self) -> bool:
+        """Refuse a request under a name that is not the page's, before it is answered."""
+        if not super().parse_request():
+            return False
+        if _is_known(self.headers.get("Host", ""), self.names):
+            return True
+        self._reply(403, f"Open the page at an IP address, localhost or {LOCAL_NAME}, or start it with --host and this name.")
+        return False
 
     def _reply(self, status: int, body: str | bytes, content_type: str = "text/plain", cache: str = "no-store") -> None:
         if isinstance(body, str):
@@ -74,12 +80,13 @@ class _Handler(BaseHTTPRequestHandler):
         self.end_headers()
         said = None
         try:
-            while not self.state.closed.is_set():
+            while True:
                 if (written := self.requirements.stat().st_mtime_ns) != said:
                     said = written
                     self.wfile.write(f"data: {written}\n\n".encode())
                     self.wfile.flush()
-                self.state.closed.wait(0.5)
+                if select.select([self.connection], [], [], 0.5)[0]:
+                    return  # the page sends nothing more, so this is its end
         except OSError:
             pass  # the page was closed
 
@@ -97,7 +104,7 @@ class _Handler(BaseHTTPRequestHandler):
         elif url.path == "/api/events":
             self._serve_events()
         elif url.path == "/api/view":
-            self._reply_json(self.state.view)
+            self._reply_json(self.view)
         elif url.path == "/api/find":
             self._reply_json(self.lines.find(parse_qs(url.query).get("q", [""])[0]))
         elif (page := _PAGE.fullmatch(url.path)) and (png := self.lines.image(int(page[1]))):
@@ -117,7 +124,7 @@ class _Handler(BaseHTTPRequestHandler):
         body = self.rfile.read(int(length))
         try:
             if self.path == "/api/view":
-                self.state.view = {name: str(value) for name, value in dict(json.loads(body)).items() if value}
+                self.view.update({name: str(value) for name, value in dict(json.loads(body)).items()})
             elif self.path == "/api/verdicts/requirements":
                 judge_requirement(self.requirements, RequirementVerdict.model_validate_json(body))
             elif self.path == "/api/verdicts/questions":
@@ -137,5 +144,6 @@ class _Handler(BaseHTTPRequestHandler):
 
 def make_server(requirements: Path, lines: Lines, host: str, port: int) -> ThreadingHTTPServer:
     """A server for the review of ``requirements``, whose citations are ``lines``."""
-    state = _State()
-    return _Server((host, port), partial(_Handler, requirements=requirements, lines=lines, state=state), state)
+    view: dict[str, str] = {}  # the card last looked at, the citation beside it, and what was searched for
+    handler = partial(_Handler, requirements=requirements, lines=lines, view=view, names=_NAMES | {host.lower()})
+    return ThreadingHTTPServer((host, port), handler)

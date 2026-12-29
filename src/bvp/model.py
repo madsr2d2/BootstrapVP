@@ -8,7 +8,6 @@ import hashlib
 import json
 import math
 import os
-import re
 import shlex
 import struct
 import subprocess
@@ -289,7 +288,7 @@ class Model:
                 "text": text,
                 "images": [{"caption": caption, "path": str(path)} for caption, path in saved],
             }
-            cmd = shlex.split(self.harness.format(model=model))
+            cmd = shlex.split(self.harness.replace("{model}", model))
             done = subprocess.run(cmd, input=json.dumps(request), capture_output=True, text=True, check=False, cwd=tmp)
         if done.returncode != 0:
             raise Stopped(f"the model call failed (exit {done.returncode}): {done.stderr.strip()[-500:]}")
@@ -327,37 +326,22 @@ def _prompt_with_figures(
 
 
 def _extract_json(text: str) -> dict:
-    """Extract a JSON object from model output, tolerating prose or fenced blocks around it."""
-    stripped = text.strip()
-    if not stripped:
-        raise ValueError("empty response")
-    try:
-        parsed = json.loads(stripped)
-        if isinstance(parsed, dict):
-            return parsed
-    except ValueError:
-        pass
-    for block in re.findall(r"```(?:json)?\s*\n(.*?)```", stripped, re.DOTALL):
-        try:
-            parsed = json.loads(block.strip())
-            if isinstance(parsed, dict):
-                return parsed
-        except ValueError:
-            continue
+    """The largest JSON object in a model's output, which may have prose or a fence around it."""
     decoder = json.JSONDecoder()
-    best: tuple[int, dict] | None = None
-    pos = stripped.find("{")
+    size, best = 0, None
+    pos = text.find("{")
     while pos != -1:
         try:
-            parsed, end = decoder.raw_decode(stripped, pos)
-            if isinstance(parsed, dict) and (best is None or end - pos > best[0]):
-                best = (end - pos, parsed)
+            parsed, end = decoder.raw_decode(text, pos)
         except ValueError:
-            pass
-        pos = stripped.find("{", pos + 1)
-    if best is not None:
-        return best[1]
-    raise ValueError("no JSON object found in response")
+            end = pos + 1
+        else:
+            if end - pos > size:
+                size, best = end - pos, parsed
+        pos = text.find("{", end)
+    if best is None:
+        raise ValueError("no JSON object found in response")
+    return best
 
 
 def _image_tokens(png: bytes) -> int:

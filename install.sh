@@ -37,7 +37,7 @@ need_cmd uv
 # 2. Clone or update BootstrapVP checkout.
 if [ -d "$BVP_HOME/.git" ]; then
     info "Updating BootstrapVP in $BVP_HOME ($REF)..."
-    git -C "$BVP_HOME" fetch --quiet origin "$REF"
+    git -C "$BVP_HOME" fetch --quiet --tags origin "$REF"
     git -C "$BVP_HOME" checkout --quiet "$REF"
     git -C "$BVP_HOME" pull --ff-only --quiet origin "$REF" || warn "Could not fast-forward $BVP_HOME; using local checkout."
 else

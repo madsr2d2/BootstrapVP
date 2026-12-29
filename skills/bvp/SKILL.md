@@ -11,7 +11,7 @@ Licensed text, and all that is worded from it, stays in the folders git ignores.
 
 ## The page is for deciding, this chat for the rest
 
-Start `bvp review` in the background and give the user one of the addresses it prints; those besides 127.0.0.1 open on a phone too. The user accepts cards and sets their scope there, and writes to you about everything else. Only the user accepts.
+Start `bvp review` in the background and give the user one of the addresses it prints; `bootstrapvp.localhost` and 127.0.0.1 open only on the machine it runs on, the others on a phone too. The user accepts cards and sets their scope there, and writes to you about everything else. Only the user accepts.
 
 When they say "this", ask about a word or name no ID, run `bvp review show` (with the server's `--port`). It prints the card on screen, the citation beside it, what was searched for in the PDF, and what you still have to check. Explain from the Specification's text, not from memory, and say where it stands.
 

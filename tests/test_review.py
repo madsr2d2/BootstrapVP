@@ -2,6 +2,7 @@
 
 import json
 import threading
+import time
 import urllib.error
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
@@ -117,6 +118,15 @@ def test_what_is_no_verdict_is_refused(page, asked):
     assert asked.read_text() == before
 
 
+def test_the_page_opens_only_under_a_name_of_its_own(page):
+    for host in ("BootstrapVP:8765", "bootstrapvp.local", "bootstrapvp.localhost:8765", "localhost:1", "192.168.8.100:8765", "[::1]:8765"):
+        assert page.post("api/view", {}, Host=host)[0] == 200
+    for host in ("evil.example:8765", "bootstrapvp.evil.example", "[", ""):  # a web site that points its name here
+        assert page.post("api/view", {}, Host=host, Origin=f"http://{host}")[0] == 403
+        with pytest.raises(urllib.error.HTTPError, match="403"):
+            urllib.request.urlopen(urllib.request.Request(f"{page.url}/api/cards", headers={"Host": host}), timeout=10)
+
+
 def test_the_agent_sees_what_is_on_screen(page, asked, capsys):
     def shown() -> str:
         assert review_main(["show", "--port", str(page.port)]) == 0
@@ -154,9 +164,20 @@ def test_an_open_page_is_told_when_the_file_changes(page, asked):
         assert first.startswith(b"data: ") and events.readline().startswith(b"data: ") and events.readline() == b"\n"
 
 
+def test_a_closed_page_leaves_no_thread_behind(page):
+    before = threading.active_count()
+    for _ in range(3):
+        with urllib.request.urlopen(f"{page.url}/api/events", timeout=10) as events:
+            events.readline()
+    until = time.monotonic() + 5
+    while threading.active_count() > before and time.monotonic() < until:
+        time.sleep(0.05)
+    assert threading.active_count() <= before
+
+
 def test_by_default_the_page_opens_at_this_machine_and_from_outside():
     found = addresses("0.0.0.0")
-    assert found[0] == "127.0.0.1" and len(found) == len(set(found)) and "0.0.0.0" not in found
+    assert found[:2] == addresses("127.0.0.1") == ["bootstrapvp.localhost", "127.0.0.1"] and len(found) == len(set(found)) and "0.0.0.0" not in found
     assert addresses("192.168.8.100") == ["192.168.8.100"]
 
 

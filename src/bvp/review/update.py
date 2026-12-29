@@ -127,6 +127,8 @@ def _link(req_file: RequirementsFile, before: set[str], requirement: Requirement
     """Have the questions follow what the edited rule marks as decided; ``before`` is what it marked."""
     now = set(decided_in(requirement.rule))
     for name in now - before:
+        if not name.startswith("Q"):  # A2 is what a model calls it while it drafts
+            raise ValueError(f"[decided {name}] names no question: mark the claim as [decided Q<number>].")
         _question_at(req_file, int(name[1:])).follow([requirement.id])
     for name in (lost := sorted(before - now)):
         question = _question_at(req_file, int(name[1:]))

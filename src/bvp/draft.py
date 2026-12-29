@@ -308,7 +308,7 @@ class Draft:
             item["requirements"] = [i for i in item.get("requirements", []) if i in left]
         self.link()
         for item in given:
-            self.unchecked |= set(item["requirements"])
+            self.unchecked |= set(item.get("requirements", []))  # none if the same reply removed it
         self.unchecked = (self.unchecked | set(changed)) & left
 
     def link(self) -> None:
@@ -463,9 +463,12 @@ def _pages(asked: str, count: int) -> list[int]:
     """``14-85,90`` as page numbers."""
     pages: set[int] = set()
     for part in asked.split(","):
-        first, _, last = part.partition("-")
-        pages |= set(range(int(first), int(last or first) + 1))
-    if not pages or min(pages) < 1 or max(pages) > count:
+        found = re.fullmatch(r"\s*(\d+)\s*(?:-\s*(\d+)\s*)?", part)
+        run = range(int(found[1]), int(found[2] or found[1]) + 1) if found else ()
+        if not run:
+            raise ValueError(f"{part!r} names no pages: give them as 14-85,90")
+        pages |= set(run)
+    if min(pages) < 1 or max(pages) > count:
         raise ValueError(f"the PDF has pages 1 to {count}")
     return sorted(pages)
 
