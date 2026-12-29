@@ -20,21 +20,11 @@ from pathlib import Path
 import pymupdf
 from pydantic import ValidationError
 
-from bvp.derive.steps import (
-    ROOM,
-    ROUNDS,
-    Model,
-    Stopped,
-    add_model_arguments,
-    add_policies_argument,
-    as_json,
-    model_from,
-    parse_model_arguments,
-    rule,
-    say,
-)
 from bvp.lines import Lines, cited, source_of
-from bvp.mining.requirements import (
+from bvp.model import Model, Stopped, add_model_arguments, model_from, parse_model_arguments, say
+from bvp.paths import resolve_workspace
+from bvp.reader import Line, read_lines, write_image
+from bvp.requirements import (
     CITE_MARK,
     DECIDED_MARK,
     DerivedAssumption,
@@ -53,10 +43,9 @@ from bvp.mining.requirements import (
     requirements_lock,
     write_requirements,
 )
-from bvp.paths import resolve_workspace
-from bvp.reader import Line, read_lines, write_image
 
-PROMPTS = Path(__file__).parent / "prompts"
+ROUNDS = 2
+"""Comparisons and repairs at most. What is still found then is the reviewer's."""
 BINDING = (
     "shall,must,should,may,required,recommended,optional,mandatory,allowed,permitted,prohibited,forbidden,"
     "cannot,always,never,need not,needs to,has to,have to"
@@ -68,12 +57,6 @@ IMAGE_BYTES = 22_000_000
 _CITING = {"requirements": "rule", "assumptions": "why", "questions": "context"}
 """The field of each in which the model cites, beside the claims."""
 _LISTS = ("requirements", "permissions", "assumptions", "uncited", "questions")
-
-
-@dataclass(frozen=True)
-class PageImage:
-    caption: str
-    crop_path: str
 
 
 @dataclass
@@ -117,8 +100,8 @@ class Draft:
     # -- What a model is given ---------------------------------------------------------------
 
     def ask(self, step: str, text: str, pages: Iterable[int], needs: str = "") -> dict:
-        shown = [PageImage(f"Page {n}", f"page-{n}.png") for n in sorted(pages)]
-        return self.model.ask(step, text, shown, self.images, needs=needs)
+        images = [(f"Page {n}", (self.images / f"page-{n}.png").read_bytes()) for n in sorted(pages)]
+        return self.model.ask(step, text, images, needs=needs)
 
     def text(self, pages: Iterable[int]) -> str:
         parts = []
@@ -180,14 +163,14 @@ class Draft:
         pages = set(self.pages) if everything else self.pages_of([*judged, *assumed])
         asked = [
             self.text(pages),
-            "# Requirements", *map(as_json, judged),
-            "# Assumptions", *map(as_json, assumed),
+            "# Requirements", *map(_as_json, judged),
+            "# Assumptions", *map(_as_json, assumed),
         ]  # fmt: skip
         if everything:
             asked += [
                 "# In scope", self.scope,
-                "# Permissions", *map(as_json, self.answer["permissions"]),
-                "# Cited by none", *map(as_json, self.answer["uncited"]),
+                "# Permissions", *map(_as_json, self.answer["permissions"]),
+                "# Cited by none", *map(_as_json, self.answer["uncited"]),
             ]  # fmt: skip
         else:
             asked += ["# Context: the other Requirements", *self.rules(but=ids)]
@@ -198,7 +181,7 @@ class Draft:
 
     def rules(self, but: set[str]) -> list[str]:
         others = [r for r in self.answer["requirements"] if r["id"] not in but]
-        return [DECIDED_MARK.sub("", CITE_MARK.sub("", rule(r["id"], r))) for r in others if {"name", "strength", "rule"} <= set(r)]
+        return [DECIDED_MARK.sub("", CITE_MARK.sub("", _in_short(r))) for r in others if {"name", "strength", "rule"} <= set(r)]
 
     # -- Repair ------------------------------------------------------------------------------
 
@@ -216,11 +199,11 @@ class Draft:
         pages = self.pages_of([*wrong, *assumed, *findings])
         asked = [
             self.text(pages),
-            "# Requirements", *map(as_json, wrong),
+            "# Requirements", *map(_as_json, wrong),
             "# The other Requirements", *self.rules(but=about),
-            "# Permissions", *map(as_json, self.answer["permissions"]),
-            "# Assumptions", *map(as_json, assumed), f"The next free ID is {self.free_id()}.",
-            "# Findings", *map(as_json, findings),
+            "# Permissions", *map(_as_json, self.answer["permissions"]),
+            "# Assumptions", *map(_as_json, assumed), f"The next free ID is {self.free_id()}.",
+            "# Findings", *map(_as_json, findings),
         ]  # fmt: skip
         reply = self.ask("repair", "\n\n".join(asked), pages, needs="changed")
         self.apply(reply, {f["finding"]: f for f in findings})
@@ -300,6 +283,14 @@ class Draft:
         say(f"Wrote {out / 'report.md'}")
 
 
+def _as_json(item: dict) -> str:
+    return json.dumps(item, ensure_ascii=False)
+
+
+def _in_short(requirement: dict) -> str:
+    return "{id} {name} ({strength}): {rule}".format_map(requirement)
+
+
 def _citations(name: str, item: dict) -> list[str]:
     if name in _CITING:
         return cites_in(str(item.get(_CITING[name], "")))
@@ -343,12 +334,12 @@ def to_review(answer: dict, source: Source) -> tuple[RequirementsFile, list[str]
     ids: dict[str, str] = {}
     for item in answer["requirements"]:
         try:
-            made = lines.ground(item["id"], cleaned("requirements", item))
+            requirement, pages = lines.ground(item["id"], cleaned("requirements", item))
         except ValueError as error:
             left_out.append(str(error))
             continue
         ids[item["id"]] = f"R{len(ids) + 1}"
-        file.requirement.append(Requirement(id=ids[item["id"]], pages=made.pages, **made.requirement.model_dump()))
+        file.requirement.append(Requirement(id=ids[item["id"]], pages=pages, **requirement.model_dump()))
 
     decided: dict[str, str] = {}
 
@@ -380,7 +371,7 @@ def to_review(answer: dict, source: Source) -> tuple[RequirementsFile, list[str]
                 left_out.append(f"in {what}: {error}")
     for requirement in file.requirement:
         requirement.rule = rename_decided(requirement.rule, decided)
-    renamed = file._number_in_order(lambda _: None)
+    renamed = file.number_in_order()
     return file, left_out, {old: renamed[new] for old, new in ids.items()}
 
 
@@ -405,10 +396,13 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--pages", help="the pages to read, as 14-85,90 (default: all)")
     parser.add_argument("--binding", default=BINDING, help="words that may bind, in capitals or not (default: %(default)s)")
     parser.add_argument("--cap", type=int, required=True, help="tokens it may take in all")
-    parser.add_argument("--out", type=Path, default=ws.out_dir / "draft", help="where the model's replies and the report go")
+    parser.add_argument("--out", type=Path, default=ws.draft, help="where the model's replies and the report go")
     parser.add_argument("--requirements", type=Path, default=ws.requirements, help="the file to review; it must not exist yet")
     add_model_arguments(parser)
-    add_policies_argument(parser, ws.policies)
+    parser.add_argument(
+        "--policies", type=Path, default=ws.policies,
+        help="how to decide what the Specification leaves unclear (default: %(default)s, if it exists)",
+    )  # fmt: skip
     args = parse_model_arguments(parser, argv)
 
     taken = f"{args.requirements} exists and may hold a review: move it away, or give another --requirements."
@@ -424,7 +418,7 @@ def main(argv: list[str] | None = None) -> int:
     if not any(pages.values()):
         say(f"{args.pdf} holds no text, only images: run text recognition (OCR) on it first.", error=True)
         return 2
-    ws.ensure_gitignore_for(args.out, args.requirements)
+    ws.ignore_licensed(args.out, args.requirements)
     images = args.out / "pages"
     images.mkdir(parents=True, exist_ok=True)
     for n in numbers:
@@ -436,7 +430,6 @@ def main(argv: list[str] | None = None) -> int:
         return 2
 
     model = model_from(args, args.out)
-    model.prompts, model.room = PROMPTS, ROOM | {"derive": 128_000, "compare": 25_000, "repair": 25_000}
     words = "|".join(re.escape(w.strip()) for w in args.binding.split(",") if w.strip())
     draft = Draft(pages, images, args.scope, re.compile(rf"\b(?:{words})\b", re.IGNORECASE), model)
     source = source_of(args.pdf, numbers)
@@ -461,7 +454,7 @@ def main(argv: list[str] | None = None) -> int:
             say(taken, error=True)
             return 2
         write_requirements(args.requirements, file)
-    say(f"Wrote {args.requirements}. Review it with: bvp review --serve --requirements {args.requirements}")
+    say(f"Wrote {args.requirements}. Review it with: bvp review --requirements {args.requirements}")
     if not finished:
         say("Its open findings are in the report. To settle them first, run again with another --requirements.")
         return 3

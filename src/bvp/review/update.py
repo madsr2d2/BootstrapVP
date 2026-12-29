@@ -1,13 +1,8 @@
-"""Guarded write path for agent-assisted review updates.
+"""``bvp review update``: how the agent changes ``requirements.toml``, which it never edits by hand.
 
-Agents must never hand-edit ``requirements.toml`` or verdict JSONs during review.
-All Requirement mutations (``requirement``, ``add``, ``merge``, ``delete``, ``scope``)
-pass through one shared deterministic verifier that enforces:
-  1. Pydantic schema & referential integrity (``RequirementsFile``, ``Permission`` refs).
-  2. Human-only acceptance (added/edited/merged Requirements always return to ``needs_review``).
-  3. Full citation grounding & deterministic ``pages`` recomputation.
-  4. ``frozen`` numbering discipline (contiguous ``R1..RN`` while unfrozen; stable monotonic IDs once frozen).
-  5. Atomic canonical serialization and live browser refresh notification.
+Each change is checked as a whole before it is written: the fields and the citations are right,
+what names a Requirement names one there is, and the IDs follow the printed order until they are
+frozen. An added, edited or merged Requirement is to be reviewed again: only the human accepts.
 """
 
 from __future__ import annotations
@@ -15,169 +10,55 @@ from __future__ import annotations
 import argparse
 import json
 import sys
-import urllib.request
 from pathlib import Path
 
 from pydantic import ValidationError
 
-from bvp.conversion.cli import DEFAULT_OUT as DEFAULT_CONVERSION
-from bvp.conversion.formula_review import (
-    FormulaProposal,
-    build_formula_registry,
-    fingerprint as formula_fingerprint,
-    load_formula_proposals,
-)
-from bvp.conversion.specification_profile import (
-    load_specification_profile,
-    recorded_specification_profile,
-)
-from bvp.conversion.table_registry import build_table_registry
-from bvp.conversion.table_review import (
-    TableProposal,
-    fingerprint as table_fingerprint,
-    load_table_proposals,
-)
-from bvp.conversion.text_layer import load_text_layer
 from bvp.lines import Lines
-from bvp.mining.chunks import Chunk
-from bvp.mining.chunks_cli import DEFAULT_OUT as DEFAULT_CHUNKS
-from bvp.mining.grounding import Citable, ground
-from bvp.mining.requirements import (
-    ClauseOf,
-    DerivedRequirement,
-    GroundedRequirement,
+from bvp.paths import resolve_workspace
+from bvp.requirements import (
     KeptQuestion,
     Requirement,
     RequirementsFile,
     Scope,
-    describe,
-    read_requirements,
     cites_in,
     decided_in,
+    describe,
+    read_requirements,
     requirements_lock,
     write_requirements,
-    _derived,
-)
-from bvp.mining.sources import sync_sources
-from bvp.paths import resolve_workspace
-
-_LEGACY_FIELD_MAP: dict[str, str] = {
-    "cites": "from",
-    "when": "trigger",
-    "parameters": "coverage",
-    "internal": "white_box_signals",
-}
-_ALLOWED_REQ_FIELDS = frozenset(
-    {"name", "rule", "strength", "monitor", "white_box_signals", "trigger", "coverage", "from"}
-    | set(_LEGACY_FIELD_MAP)
-)
-_PROTECTED_REQ_FIELDS = frozenset(
-    {"id", "pages", "status", "rejection_reason", "review_note", "scope", "scope_reason"}
 )
 
-
-def notify_refresh(host: str = "127.0.0.1", port: int = 8765) -> bool:
-    """Best-effort nudge to a running review server so browsers refresh immediately."""
-    req = urllib.request.Request(f"http://{host}:{port}/api/refresh", data=b"{}", method="POST")
-    try:
-        with urllib.request.urlopen(req, timeout=1.5):
-            return True
-    except OSError:
-        return False
+_FIELDS = frozenset({"name", "rule", "strength", "monitor", "white_box_signals", "trigger", "coverage", "from"})
+_PROTECTED = frozenset({"id", "pages", "status", "rejection_reason", "scope", "scope_reason"})
 
 
-def _load_citable(file: RequirementsFile, chunks_dir: Path, conversion_dir: Path) -> Citable | Lines:
-    if file.source:
-        return Lines(file.source)
-    profile = recorded_specification_profile(conversion_dir)
-    if profile is None:
-        raise ValueError(f"No Specification profile in {conversion_dir}: run bvp convert first.")
-    chunk_files = sorted(chunks_dir.glob("*.json")) if chunks_dir.exists() else []
-    if not chunk_files:
-        raise ValueError(f"No Chunk files in {chunks_dir}: run bvp chunks first.")
-    chunks = [Chunk.model_validate_json(p.read_text()) for p in chunk_files]
-    return Citable(chunks, profile.normative_vocabulary)
+def _lines(file: RequirementsFile) -> Lines:
+    if not file.source:
+        raise ValueError("These Requirements do not come from bvp draft.")
+    return Lines(file.source)
 
 
-def _sync(file: RequirementsFile, citable: Citable | Lines) -> dict[str, list[str]]:
-    return {} if isinstance(citable, Lines) else sync_sources(file, citable.fingerprints)
-
-
-def _clause_of(citable: Citable | Lines) -> ClauseOf:
-    return (lambda _: None) if isinstance(citable, Lines) else citable.clause_of
-
-
-def _stale_warnings(stale: dict[str, list[str]], renamed: dict[str, str] | None = None) -> list[str]:
-    """Warnings for other Requirements reopened because their cited source changed."""
-    return [
-        f"{renamed.get(rid, rid) if renamed else rid}: source changed "
-        f"({', '.join(cites)}), to review again"
-        for rid, cites in stale.items()
-    ]
-
-
-def _normalize_patch(patch: dict[str, object]) -> dict[str, object]:
-    protected = _PROTECTED_REQ_FIELDS & set(patch)
-    if protected:
-        names = ", ".join(sorted(protected))
+def _allowed(patch: dict[str, object]) -> dict[str, object]:
+    """``patch``; ``ValueError`` if it sets what it may not."""
+    if protected := sorted(_PROTECTED & set(patch)):
         raise ValueError(
-            f"Cannot set protected field(s) directly: {names}. "
-            "Use the dedicated scope/reject commands; only the human clicking Accept can accept."
+            f"Cannot set protected field(s) directly: {', '.join(protected)}. "
+            "Use the scope command or --reject; only the human accepts."
         )
-    unknown = set(patch) - _ALLOWED_REQ_FIELDS
-    if unknown:
-        raise ValueError(f"Unknown Requirement field(s): {', '.join(sorted(unknown))}")
-    out: dict[str, object] = {}
-    for k, v in patch.items():
-        canonical = _LEGACY_FIELD_MAP.get(k, k)
-        if canonical in out:
-            raise ValueError(f"Pass either '{canonical}' or its alias '{k}', not both.")
-        out[canonical] = v
-    return out
+    if unknown := sorted(set(patch) - _FIELDS):
+        raise ValueError(f"Unknown Requirement field(s): {', '.join(unknown)}")
+    return patch
 
 
-def _ground_one(
-    key: str, derived: dict[str, object], citable: Citable | Lines
-) -> tuple[GroundedRequirement, list[str]]:
-    if isinstance(citable, Lines):
-        return citable.ground(key, derived), []
+def _commit(path: Path, file: RequirementsFile, *, renumber: bool = False) -> dict[str, str]:
+    """Check the whole file and write it. Returns the new ID of each Requirement, if they were numbered anew."""
+    renamed = file.number_in_order() if renumber and not file.frozen else {}
     try:
-        DerivedRequirement.model_validate(derived)
+        checked = RequirementsFile.model_validate(file.model_dump(by_alias=True))
     except ValidationError as error:
-        raise ValueError(f"Invalid Requirement fields: {describe(error)}") from error
-
-    grounded, findings = ground({"requirements": [{"id": key} | derived]}, citable)
-    hard = [f for f in findings if f.about == key and f.kind in ("refused", "citation")]
-    if hard or not grounded.requirements:
-        details = "; ".join(f.message for f in hard) or "requirement failed grounding"
-        raise ValueError(f"Grounding refused {key}: {details}")
-
-    warnings = [
-        f"{f.kind}: {f.message}"
-        for f in findings
-        if f.about == key and f.kind in ("strength", "value")
-    ]
-    return grounded.requirements[0], warnings
-
-
-def _commit_requirements(
-    req_path: Path,
-    req_file: RequirementsFile,
-    *,
-    clause_of: ClauseOf | None = None,
-    renumber: bool = False,
-) -> dict[str, str]:
-    """Unified deterministic verifier and atomic writer for all ``requirements.toml`` edits."""
-    renamed: dict[str, str] = {}
-    if renumber and not req_file.frozen:
-        if clause_of is None:
-            raise ValueError("clause_of is required to renumber an unfrozen requirements file.")
-        renamed = req_file._number_in_order(clause_of)
-    try:
-        validated = RequirementsFile.model_validate(req_file.model_dump(by_alias=True))
-    except ValidationError as error:
-        raise ValueError(f"RequirementsFile invariant failed: {describe(error)}") from error
-    write_requirements(req_path, validated)
+        raise ValueError(describe(error)) from error
+    write_requirements(path, checked)
     return renamed
 
 
@@ -209,7 +90,7 @@ def _must_change(index: int | None, before: Requirement, after: Requirement) -> 
         return
     reviewed = ("scope", "scope_reason")
     rejected = after.status == "rejected" and before.status != "rejected"
-    if not rejected and _derived(before) == _derived(after) and all(
+    if not rejected and before.derived == after.derived and all(
         getattr(before, name) == getattr(after, name) for name in reviewed
     ):
         raise ValueError(
@@ -259,8 +140,6 @@ def update_requirement(
     patch: dict[str, object] | None = None,
     reject_reason: str | None = None,
     for_question: int | None = None,
-    chunks_dir: Path = DEFAULT_CHUNKS,
-    conversion_dir: Path = DEFAULT_CONVERSION,
 ) -> tuple[Requirement, list[str]]:
     """Apply a guarded update or permanent rejection to one Requirement."""
     if (patch is None) == (reject_reason is None):
@@ -276,66 +155,33 @@ def update_requirement(
             reason = reject_reason.strip()
             if not reason:
                 raise ValueError("Rejection reason must not be empty.")
-            updated = existing.model_copy(
-                update={
-                    "status": "rejected",
-                    "rejection_reason": reason,
-                    "review_note": "",
-                    "stale_sources": [],
-                }
-            )
-            stale: dict[str, list[str]] = {}
-            try:
-                citable = _load_citable(req_file, chunks_dir, conversion_dir)
-            except ValueError:
-                citable = None
-            if isinstance(citable, Citable):
-                stale = _sync(req_file, citable)
-                stale.pop(existing.id, None)
-                updated = updated.model_copy(
-                    update={
-                        "source_fingerprints": {
-                            cited: citable.fingerprints.get(cited, "")
-                            for cited in existing.cites
-                        }
-                    }
-                )
+            updated = existing.model_copy(update={"status": "rejected", "rejection_reason": reason})
             _must_change(for_question, existing, updated)
             req_file.requirement[idx] = updated
             _follows(req_file, for_question, [req_id])
-            _commit_requirements(req_path, req_file)
-            return updated, _stale_warnings(stale)
+            _commit(req_path, req_file)
+            return updated, []
 
         assert patch is not None
-        clean_patch = _normalize_patch(patch)
+        clean_patch = _allowed(patch)
         if not clean_patch:
             raise ValueError("Patch must contain at least one field to update.")
-        base = existing.model_dump(
-            by_alias=True, exclude=set(_PROTECTED_REQ_FIELDS)
-        )
-        citable = _load_citable(req_file, chunks_dir, conversion_dir)
+        base = existing.model_dump(by_alias=True, exclude=set(_PROTECTED))
         _keep_marks([existing], base | clean_patch, clean_patch)
-        gr, warnings = _ground_one(req_id, base | clean_patch, citable)
+        derived, pages = _lines(req_file).ground(req_id, base | clean_patch)
 
-        stale = _sync(req_file, citable)
-        stale.pop(existing.id, None)
-        warnings += _stale_warnings(stale)
         updated = Requirement(
             id=existing.id,
-            pages=gr.pages,
-            status="needs_review",
-            rejection_reason="",
-            review_note="",
+            pages=pages,
             scope=existing.scope,
             scope_reason=existing.scope_reason,
-            source_fingerprints=gr.source_fingerprints,
-            **gr.requirement.model_dump(),
+            **derived.model_dump(),
         )
         _must_change(for_question, existing, updated)
         req_file.requirement[idx] = updated
-        warnings += _link(req_file, set(decided_in(existing.rule)), updated)
+        warnings = _link(req_file, set(decided_in(existing.rule)), updated)
         _follows(req_file, for_question, [req_id])
-        _commit_requirements(req_path, req_file)
+        _commit(req_path, req_file)
         return updated, warnings
 
 
@@ -344,36 +190,22 @@ def add_requirement(
     *,
     data: dict[str, object],
     for_question: int | None = None,
-    chunks_dir: Path = DEFAULT_CHUNKS,
-    conversion_dir: Path = DEFAULT_CONVERSION,
-) -> tuple[Requirement, list[str]]:
+) -> Requirement:
     """Add one newly authored Requirement, grounded and numbered per ``frozen``."""
     with requirements_lock(req_path):
         req_file = _read_existing(req_path)
-        clean = _normalize_patch(data)
-        citable = _load_citable(req_file, chunks_dir, conversion_dir)
+        clean = _allowed(data)
         temp_id = f"R{req_file.last_number + 1}"
-        gr, warnings = _ground_one(temp_id, clean, citable)
+        derived, pages = _lines(req_file).ground(temp_id, clean)
 
-        stale = _sync(req_file, citable)
         req_file.last_number += 1
-        added = Requirement(
-            id=temp_id,
-            pages=gr.pages,
-            status="needs_review",
-            rejection_reason="",
-            review_note="",
-            source_fingerprints=gr.source_fingerprints,
-            **gr.requirement.model_dump(),
-        )
+        added = Requirement(id=temp_id, pages=pages, **derived.model_dump())
         req_file.requirement.append(added)
         _link(req_file, set(), added)
         _follows(req_file, for_question, [temp_id])
-        renamed = _commit_requirements(req_path, req_file, clause_of=_clause_of(citable), renumber=True)
+        renamed = _commit(req_path, req_file, renumber=True)
         final_id = renamed.get(temp_id, temp_id)
-        final = next(r for r in req_file.requirement if r.id == final_id)
-        warnings += _stale_warnings(stale, renamed)
-        return final, warnings
+        return next(r for r in req_file.requirement if r.id == final_id)
 
 
 def merge_requirements(
@@ -383,8 +215,6 @@ def merge_requirements(
     *,
     patch: dict[str, object],
     for_question: int | None = None,
-    chunks_dir: Path = DEFAULT_CHUNKS,
-    conversion_dir: Path = DEFAULT_CONVERSION,
 ) -> tuple[Requirement, list[str]]:
     """Merge ``drop_ids`` into ``keep_id``, rewiring Permissions and renumbering per ``frozen``."""
     if not drop_ids:
@@ -400,29 +230,22 @@ def merge_requirements(
             if rid not in by_id:
                 raise ValueError(f"Requirement {rid!r} not found in {req_path}")
 
-        clean_patch = _normalize_patch(patch)
+        clean_patch = _allowed(patch)
         kept = by_id[keep_id]
-        base = kept.model_dump(by_alias=True, exclude=set(_PROTECTED_REQ_FIELDS))
+        base = kept.model_dump(by_alias=True, exclude=set(_PROTECTED))
         if "from" not in clean_patch:
             merged_cites = list(dict.fromkeys([*kept.cites, *(c for d in unique_drops for c in by_id[d].cites)]))
             base["from"] = merged_cites
 
-        citable = _load_citable(req_file, chunks_dir, conversion_dir)
         _keep_marks([by_id[i] for i in (keep_id, *unique_drops)], base | clean_patch, clean_patch)
-        gr, warnings = _ground_one(keep_id, base | clean_patch, citable)
+        derived, pages = _lines(req_file).ground(keep_id, base | clean_patch)
 
-        stale = _sync(req_file, citable)
-        stale.pop(keep_id, None)
         merged = Requirement(
             id=keep_id,
-            pages=gr.pages,
-            status="needs_review",
-            rejection_reason="",
-            review_note="",
+            pages=pages,
             scope=kept.scope,
             scope_reason=kept.scope_reason,
-            source_fingerprints=gr.source_fingerprints,
-            **gr.requirement.model_dump(),
+            **derived.model_dump(),
         )
         drop_set = set(unique_drops)
         req_file.requirement = [
@@ -438,14 +261,13 @@ def merge_requirements(
         ]
         into = {r.id: r.id for r in req_file.requirement} | dict.fromkeys(unique_drops, keep_id)
         req_file.rename_in_questions(into)
-        warnings += _link(req_file, {n for i in (keep_id, *unique_drops) for n in decided_in(by_id[i].rule)}, merged)
+        warnings = _link(req_file, {n for i in (keep_id, *unique_drops) for n in decided_in(by_id[i].rule)}, merged)
         for question in req_file.question:
             question.reopen({keep_id})
         _follows(req_file, for_question, [keep_id])
-        renamed = _commit_requirements(req_path, req_file, clause_of=_clause_of(citable), renumber=True)
+        renamed = _commit(req_path, req_file, renumber=True)
         final_id = renamed.get(keep_id, keep_id)
         final = next(r for r in req_file.requirement if r.id == final_id)
-        warnings += _stale_warnings(stale, renamed)
         return final, warnings
 
 
@@ -454,8 +276,6 @@ def delete_requirement(
     req_id: str,
     *,
     for_question: int | None = None,
-    chunks_dir: Path = DEFAULT_CHUNKS,
-    conversion_dir: Path = DEFAULT_CONVERSION,
 ) -> dict[str, str]:
     """Delete one Requirement, pruning Permission refs and renumbering per ``frozen``."""
     with requirements_lock(req_path):
@@ -470,10 +290,7 @@ def delete_requirement(
         ]
         req_file.rename_in_questions({r.id: r.id for r in req_file.requirement})
         _follows(req_file, for_question, [])
-        clause_of: ClauseOf | None = None
-        if not req_file.frozen:
-            clause_of = _clause_of(_load_citable(req_file, chunks_dir, conversion_dir))
-        return _commit_requirements(req_path, req_file, clause_of=clause_of, renumber=True)
+        return _commit(req_path, req_file, renumber=True)
 
 
 def set_requirement_scope(
@@ -505,7 +322,7 @@ def set_requirement_scope(
             req_file.requirement[idx] = req
             updated.append(req)
         _follows(req_file, for_question, [r.id for r in updated])
-        _commit_requirements(req_path, req_file)
+        _commit(req_path, req_file)
         return updated
 
 
@@ -565,7 +382,7 @@ def update_question(
             kept.leave({i: why.strip() for i, why in not_affected.items()})
         kept.accepted = bool(kept.answer and kept.accepted)
         kept.checked = bool(kept.accepted and (kept.searched or kept.as_decided) and not kept.unchecked(req_file.requirement))
-        _commit_requirements(req_path, req_file)
+        _commit(req_path, req_file)
         return kept
 
 
@@ -574,8 +391,6 @@ def set_question(
     *,
     index: int | None = None,
     data: dict[str, object] | None = None,
-    chunks_dir: Path = DEFAULT_CHUNKS,
-    conversion_dir: Path = DEFAULT_CONVERSION,
 ) -> KeptQuestion:
     """Add a question the agent answered itself, change the one at ``index``, or remove it if
     there is no ``data``.
@@ -592,7 +407,7 @@ def set_question(
             if old is None:
                 raise ValueError("Say which one to remove with --index (1-based).")
             req_file.keep_questions([q for q in req_file.question if q is not old])
-            _commit_requirements(req_path, req_file)
+            _commit(req_path, req_file)
             return old
         fields = {"question", "context", "answer", "alternative", "requirements", "from"}
         if unknown := sorted(set(data) - fields):
@@ -615,8 +430,8 @@ def set_question(
             raise ValueError(f"The rule of {linked[0]} marks a claim as decided by this question: edit the rule first.")
         if new.answer and not (new.alternative.strip() and new.context.strip() and new.updated):
             raise ValueError("An answer needs an alternative, the reason in 'context', and the 'requirements' written by it.")
-        citable = _load_citable(req_file, chunks_dir, conversion_dir)
-        if bad := [f"{i}: {why}" for i in new.cites if (why := citable.why_not(i))]:
+        lines = _lines(req_file)
+        if bad := [f"{i}: {why}" for i in new.cites if (why := lines.why_not(i))]:
             raise ValueError(f"Cannot be cited: {'; '.join(bad)}")
         if not new.cites:
             raise ValueError("Cite the text the question is about in 'from'.")
@@ -626,84 +441,8 @@ def set_question(
             req_file.question = [new if q is old else q for q in req_file.question]
         else:
             req_file.question.append(new)
-        _commit_requirements(req_path, req_file)
+        _commit(req_path, req_file)
         return new
-
-
-def propose_table(
-    proposals_path: Path,
-    key: str,
-    cells: list[list[str]],
-    note: str,
-    *,
-    fingerprint: str,
-) -> TableProposal:
-    """Validate and save a Table proposal (never marks the Table verified)."""
-    if not note.strip():
-        raise ValueError("Provide a short --note explaining the proposed cells.")
-    try:
-        proposal = TableProposal(key=key, fingerprint=fingerprint, cells=cells, note=note.strip())
-    except ValidationError as error:
-        raise ValueError("; ".join(e["msg"] for e in error.errors())) from error
-    proposals = load_table_proposals(proposals_path)
-    proposals[key] = proposal
-    proposals_path.parent.mkdir(parents=True, exist_ok=True)
-    proposals_path.write_text(
-        json.dumps([p.model_dump() for _, p in sorted(proposals.items())], indent=1, ensure_ascii=False)
-        + "\n"
-    )
-    return proposal
-
-
-def propose_formula(
-    proposals_path: Path,
-    key: str,
-    latex: str,
-    note: str,
-    *,
-    fingerprint: str,
-) -> FormulaProposal:
-    """Validate and save a Formula proposal (never marks the Formula verified)."""
-    cleaned = latex.strip()
-    if not cleaned or "$" in cleaned:
-        raise ValueError("Write the formula's LaTeX without $.")
-    if not note.strip():
-        raise ValueError("Provide a short --note explaining the proposed LaTeX.")
-    proposal = FormulaProposal(key=key, fingerprint=fingerprint, latex=cleaned, note=note.strip())
-    proposals = load_formula_proposals(proposals_path)
-    proposals[key] = proposal
-    proposals_path.parent.mkdir(parents=True, exist_ok=True)
-    proposals_path.write_text(
-        json.dumps([p.model_dump() for _, p in sorted(proposals.items())], indent=1, ensure_ascii=False)
-        + "\n"
-    )
-    return proposal
-
-
-def _load_records(pdf: Path, spec_profile: Path):
-    from bvp.review.cli import cached_records
-
-    if not pdf.exists():
-        raise ValueError(f"Specification PDF not found: {pdf}")
-    layer = load_text_layer(pdf)
-    profile = load_specification_profile(spec_profile)
-    return cached_records(layer, profile, pdf), layer, profile
-
-
-def _table_fingerprint_for(key: str, pdf: Path, spec_profile: Path) -> str:
-    records, layer, profile = _load_records(pdf, spec_profile)
-    tables = {t.key: t for t in build_table_registry(records, layer, profile)}
-    if key not in tables:
-        raise ValueError(f"Table {key!r} not found in converted registry.")
-    return table_fingerprint(tables[key])
-
-
-def _formula_fingerprint_for(key: str, pdf: Path, spec_profile: Path) -> str:
-    records, layer, _ = _load_records(pdf, spec_profile)
-    formulas = {f.key: f for f in build_formula_registry(records, layer)}
-    if key not in formulas:
-        raise ValueError(f"Formula {key!r} not found in converted registry.")
-    return formula_fingerprint(formulas[key])
 
 
 def _reasons(pairs: list[str]) -> dict[str, str]:
@@ -718,15 +457,11 @@ def _reasons(pairs: list[str]) -> dict[str, str]:
 
 
 def _change_question(args: argparse.Namespace) -> None:
-    if args.data_json or args.remove:
-        if args.data_json and args.remove:
+    if args.json or args.remove:
+        if args.json and args.remove:
             raise ValueError("Give either --json or --remove.")
-        data = _load_json_arg(args.data_json) if args.data_json else None
-        if data is not None and not isinstance(data, dict):
-            raise ValueError("--json must decode to a JSON object.")
-        done = set_question(
-            args.requirements, index=args.index, data=data, chunks_dir=args.chunks, conversion_dir=args.conversion
-        )
+        data = _json_object(args.json) if args.json else None
+        done = set_question(args.requirements, index=args.index, data=data)
         print(f"{'Removed' if data is None else 'Saved'} question: {done.question[:80]}")
         print(f"Requirements concerned: {', '.join(done.updated) or 'none'}")
         return
@@ -780,67 +515,58 @@ def _load_json_arg(raw: str) -> object:
         raise ValueError(f"Invalid JSON: {error}") from error
 
 
-def _add_req_paths(
-    parser: argparse.ArgumentParser,
-    default_req: Path,
-    default_chunks: Path = DEFAULT_CHUNKS,
-    default_conversion: Path = DEFAULT_CONVERSION,
-) -> None:
-    parser.add_argument("--requirements", type=Path, default=default_req)
-    parser.add_argument("--chunks", type=Path, default=default_chunks)
-    parser.add_argument("--conversion", type=Path, default=default_conversion)
+def _json_object(raw: str) -> dict[str, object]:
+    data = _load_json_arg(raw)
+    if not isinstance(data, dict):
+        raise ValueError("--json must decode to a JSON object.")  # noqa: TRY004 - refused like any other wrong input
+    return data
 
 
-def main(argv: list[str] | None = None) -> int:
-    ws = resolve_workspace()
+def freeze(path: Path) -> int:
+    """Make the IDs final, so that testbenches can name them. Returns how many Requirements there are."""
+    with requirements_lock(path):
+        file = _read_existing(path)
+        file.frozen = True
+        _commit(path, file)
+        return len(file.requirement)
 
-    parser = argparse.ArgumentParser(
-        prog="bvp review update",
-        description="Guarded write path for agent-assisted review edits (validates, grounds, and refreshes UI).",
-    )
-    parser.add_argument("--host", default="127.0.0.1")
-    parser.add_argument("--port", type=int, default=8765)
+
+def main(argv: list[str]) -> int:
+    parser = argparse.ArgumentParser(prog="bvp review update", description="Change the Requirements under review, checked.")
+    given = argparse.ArgumentParser(add_help=False)
+    given.add_argument("--requirements", type=Path, default=resolve_workspace().requirements)
+    edit = argparse.ArgumentParser(add_help=False, parents=[given])
+    edit.add_argument("--for-question", type=int, metavar="N", help="number of the answered question this edit follows from")
     sub = parser.add_subparsers(dest="kind", required=True)
 
-    p_req = sub.add_parser("requirement", help="Update or permanently reject one Requirement")
-    p_req.add_argument("id", help="Requirement ID (e.g. R14)")
-    p_req.add_argument("--json", dest="patch_json", help="JSON object of fields to update, or '-' for stdin")
-    p_req.add_argument("--reject", action="store_true", help="Permanently reject this Requirement")
-    p_req.add_argument("--reason", default="", help="Required with --reject")
-    _add_req_paths(p_req, ws.requirements, ws.chunks, ws.conversion)
+    p_req = sub.add_parser("requirement", parents=[edit], help="change or reject one Requirement")
+    p_req.add_argument("id", help="Requirement ID, as R14")
+    p_req.add_argument("--json", help="JSON object of the fields to change, or '-' for stdin")
+    p_req.add_argument("--reject", action="store_true", help="reject this Requirement for good")
+    p_req.add_argument("--reason", default="", help="required with --reject")
 
-    p_add = sub.add_parser("add", help="Add one new grounded Requirement")
-    p_add.add_argument("--json", dest="data_json", required=True, help="JSON object for the new Requirement, or '-' for stdin")
-    _add_req_paths(p_add, ws.requirements, ws.chunks, ws.conversion)
+    p_add = sub.add_parser("add", parents=[edit], help="add a Requirement")
+    p_add.add_argument("--json", required=True, help="JSON object of its fields, or '-' for stdin")
 
-    p_merge = sub.add_parser("merge", help="Merge one or more Requirements into a kept Requirement")
-    p_merge.add_argument("keep_id", help="Requirement ID to keep")
-    p_merge.add_argument("drop_ids", nargs="+", help="Requirement ID(s) to absorb and remove")
-    p_merge.add_argument("--json", dest="patch_json", default="{}", help="JSON object of merged fields, or '-' for stdin")
-    _add_req_paths(p_merge, ws.requirements, ws.chunks, ws.conversion)
+    p_merge = sub.add_parser("merge", parents=[edit], help="merge Requirements into one of them")
+    p_merge.add_argument("keep_id", help="the one to keep")
+    p_merge.add_argument("drop_ids", nargs="+", help="those that go into it")
+    p_merge.add_argument("--json", default="{}", help="JSON object of the merged fields, or '-' for stdin")
 
-    p_del = sub.add_parser("delete", help="Delete one Requirement (renumbers R1..RN while unfrozen)")
-    p_del.add_argument("id", help="Requirement ID to delete")
-    _add_req_paths(p_del, ws.requirements, ws.chunks, ws.conversion)
+    p_del = sub.add_parser("delete", parents=[edit], help="delete a Requirement")
+    p_del.add_argument("id", help="Requirement ID")
 
-    p_scope = sub.add_parser("scope", help="Mark Requirement(s) as in_scope or out_of_scope")
-    p_scope.add_argument("ids", nargs="+", help="Requirement ID(s)")
-    scope_group = p_scope.add_mutually_exclusive_group(required=True)
-    scope_group.add_argument("--in-scope", action="store_true")
-    scope_group.add_argument("--out-of-scope", action="store_true")
-    p_scope.add_argument("--reason", default="", help="Optional reason (e.g. deferred feature)")
-    p_scope.add_argument("--requirements", type=Path, default=ws.requirements)
+    p_scope = sub.add_parser("scope", parents=[edit], help="put Requirements in scope or out of it")
+    p_scope.add_argument("ids", nargs="+", help="Requirement IDs")
+    where = p_scope.add_mutually_exclusive_group(required=True)
+    where.add_argument("--in-scope", dest="scope", action="store_const", const="in_scope")
+    where.add_argument("--out-of-scope", dest="scope", action="store_const", const="out_of_scope")
+    p_scope.add_argument("--reason", default="", help="why, as a deferred feature")
 
-    for edits in (p_req, p_add, p_merge, p_del, p_scope):
-        edits.add_argument(
-            "--for-question", type=int, metavar="N",
-            help="1-based index of the answered question this edit follows from",
-        )
-
-    p_q = sub.add_parser("question", help="Record an answer to an Open Question, or list or rule out what it may affect")
-    p_q.add_argument("--index", type=int, help="1-based question index")
-    p_q.add_argument("--question", help="Exact question text")
-    p_q.add_argument("--answer", help="Agreed answer (empty string clears)")
+    p_q = sub.add_parser("question", parents=[given], help="record an answer, or what checking it found; add, change or remove a question")
+    p_q.add_argument("--index", type=int, help="its number, as 3 for Q3")
+    p_q.add_argument("--question", help="its exact text, in place of --index")
+    p_q.add_argument("--answer", help="the agreed answer; empty clears it")
     p_q.add_argument(
         "--to-check", nargs="+", metavar="ID", default=[],
         help="more Requirements the answer may affect, besides those citing the same passages",
@@ -849,128 +575,52 @@ def main(argv: list[str] | None = None) -> int:
         "--not-affected", nargs="+", metavar="ID=REASON", default=[],
         help="Requirements checked and left as they are, each with the reason",
     )
-    p_q.add_argument("--recheck", action="store_true", help="Have every Requirement checked against the answer again")
+    p_q.add_argument("--recheck", action="store_true", help="have every Requirement checked against the answer again")
     p_q.add_argument(
         "--search", nargs="+", metavar="TERM", default=[],
         help="search all Requirements for these terms, and record that it was done",
     )
     p_q.add_argument(
-        "--json", dest="data_json",
+        "--json",
         help="add a question you answered yourself, or with --index change one: JSON object with question, "
         "answer, alternative, context (why), requirements (written by the answer) and from, or '-'",
     )
     p_q.add_argument("--remove", action="store_true", help="remove it, where the text settles it or another question asks it")
-    _add_req_paths(p_q, ws.requirements, ws.chunks, ws.conversion)
 
-    p_tbl = sub.add_parser("table", help="Write a validated Table proposal for human acceptance")
-    p_tbl.add_argument("key", help="Table key (e.g. 'Table 4')")
-    p_tbl.add_argument("--cells-json", required=True, help="2D JSON array of cell strings, or '-' for stdin")
-    p_tbl.add_argument("--note", required=True, help="Short note explaining the proposed cells")
-    p_tbl.add_argument("--fingerprint", help="Override table fingerprint (otherwise computed from registry)")
-    p_tbl.add_argument("--proposals", type=Path, default=ws.table_proposals)
-    p_tbl.add_argument("--pdf", type=Path, default=ws.active_pdf())
-    p_tbl.add_argument("--specification-profile", type=Path, default=ws.active_profile())
-
-    p_frm = sub.add_parser("formula", help="Write a validated Formula proposal for human acceptance")
-    p_frm.add_argument("key", help="Formula key (e.g. 'Formula (3)')")
-    p_frm.add_argument("--latex", required=True, help="Proposed LaTeX without $")
-    p_frm.add_argument("--note", required=True, help="Short note explaining the proposed LaTeX")
-    p_frm.add_argument("--fingerprint", help="Override formula fingerprint (otherwise computed from registry)")
-    p_frm.add_argument("--proposals", type=Path, default=ws.formula_proposals)
-    p_frm.add_argument("--pdf", type=Path, default=ws.active_pdf())
-    p_frm.add_argument("--specification-profile", type=Path, default=ws.active_profile())
+    sub.add_parser("freeze", parents=[given], help="make the IDs final, once all is reviewed")
 
     args = parser.parse_args(argv)
+    path, warnings = args.requirements, []
     try:
-        if args.kind == "requirement":
-            if args.reject:
-                updated, warnings = update_requirement(
-                    args.requirements, args.id, reject_reason=args.reason, for_question=args.for_question,
-                    chunks_dir=args.chunks, conversion_dir=args.conversion,
-                )
-                print(f"Rejected {updated.id}: {updated.rejection_reason}")
-                for warning in warnings:
-                    print(f"Warning: {warning}", file=sys.stderr)
-            else:
-                if not args.patch_json:
-                    raise ValueError("Provide --json '{...}' or --reject --reason '...'.")
-                patch = _load_json_arg(args.patch_json)
-                if not isinstance(patch, dict):
-                    raise ValueError("--json must decode to a JSON object.")
-                updated, warnings = update_requirement(
-                    args.requirements, args.id, patch=patch, for_question=args.for_question,
-                    chunks_dir=args.chunks, conversion_dir=args.conversion,
-                )
-                print(f"Updated {updated.id} (status=needs_review, pages={updated.pages}).")
-                for warning in warnings:
-                    print(f"Warning: {warning}", file=sys.stderr)
-        elif args.kind == "add":
-            data = _load_json_arg(args.data_json)
-            if not isinstance(data, dict):
-                raise ValueError("--json must decode to a JSON object.")
-            added, warnings = add_requirement(
-                args.requirements, data=data, for_question=args.for_question,
-                chunks_dir=args.chunks, conversion_dir=args.conversion,
-            )
-            print(f"Added {added.id} (status=needs_review, pages={added.pages}).")
-            for warning in warnings:
-                print(f"Warning: {warning}", file=sys.stderr)
-        elif args.kind == "merge":
-            patch = _load_json_arg(args.patch_json)
-            if not isinstance(patch, dict):
-                raise ValueError("--json must decode to a JSON object.")
-            merged, warnings = merge_requirements(
-                args.requirements, args.keep_id, args.drop_ids, patch=patch, for_question=args.for_question,
-                chunks_dir=args.chunks, conversion_dir=args.conversion,
-            )
-            print(f"Merged into {merged.id} (status=needs_review, pages={merged.pages}).")
-            for warning in warnings:
-                print(f"Warning: {warning}", file=sys.stderr)
-        elif args.kind == "delete":
-            renamed = delete_requirement(
-                args.requirements, args.id, for_question=args.for_question,
-                chunks_dir=args.chunks, conversion_dir=args.conversion,
-            )
-            note = f" (renumbered {len(renamed)} remaining)" if renamed else ""
-            print(f"Deleted {args.id}{note}.")
-        elif args.kind == "scope":
-            target_scope: Scope = "out_of_scope" if args.out_of_scope else "in_scope"
-            changed = set_requirement_scope(
-                args.requirements, args.ids, scope=target_scope, reason=args.reason,
-                for_question=args.for_question,
-            )
-            print(f"Set scope={target_scope} on {', '.join(r.id for r in changed)}.")
-        elif args.kind == "question":
+        if args.kind == "question":
             _change_question(args)
-        elif args.kind == "table":
-            cells = _load_json_arg(args.cells_json)
-            if not isinstance(cells, list):
-                raise ValueError("--cells-json must decode to a 2D array of strings.")
-            if args.fingerprint:
-                fp = args.fingerprint
-            else:
-                if args.pdf is None or args.specification_profile is None:
-                    raise ValueError("Pass --pdf and --specification-profile (or run `bvp convert` first).")
-                fp = _table_fingerprint_for(
-                    args.key, args.pdf, args.specification_profile
-                )
-            propose_table(args.proposals, args.key, cells, args.note, fingerprint=fp)
-            print(f"Saved proposal for {args.key} in {args.proposals} (awaiting human Accept).")
-        elif args.kind == "formula":
-            if args.fingerprint:
-                fp = args.fingerprint
-            else:
-                if args.pdf is None or args.specification_profile is None:
-                    raise ValueError("Pass --pdf and --specification-profile (or run `bvp convert` first).")
-                fp = _formula_fingerprint_for(
-                    args.key, args.pdf, args.specification_profile
-                )
-            propose_formula(args.proposals, args.key, args.latex, args.note, fingerprint=fp)
-            print(f"Saved proposal for {args.key} in {args.proposals} (awaiting human Accept).")
+        elif args.kind == "freeze":
+            print(f"The IDs of {freeze(path)} Requirements are final.")
+        elif args.kind == "requirement" and args.reject:
+            done, _ = update_requirement(path, args.id, reject_reason=args.reason, for_question=args.for_question)
+            print(f"Rejected {done.id}: {done.rejection_reason}")
+        elif args.kind == "requirement":
+            if not args.json:
+                raise ValueError("Give --json '{...}', or --reject --reason '...'.")
+            done, warnings = update_requirement(path, args.id, patch=_json_object(args.json), for_question=args.for_question)
+            print(f"Updated {done.id}, to review again. It cites pages {done.pages}.")
+        elif args.kind == "add":
+            done = add_requirement(path, data=_json_object(args.json), for_question=args.for_question)
+            print(f"Added {done.id}, to review. It cites pages {done.pages}.")
+        elif args.kind == "merge":
+            done, warnings = merge_requirements(
+                path, args.keep_id, args.drop_ids, patch=_json_object(args.json), for_question=args.for_question
+            )
+            print(f"Merged into {done.id}, to review again. It cites pages {done.pages}.")
+        elif args.kind == "delete":
+            renamed = delete_requirement(path, args.id, for_question=args.for_question)
+            print(f"Deleted {args.id}." + (f" The {len(renamed)} left are numbered anew." if renamed else ""))
+        else:
+            changed = set_requirement_scope(path, args.ids, scope=args.scope, reason=args.reason, for_question=args.for_question)
+            print(f"Set {args.scope} on {', '.join(r.id for r in changed)}.")
     except ValueError as error:
         print(f"Refused: {error}", file=sys.stderr)
         return 2
-
-    if notify_refresh(args.host, args.port):
-        print("Live review UI refreshed.")
+    for warning in warnings:
+        print(f"Warning: {warning}", file=sys.stderr)
     return 0

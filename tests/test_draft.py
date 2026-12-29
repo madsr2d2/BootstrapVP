@@ -2,44 +2,15 @@
 
 import json
 import re
-import subprocess
 import sys
 from pathlib import Path
 
 import pymupdf
-import pytest
-from fake_claude import FakeClaude, faithful, repair, requirement
+from fake_claude import faithful, repair, requirement
 
-from bvp.draft import PROMPTS
 from bvp.lines import cited
-from bvp.mining.requirements import read_requirements
-
-TEXT = {1: ["4.2 Doors", "The door shall close in 5 s.", "It shall lock."], 2: ["The lamp may be red.", "It is lit."]}
-
-
-class Drafting(FakeClaude):
-    def __init__(self, root: Path):
-        super().__init__(root)
-        document = pymupdf.open()
-        for lines in TEXT.values():
-            page = document.new_page()
-            for n, line in enumerate(lines):
-                page.insert_text((72, 100 + 20 * n), line)
-        document.save(root / "doors.pdf")
-        self.requirements = root / "requirements.toml"
-
-    def run(self, *replies: dict, more: tuple[str, ...] = ("--cap", "900000")) -> subprocess.CompletedProcess[str]:
-        command = [str(self.root / "doors.pdf"), "--out", str(self.root / "out"), "--policies", str(self.root / "none"),
-                   "--requirements", str(self.requirements)]  # fmt: skip
-        return self.run_module("bvp.draft", *command, *more, replies=replies)
-
-    def answer(self, name: str = "answer.json") -> dict:
-        return json.loads((self.root / "out" / name).read_text())
-
-
-@pytest.fixture
-def drafting(tmp_path) -> Drafting:
-    return Drafting(tmp_path)
+from bvp.model import PROMPTS
+from bvp.requirements import read_requirements
 
 
 def says(*cites: str, rule: str = "The door closes in 5 s", **fields) -> dict:
@@ -232,9 +203,22 @@ def test_a_pdf_without_text_is_refused(drafting):
     assert done.returncode == 2 and "no text" in done.stderr
 
 
-def test_the_prompts_hold_nothing_of_the_old_way_of_citing():
-    for path in PROMPTS.glob("*.md"):
-        assert not re.search(r"chunk|\b\d\.\d-\d|numbered sentence", path.read_text(), re.IGNORECASE), path.name
+def test_prompts_and_skills_name_no_protocol():
+    """They serve every Specification: what belongs to one goes into its project's policies."""
+    root = Path(__file__).resolve().parents[1]
+    files = [*PROMPTS.glob("*.md"), *(root / "skills").glob("*/SKILL.md"), root / "bvp/policies.md"]
+    assert len(files) == 7
+    of_one = re.compile(r"\bCAN\b|\b(?:11898|MQTT|Wishbone|SOF|EOF|bus|buses|arbitration|dominant|recessive|bit[- ]stuffing)\b")
+    assert {f.name: found for f in files if (found := of_one.findall(f.read_text()))} == {}
+
+
+def test_project_policies_reach_every_step_and_their_absence_is_said(drafting):
+    policies = drafting.root / "policies.md"
+    policies.write_text("- Doors are mandatory.\n")
+    done = drafting.run(GOOD, faithful("R1", "R2"), more=("--cap", "900000", "--policies", str(policies)))
+    assert done.returncode == 0, done.stderr
+    assert all("## Project policies\n\n- Doors are mandatory." in call["prompt"] for call in drafting.asked())
+    assert "No project policies" in drafting.run(more=("--cap", "1", "--requirements", str(drafting.root / "other.toml"))).stdout
 
 
 def test_a_reply_cut_at_the_output_limit_is_put_together_again(drafting):

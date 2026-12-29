@@ -4,42 +4,20 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Review</title>
-<link rel="stylesheet" href="katex/katex.min.css">
 <style>
   :root { --ok: #1a7f37; --bad: #cf222e; --warn: #9a6700; --edit: #0969da; --muted: #57606a; --line: #d0d7de; }
   * { box-sizing: border-box; }
-  body { margin: 0; font: 16px/1.4 system-ui, sans-serif; color: #1f2328; background: #f6f8fa; }
-  select, button { font: inherit; }
-  main { padding: 12px; padding-bottom: 120px; max-width: 900px; margin: 0 auto; }
-  main.full, main.wide { max-width: none; padding: 0 0 120px; }
-  .head { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 6px; }
-  .head h2 { font-size: 20px; margin: 0 8px 0 0; }
+  body { margin: 0; font: 16px/1.4 system-ui, sans-serif; color: #1f2328; background: #fff; }
+  button { font: inherit; }
+  main { padding-bottom: 120px; }
   .pill { font-size: 13px; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line); background: #fff; }
-  .pill.verified, .pill.agreed { color: var(--ok); border-color: var(--ok); }
-  .pill.wrong { color: var(--bad); border-color: var(--bad); }
-  .pill.stale, .pill.unreviewed { color: var(--warn); border-color: var(--warn); }
-  .pill.doubt { color: var(--bad); }
-  .pill.human { color: var(--edit); border-color: var(--edit); }
-  .caption { font-weight: 600; margin: 8px 0 12px; }
+  .pill.rejected { color: var(--bad); border-color: var(--bad); }
+  .pill.to-check { color: var(--warn); border-color: var(--warn); }
   h3 { font-size: 14px; color: var(--muted); font-weight: 600; margin: 14px 0 6px; text-transform: uppercase; letter-spacing: .03em; }
-  .tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 6px 0; }
-  .tools button { padding: 8px 12px; border-radius: 6px; border: 1px solid var(--line); background: #fff; cursor: pointer; }
-  .tools button.on { background: var(--edit); color: #fff; border-color: var(--edit); }
-  .tools a { font-size: 14px; color: var(--edit); }
   .pagewrap { position: relative; background: #fff; border: 1px solid var(--line); user-select: none; -webkit-user-select: none; }
   .pagewrap img { display: block; width: 100%; height: auto; pointer-events: none; }
   .box { position: absolute; border: 2px solid var(--bad); background: rgba(207, 34, 46, .06); pointer-events: none; }
-  .box.around { box-sizing: content-box; padding: 2px; margin: -4px; }  /* clear of the text */
-  .editing .box { border-color: var(--edit); background: rgba(9, 105, 218, .08); pointer-events: auto; cursor: move; touch-action: none; }
-  .handle { position: absolute; width: 30px; height: 30px; margin: -15px 0 0 -15px; display: none; touch-action: none; }
-  .handle::after { content: ""; position: absolute; left: 8px; top: 8px; width: 14px; height: 14px;
-                   background: #fff; border: 2px solid var(--edit); border-radius: 3px; }
-  .editing .handle { display: block; }
-  .crop { display: block; background: #fff; border: 1px solid var(--line); padding: 4px; }
-  .crop img, .crop canvas { display: block; width: 100%; height: auto; }
-  .none { padding: 16px; color: var(--bad); background: #fff; border: 1px dashed var(--bad); }
   .hint { font-size: 13px; color: var(--muted); }
-  .hint.edit { color: var(--edit); }
   .sides { display: grid; gap: 0; align-items: start; }
   .sides > div { min-width: 0; }
   @media (min-width: 1100px) {
@@ -73,10 +51,6 @@
   .rule-table td code { background: transparent; padding: 0; font-size: 0.93em; color: #0a3069; }
   .rule-poly { display: block; margin-top: 2px; font-size: 12px; color: var(--muted); line-height: 1.4; }
   .rule-k { color: var(--muted); font-weight: 500; }
-  .cites-panel { border-top: 1px solid #eaeef2; padding: 10px 24px 14px; background: #f6f8fa; }
-  .cites-filters { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
-  .cites-filters button { font-size: 12.5px; padding: 3px 9px; border-radius: 999px; border: 1px solid var(--line); background: #fff; color: var(--muted); cursor: pointer; }
-  .cites-filters button.on { background: var(--edit); color: #fff; border-color: var(--edit); font-weight: 500; }
   .topbar { position: sticky; top: 0; z-index: 3; }
   #toggle-pdf { position: absolute; top: 0; right: 0; height: 40px; padding: 0 24px 0 12px; border: 0; background: none; font: 600 13px/1 system-ui, sans-serif; }
   .filterbar { display: block; background: #fff; border-bottom: 1px solid var(--line); font-size: 13px; }
@@ -102,12 +76,6 @@
   .pdf-jump { display: inline-flex; align-items: center; gap: 5px; font-size: 14px; }
   .pdf-jump input { width: 58px; padding: 4px 6px; border: 1px solid var(--line); border-radius: 6px; font: 600 14px/1.2 system-ui, sans-serif; text-align: center; color: #1f2328; background: #fff; }
   .pdf-jump input:focus { outline: 1px solid var(--edit); border-color: var(--edit); }
-  .pdf-pane > .tools { margin-top: 0; }
-  .gridwrap { overflow-x: auto; background: #fff; border: 1px solid var(--line); padding: 6px; }
-  .gridwrap table { border-collapse: collapse; font-size: 14px; }
-  .gridwrap td { border: 1px solid #8c959f; padding: 3px 7px; vertical-align: top; }
-  .gridwrap td.blank { background: #f6f8fa; }
-  .gridwrap td.badmark { color: var(--bad); font-weight: 700; }
   .dock { position: fixed; bottom: 0; left: 0; right: 0; z-index: 3; background: #fff; border-top: 1px solid var(--line); }
   footer { display: flex; justify-content: center; gap: 8px; max-width: 720px; margin: 0 auto; padding: 10px 12px calc(10px + env(safe-area-inset-bottom)); }
   #prev, #next { flex: 0 0 52px; }
@@ -130,11 +98,9 @@
   #toggle-pdf[aria-checked="true"] .track { background: var(--edit); }
   #toggle-pdf[aria-checked="true"] .track::after { left: 14px; }
   #accept.waits { background: #fff; color: var(--warn); border-color: var(--warn); }
-
   /* A card: three sizes of text (18 heading, 16 text, 13 labels), and space in place of lines. */
-  body { background: #fff; }
   .item { padding: 20px 0 24px; line-height: 1.5; }
-  .item > *:not(.drawer) { margin-left: 24px; margin-right: 24px; }
+  .item > * { margin-left: 24px; margin-right: 24px; }
   .item h2 { font-size: 18px; line-height: 1.35; margin-top: 0; margin-bottom: 12px; }
   .item-id { color: var(--muted); margin-right: 4px; }
   .notes { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
@@ -147,56 +113,16 @@
   .how { font-size: 16px; color: inherit; margin: 0; text-transform: none; letter-spacing: 0; }
   .field h3 { font-size: 13px; margin: 0 0 3px; text-transform: none; letter-spacing: 0; }
   .field .aff-mark { margin-top: 6px; }
-  .item > .drawer { margin-top: 24px; border-top: 1px solid var(--line); }
   #msg { position: fixed; left: 12px; right: 12px; bottom: 84px; z-index: 4; padding: 10px; border-radius: 6px;
          background: #1f2328; color: #fff; display: none; }
-  .converted { white-space: pre-wrap; overflow-wrap: anywhere; background: #fff; border: 1px solid var(--line); padding: 8px; margin: 0; font: inherit; }
-  .reasons { border: 0; padding: 0; margin: 0; display: grid; gap: 8px; }
-  .reasons label { display: flex; gap: 10px; align-items: center; padding: 12px; background: #fff; border: 1px solid var(--line); border-radius: 8px; cursor: pointer; }
-  .reasons label:has(:checked) { border-color: var(--ok); outline: 1px solid var(--ok); }
-  .reasons input { width: 20px; height: 20px; margin: 0; }
-  .proposal { border-left: 4px solid var(--edit); padding: 6px 10px; background: #fff; margin: 8px 0; }
-  .formula { overflow-x: auto; background: #fff; border: 1px solid var(--line); padding: 14px 8px; font-size: 19px; }
-  .formula .katex-display { margin: 0; }
   sub, sup { line-height: 0; font-size: 75%; }
   .done { text-align: center; padding: 48px 12px; }
-  .gate-banner { padding: 8px 12px; border-radius: 6px; margin-bottom: 12px; font-size: 14px; border: 1px solid var(--warn); background: #fff8c5; color: #5c3d00; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-  .gate-banner button { font-size: 13px; padding: 3px 8px; border-radius: 4px; border: 1px solid currentColor; background: transparent; color: inherit; cursor: pointer; }
-  .pill.revision { color: var(--edit); border-color: var(--edit); background: #ddf4ff; }
-  .pill.oos { color: var(--muted); border-color: var(--muted); background: #eaeef2; }
-  .drawer { background: #fff; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; margin: 0; overflow: hidden; }
-  .drawer-head { width: 100%; display: flex; flex-wrap: nowrap; align-items: center; gap: 8px; padding: 8px 24px; border: 0; background: #eaeef2; cursor: pointer; text-align: left; font: 600 13px/1.4 system-ui, sans-serif; color: #1f2328; white-space: nowrap; }
-  .drawer-head.open { background: #fff; }
-  .drawer-head:hover { background: #dfe5ec; }
-  .drawer-head.open:hover { background: #f6f8fa; }
-  .drawer-head .chev { display: inline-block; flex: 0 0 auto; width: 12px; color: var(--muted); transition: transform .15s; }
-  .drawer-head.open .chev { transform: rotate(90deg); }
-  .drawer-right { margin-left: auto; display: inline-flex; align-items: center; gap: 8px; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 400; font-size: 12.5px; color: var(--muted); }
-  .drawer-right .truncate { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .drawer-body { border-top: 1px solid #eaeef2; }
   .aff-list { display: grid; gap: 6px; }
   .aff-mark { justify-self: start; font-size: 13px; padding: 3px 10px; border-radius: 6px; border: 1px solid var(--line); background: #f6f8fa; cursor: pointer; }
   .tag-chip { font-size: 12px; font-weight: 500; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--line); background: #f6f8fa; color: #1f2328; }
   .spec-list { margin: 0; padding-left: 20px; }
   .spec-list li + li { margin-top: 3px; }
-  .cite-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; margin-top: 6px; }
-  .cite-item { text-align: left; width: 100%; min-width: 0; max-width: 100%; overflow: hidden; padding: 8px 10px; border: 1px solid var(--line); border-left: 3px solid var(--line); border-radius: 6px; background: #fff; cursor: pointer; font: 14px/1.45 system-ui, sans-serif; color: var(--ink); }
-  .cite-item:hover { border-color: var(--edit); background: #f6f8fa; }
-  .cite-item.active { border-color: var(--edit); border-left-color: var(--edit); background: #eef6ff; }
-  .cite-item.stale { border-left-color: var(--bad); }
-  .cite-item.stale .cite-head { color: var(--bad); }
-  .cite-item .cite-head { font-weight: 600; font-size: 13px; color: var(--edit); margin-bottom: 2px; overflow-wrap: anywhere; }
-  .cite-item .cite-text { white-space: pre-wrap; overflow-wrap: anywhere; color: var(--ink); }
-  .cite-item .formula { max-width: 100%; overflow-x: auto; padding: 8px; font-size: 16px; margin: 4px 0; }
-  .cite-item .cite-figure { display: block; max-width: 100%; max-height: 260px; object-fit: contain; margin: 4px 0 6px; }
   .perm-list { margin: 0; padding: 0; list-style: none; display: grid; gap: 10px; font-size: 14px; line-height: 1.45; }
-  .perm-cites { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
-  .perm-cite { font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 5px; border: 1px solid var(--line); background: #f6f8fa; color: var(--edit); cursor: pointer; }
-  .perm-cite:hover, .perm-cite.active { border-color: var(--edit); background: #eef6ff; }
-  .cite-item.unverified { border-left-color: var(--warn); }
-  .cite-item .pill { font-size: 11px; padding: 0 6px; margin-left: 4px; font-weight: 500; }
-  .source-tools { position: sticky; top: 0; z-index: 2; background: #fff; padding: 8px 0; border-bottom: 1px solid var(--line); margin: 0 0 8px; }
-  .tools .verify { background: var(--ok); color: #fff; border-color: var(--ok); font-weight: 600; }
   .cite-no { font: 600 11px/1 system-ui, sans-serif; vertical-align: super; padding: 3px 5px; margin: -3px -4px -3px -3px; border: 0; border-radius: 4px; background: none; color: var(--edit); cursor: pointer; }
   .cite-no:hover { background: #ddf4ff; }
   .term { cursor: pointer; }
@@ -205,8 +131,9 @@
   .card-link { font: inherit; text-align: left; padding: 3px 0; border: 0; background: none; color: var(--edit); cursor: pointer; }
   .card-link:hover { text-decoration: underline; }
   .card-link + .pill { white-space: nowrap; }
-  .pdf-tools { position: sticky; top: 0; z-index: 2; flex-wrap: nowrap; margin: 0 -16px 8px; padding: 8px 16px; background: #fff; border-bottom: 1px solid var(--line); }
-  .pdf-tools button { padding: 6px 9px; }
+  .pdf-pane { padding: 0 16px 14px; }
+  .pdf-tools { display: flex; gap: 8px; align-items: center; position: sticky; top: 0; z-index: 2; margin: 0 -16px 8px; padding: 8px 16px; background: #fff; border-bottom: 1px solid var(--line); }
+  .pdf-tools button { padding: 6px 9px; border-radius: 6px; border: 1px solid var(--line); background: #fff; cursor: pointer; }
   .pdf-nav, .hit-nav { display: flex; align-items: center; gap: 6px; white-space: nowrap; font-size: 14px; }
   .pdf-tools:not(.searching) .hit-nav { display: none; }
   #pdf-find { flex: 1; min-width: 0; max-width: 320px; margin-left: auto; padding: 6px 8px; font: 16px/1.2 system-ui, sans-serif; border: 1px solid var(--line); border-radius: 6px; }
@@ -215,11 +142,11 @@
   .cite-no.accepted { color: var(--ok); }
   .cite-no.active { background: var(--edit); color: #fff; margin: -3px 0 -3px 1px; }
   @media (max-width: 1099px) {  /* the page stays in sight below the rule */
-    .sides.cited-in-text { display: block; }
-    .cited-in-text .pdf-pane { position: sticky; bottom: calc(69px + env(safe-area-inset-bottom)); max-height: 38vh; overflow-y: auto; background: #fff; border-top: 2px solid var(--edit); }
+    .sides { display: block; }
+    .pdf-pane { position: sticky; bottom: calc(69px + env(safe-area-inset-bottom)); max-height: 38vh; overflow-y: auto; background: #fff; border-top: 2px solid var(--edit); }
     .pdf-tools .wide, .searching .pdf-nav { display: none; }
     #pdf-find { max-width: none; }
-    .cited-in-text .pdf-pane:has(#pdf-find:focus) { position: fixed; z-index: 4; left: 0; right: 0; bottom: auto; top: calc(var(--from) + 40px); height: calc(var(--seen) - 40px); max-height: none; }
+    .pdf-pane:has(#pdf-find:focus) { position: fixed; z-index: 4; left: 0; right: 0; bottom: auto; top: calc(var(--from) + 40px); height: calc(var(--seen) - 40px); max-height: none; }
   }
   .marks { position: absolute; inset: 0; opacity: .22; pointer-events: none; }  /* as one, so that an overlap is no darker */
   .box.cite { border: 0; border-radius: 2px; background: var(--edit); }
@@ -240,17 +167,8 @@
     <button id="next" type="button" aria-label="Next">▶</button>
   </footer>
 </div>
-<script type="application/json" id="figures">/*FIGURES*/[]</script>
-<script type="application/json" id="tables">/*TABLES*/[]</script>
-<script type="application/json" id="formulas">/*FORMULAS*/[]</script>
-<script type="application/json" id="texts">/*TEXTS*/[]</script>
-<script type="application/json" id="requirements">/*REQUIREMENTS*/[]</script>
-<script type="application/json" id="questions">/*QUESTIONS*/[]</script>
-<script type="application/json" id="gate">/*GATE*/{}</script>
-<script src="katex/katex.min.js"></script>
 <script>
 "use strict";
-const MIN_SIZE = 0.01;  // smallest box side, as a fraction of the page
 const $ = (id) => document.getElementById(id);
 
 function flash(text) {
@@ -265,521 +183,8 @@ function escapeHtml(text) {
   return String(text).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 }
 
-// Converted text for display: only its subscripts and superscripts are markup.
-function textHtml(text) {
-  return escapeHtml(text).replace(/&lt;(\/?su[bp])&gt;/g, "<$1>");
-}
-
 // ---------------------------------------------------------------------------
-// A tab holds its cards and verdicts.
-//   Accept saves the verdict on the card.
-//   To discuss a card, the reviewer writes to the agent in the terminal: the server knows what is on screen.
-class Tab {
-  constructor(kind) {
-    this.kind = kind;
-    this.cards = JSON.parse($(kind.id).textContent);
-    this.api = `api/verdicts/${kind.id}`;
-    this.verdicts = {};
-    this.position = 0;
-    // From a review server, also while it cannot be reached; opened from disk the page only shows.
-    this.served = location.protocol.startsWith("http");
-    this.entered = null;   // key of the card on screen
-  }
-  verdict(card) { return this.verdicts[this.kind.key(card)]; }
-  status(card) {
-    const v = this.verdict(card);
-    const s = v ? this.kind.status(card, v) : "unreviewed";
-    // Two readings of the PDF agree, and no current verdict says otherwise (ADR 0017).
-    return card.agreed && (s === "unreviewed" || s === "stale") ? "agreed" : s;
-  }
-  shown() {
-    if (this.kind.id === "requirements") {
-      return this.cards.filter((c) => {
-        const s = this.status(c);
-        const sc = reqScope(c, this);
-        if (reqFilters.scope !== "all" && sc !== reqFilters.scope) return false;
-        if (reqFilters.status === "todo" && !(s === "unreviewed" || s === "revision")) return false;
-        if (reqFilters.status === "verified" && s !== "verified") return false;
-        if (reqFilters.status === "wrong" && s !== "wrong") return false;
-        if (reqFilters.status === "stale" && !(c.stale_sources || []).length) return false;
-        if (reqFilters.strength !== "all" && c.strength !== reqFilters.strength) return false;
-        return true;
-      });
-    }
-    if (this.kind.id === "questions") {
-      if (reqFilters.status === "wrong" || reqFilters.status === "stale") return [];
-      return this.cards.filter((c) => {
-        const s = this.status(c);
-        if (reqFilters.status === "todo" && s !== "unreviewed") return false;
-        if (reqFilters.status === "verified" && s !== "verified") return false;
-        return true;
-      });
-    }
-    if (this.kind.id === "texts") {
-      if (reqFilters.status === "stale") return [];
-      return this.cards.filter((c) => {
-        const s = this.status(c);
-        if (reqFilters.status === "todo" && s !== "unreviewed") return false;
-        if (reqFilters.status === "verified" && s !== "verified") return false;
-        if (reqFilters.status === "wrong" && s !== "wrong") return false;
-        return true;
-      });
-    }
-    return this.cards;
-  }
-  firstTodo() {
-    const idx = this.cards.findIndex((c) => !this.kind.settled.includes(this.status(c)));
-    return idx >= 0 ? idx : 0;
-  }
-  card() { return this.shown()[this.position]; }
-  count(status) { return this.cards.filter((c) => this.status(c) === status).length; }
-  settled() { return this.cards.filter((c) => this.kind.settled.includes(this.status(c))).length; }
-  word(status) { return this.kind.words[status] || status; }
-  go(position) { this.position = position; this.entered = null; }
-
-  async start() {
-    for (const card of this.cards) if (card.verdict) this.verdicts[this.kind.key(card)] = card.verdict;
-    if (this.served) {
-      const response = await fetch(this.api).catch(() => null);
-      if (response && response.ok) for (const v of await response.json()) this.verdicts[this.kind.verdictKey(v)] = v;
-    }
-    this.position = this.firstTodo();
-  }
-
-  // Store a verdict; false if the server refused it.
-  async store(verdict) {
-    if (!this.served) {
-      flash("Not saved: open the page from `bvp review --serve`.");
-      return false;
-    }
-    const response = await fetch(this.api, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(verdict),
-    }).catch(() => null);
-    if (!response || !response.ok) {
-      flash(`Not saved: ${response ? await response.text() : "server unreachable"}`);
-      return false;
-    }
-    this.verdicts[this.kind.verdictKey(verdict)] = verdict;
-    return true;
-  }
-}
-
-// ---------------------------------------------------------------------------
-// Sources (Figures, Tables, formulas) have no tabs of their own: one is reviewed on the
-// card of a Requirement or question that cites it, and only when the parser and the PDF's
-// own rules read it differently. Where they agree it is trusted as is (ADR 0017).
-const tabById = (id) => tabs.find((t) => t.kind.id === id);
-const TRUSTED = ["verified", "agreed"];
-
-// The source cards a citation stands for, with their tab; [] for a sentence or Clause.
-function sourceCardsOf(citation) {
-  if (!citation.source) return [];
-  const t = tabById(citation.source.tab);
-  if (!t) return [];
-  return citation.source.keys
-    .map((key) => t.cards.find((c) => String(t.kind.key(c)) === String(key)))
-    .filter(Boolean)
-    .map((card) => ({ t, card }));
-}
-
-function sourceVerified(citation) {
-  if (!citation.source) return true;
-  const found = sourceCardsOf(citation);
-  return found.length === citation.source.keys.length && found.every(({ t, card }) => TRUSTED.includes(t.status(card)));
-}
-
-// "agreed" only when every source of the citation was trusted by agreement.
-function sourceAgreed(citation) {
-  const found = sourceCardsOf(citation);
-  return found.length > 0 && found.every(({ t, card }) => t.status(card) === "agreed");
-}
-
-// ---------------------------------------------------------------------------
-// Figures: is the box around the whole drawing, under its caption?
-let editing = false;
-let box = null;  // the box on screen, as page fractions [x0, y0, x1, y1]
-let figureOnScreen = null;  // the Figure card whose box is on screen, in its tab or a Requirement's
-
-function same(a, b) {
-  return !!a && !!b && a.every((v, i) => Math.abs(v - b[i]) < 1e-4);
-}
-
-function placeBox() {
-  const el = document.querySelector(".box");
-  if (!el || !box) return;
-  const [x0, y0, x1, y1] = box;
-  Object.assign(el.style, { left: `${x0 * 100}%`, top: `${y0 * 100}%`,
-                            width: `${(x1 - x0) * 100}%`, height: `${(y1 - y0) * 100}%` });
-  const spots = { nw: [0, 0], n: [.5, 0], ne: [1, 0], e: [1, .5], se: [1, 1], s: [.5, 1], sw: [0, 1], w: [0, .5] };
-  for (const handle of document.querySelectorAll(".handle")) {
-    const [fx, fy] = spots[handle.dataset.edge];
-    handle.style.left = `${(x0 + fx * (x1 - x0)) * 100}%`;
-    handle.style.top = `${(y0 + fy * (y1 - y0)) * 100}%`;
-  }
-  previewCrop();
-}
-
-// While the box differs from the saved crop, show a crop cut from the page image.
-function previewCrop() {
-  const card = figureOnScreen;
-  const canvas = $("preview");
-  const image = document.querySelector(".pagewrap img");
-  if (!canvas || !image || !box) return;
-  const changed = !same(box, card.region);
-  canvas.style.display = changed ? "block" : "none";
-  if (!changed || !image.complete || !image.naturalWidth) return;
-  const [x0, y0, x1, y1] = box;
-  const sx = x0 * image.naturalWidth, sy = y0 * image.naturalHeight;
-  const sw = (x1 - x0) * image.naturalWidth, sh = (y1 - y0) * image.naturalHeight;
-  canvas.width = Math.max(1, Math.round(sw));
-  canvas.height = Math.max(1, Math.round(sh));
-  canvas.getContext("2d").drawImage(image, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height);
-}
-
-function bindDragging() {
-  const wrap = $("pagewrap");
-  for (const el of wrap.querySelectorAll("[data-edge]")) {
-    el.onpointerdown = (down) => {
-      down.preventDefault();
-      el.setPointerCapture(down.pointerId);
-      const edge = el.dataset.edge;
-      const start = box.slice();
-      const rect = wrap.getBoundingClientRect();
-      el.onpointermove = (move) => {
-        const dx = (move.clientX - down.clientX) / rect.width;
-        const dy = (move.clientY - down.clientY) / rect.height;
-        let [x0, y0, x1, y1] = start;
-        if (edge === "move") {
-          const mx = Math.min(Math.max(dx, -x0), 1 - x1), my = Math.min(Math.max(dy, -y0), 1 - y1);
-          x0 += mx; x1 += mx; y0 += my; y1 += my;
-        } else {
-          if (edge.includes("w")) x0 = Math.min(Math.max(0, x0 + dx), x1 - MIN_SIZE);
-          if (edge.includes("e")) x1 = Math.max(Math.min(1, x1 + dx), x0 + MIN_SIZE);
-          if (edge.includes("n")) y0 = Math.min(Math.max(0, y0 + dy), y1 - MIN_SIZE);
-          if (edge.includes("s")) y1 = Math.max(Math.min(1, y1 + dy), y0 + MIN_SIZE);
-        }
-        box = [x0, y0, x1, y1];
-        placeBox();
-      };
-      el.onpointerup = el.onpointercancel = () => {
-        el.onpointermove = null;
-        render();  // refresh the "drawn by hand" marker and reset button
-      };
-    };
-  }
-}
-
-const FIGURES = {
-  id: "figures", title: "Figures", nouns: "Figures", file: "figure-review.json",
-  words: { agreed: "auto-checked" }, settled: ["verified", "agreed"],
-  key: (card) => card.number,
-  verdictKey: (verdict) => verdict.number,
-  status(card, v) {
-    const expected = v.region ? card.pairing_fingerprint : card.fingerprint;
-    if (v.fingerprint !== expected) return "stale";
-    return v.correct ? "verified" : "wrong";
-  },
-  inline: true,
-  enter(card, v, status) {
-    editing = false;
-    figureOnScreen = card;
-    box = card.heuristic_region ? card.heuristic_region.slice() : null;
-    if (v && v.region && status !== "stale") {
-      const [w, h] = card.page_size;
-      box = [v.region[0] / w, v.region[1] / h, v.region[2] / w, v.region[3] / h];
-    }
-  },
-  html(card, verdict, s, place) {
-    const drawn = !same(box, card.heuristic_region);
-    const handles = ["nw", "n", "ne", "e", "se", "s", "sw", "w"]
-      .map((edge) => `<div class="handle" data-edge="${edge}"></div>`).join("");
-    const noRegion = box ? "" : '<div class="none">No region found for this Figure: tap “Adjust box” to draw it.</div>';
-    const previewChanged = editing || (box && !same(box, card.region));
-    const livePreview = previewChanged
-      ? `<h3>Adjusted crop preview</h3><div class="crop" style="padding:4px"><canvas id="preview" style="display:none"></canvas></div>`
-      : "";
-    const note = (verdict && verdict.note) || card.note || "";
-    const noteShown = note && s !== "verified"
-      ? `<h3>Note</h3><p>${escapeHtml(note)}</p>` : "";
-    return `
-      <div class="head"><h2>Figure ${card.number}</h2><span class="pill">p. ${card.page}</span>
-        <span class="pill ${s}">${s === "agreed" ? "auto-checked" : s}</span>${drawn ? '<span class="pill human">box drawn by hand</span>' : ""}</div>
-      ${place ? `<div class="hint">${place}</div>` : ""}
-      <h3>Caption</h3>
-      <div class="caption">${escapeHtml(card.caption)}</div>
-      <h3>Region on its page</h3>
-      <div class="tools">
-        <button id="adjust" type="button" class="${editing ? "on" : ""}">${editing ? "Done adjusting" : "Adjust box"}</button>
-        ${drawn ? '<button id="reset" type="button">Reset to found box</button>' : ""}
-      </div>
-      ${editing ? '<p class="hint edit">Drag the edges or corners, or drag inside the box to move it. Then tap ✓ Accept.</p>' : ""}
-      <div class="pagewrap${editing ? " editing" : ""}" id="pagewrap">
-        <img src="${card.page_image}" alt="Page ${card.page}">
-        ${box ? `<div class="box" data-edge="move"></div>${handles}` : ""}</div>
-      ${noRegion}${livePreview}
-      ${noteShown}`;
-  },
-  bind(card) {
-    figureOnScreen = card;
-    $("adjust").onclick = () => {
-      if (!box) box = [0.2, 0.2, 0.8, 0.5];
-      editing = !editing;
-      render();
-    };
-    if ($("reset")) $("reset").onclick = () => { box = card.heuristic_region ? card.heuristic_region.slice() : null; render(); };
-    const image = document.querySelector(".pagewrap img");
-    image.onload = placeBox;
-    placeBox();
-    if (editing) bindDragging();
-  },
-  accept(card) {
-    if (!box) {
-      flash("Draw the box first: tap “Adjust box”.");
-      return null;
-    }
-    const drawn = !same(box, card.heuristic_region);
-    const [w, h] = card.page_size;
-    return {
-      number: card.number,
-      fingerprint: drawn ? card.pairing_fingerprint : card.fingerprint,
-      correct: true,
-      region: drawn ? box.map((v, i) => Math.round(v * (i % 2 ? h : w) * 10) / 10) : null,
-      note: "",
-    };
-  },
-};
-
-// ---------------------------------------------------------------------------
-// Tables: compare as-printed crop against converted or agent-proposed grid.
-const isMark = (cell) => cell === "^" || cell === "<";
-
-function gridHtml(grid) {
-  const covered = new Set();
-  const at = (r, c) => (grid[r] || [])[c];
-  const rows = grid.map((row, r) => "<tr>" + row.map((cell, c) => {
-    if (covered.has(`${r},${c}`)) return "";
-    if (isMark(cell)) return `<td class="badmark" title="merged with nothing">${escapeHtml(cell)}</td>`;
-    let across = 1, down = 1;
-    while (at(r, c + across) === "<") across += 1;
-    const merges = (k) => at(k, c) === "^" && row.slice(c + 1, c + across).every((_, i) => isMark(at(k, c + 1 + i)));
-    while (merges(r + down)) down += 1;
-    for (let i = 0; i < down; i += 1) for (let j = 0; j < across; j += 1) covered.add(`${r + i},${c + j}`);
-    const shown = cell.replace(/^\\([<^])$/, "$1");
-    return `<td rowspan="${down}" colspan="${across}"${shown.trim() ? "" : ' class="blank"'}>${textHtml(shown)}</td>`;
-  }).join("") + "</tr>");
-  return `<div class="gridwrap"><table>${rows.join("")}</table></div>`;
-}
-
-const TABLES = {
-  id: "tables", title: "Tables", nouns: "Tables", file: "table-review.json",
-  words: { agreed: "auto-checked" }, settled: ["verified", "agreed"],
-  key: (card) => card.key,
-  verdictKey: (verdict) => verdict.key,
-  status(card, v) {
-    if ((v.fingerprint !== card.fingerprint && v.fingerprint !== card.standing) || (v.correct && !card.grid.length)) return "stale";
-    return v.correct || v.cells ? "verified" : "wrong";
-  },
-  inline: true,
-  proposed: (card) => (TRUSTED.includes(tabById("tables").status(card)) ? null : card.proposal),
-  enter() {},
-  html(card, v, s, place) {
-    const written = v && v.cells;
-    const mine = written && s !== "stale";
-    const name = card.caption ? card.key : `Uncaptioned table ${card.key.split("#").pop()} in ${card.clause_id}`;
-    const proposal = this.proposed(card);
-    const grid = mine ? v.cells : proposal ? proposal.cells : card.grid;
-    const note = v && v.note ? `<h3>Note</h3><p>${escapeHtml(v.note)}</p>` : "";
-    const converted = grid.length ? gridHtml(grid)
-      : '<div class="none">No grid was converted for this Table: ask the agent to propose one.</div>';
-    return `
-      <div class="head"><h2>${escapeHtml(name)}</h2><span class="pill">p. ${card.page}</span>
-        <span class="pill ${s}">${s === "agreed" ? "auto-checked" : s}</span>
-        ${mine ? '<span class="pill human">cells corrected</span>' : ""}</div>
-      ${place ? `<div class="hint">${place}</div>` : ""}
-      ${card.caption ? `<h3>Caption</h3><div class="caption">${escapeHtml(card.caption)}</div>` : ""}
-      <h3>As printed</h3>
-      <a class="crop" href="${card.crop_image}" target="_blank"><img src="${card.crop_image}" alt="${escapeHtml(name)} as printed"></a>
-      <h3>${mine ? "Corrected cells" : proposal ? "Proposed cells" : "Converted grid"}</h3>
-      ${proposal && !mine ? `<div class="proposal">${escapeHtml(proposal.note)}</div>` : ""}${converted}${note}
-      ${proposal && !mine ? `<details><summary>The converted grid they replace</summary>${card.grid.length ? gridHtml(card.grid) : "none"}</details>` : ""}`;
-  },
-  bind() {},
-  accept(card) {
-    const proposal = this.proposed(card);
-    if (proposal) {
-      return { key: card.key, fingerprint: card.fingerprint, correct: false, cells: proposal.cells, note: "" };
-    }
-    if (!card.grid.length) {
-      flash("No grid yet: ask the agent to propose cells.");
-      return null;
-    }
-    return { key: card.key, fingerprint: card.fingerprint, correct: true, cells: null, note: "" };
-  },
-};
-
-// ---------------------------------------------------------------------------
-// Formulas: compare as-printed crop against converted or agent-proposed LaTeX.
-function drawn(latex) {
-  const inline = latex.replace(/\\tag\{([^{}]*)\}/, "\\qquad (\\text{$1})");
-  try {
-    return { html: katex.renderToString(inline, { displayMode: true, throwOnError: true, strict: false, trust: false }) };
-  } catch (error) {
-    return { problem: String(error.message || error) };
-  }
-}
-function formulaHtml(latex) {
-  const { html, problem } = drawn(latex);
-  return (html ? `<div class="formula">${html}</div>`
-    : `<div class="none">Not valid LaTeX, so it cannot be drawn: ${escapeHtml(problem)}</div>`);
-}
-function fitFormulas() {
-  for (const el of document.querySelectorAll(".formula")) {
-    for (let size = 19; size >= 7; size -= 0.5) {
-      el.style.fontSize = `${size}px`;
-      if (el.scrollWidth <= el.clientWidth) break;
-    }
-  }
-}
-
-const FORMULAS = {
-  id: "formulas", title: "Formulas", nouns: "formulas", file: "formula-review.json",
-  words: { agreed: "auto-checked" }, settled: ["verified", "agreed"],
-  key: (card) => card.key,
-  verdictKey: (verdict) => verdict.key,
-  status(card, v) {
-    if (v.fingerprint !== card.fingerprint) return "stale";
-    return v.correct || v.latex ? "verified" : "wrong";
-  },
-  inline: true,
-  proposed: (card) => (TRUSTED.includes(tabById("formulas").status(card)) ? null : card.proposal),
-  enter() {},
-  html(card, v, s, place) {
-    const mine = v && v.latex && s !== "stale";
-    const proposal = this.proposed(card);
-    const latex = mine ? v.latex : proposal ? proposal.latex : card.latex;
-    const source = (text) => `<details><summary>Its LaTeX</summary><pre class="converted">${escapeHtml(text)}</pre></details>`;
-    const note = v && v.note ? `<h3>Note</h3><p>${escapeHtml(v.note)}</p>` : "";
-    const replaced = !proposal ? "" : `
-      <details><summary>What this replaces</summary>${formulaHtml(card.latex)}
-        <pre class="converted">${escapeHtml(card.latex)}</pre></details>`;
-    return `
-      <div class="head"><h2>${escapeHtml(card.key)}</h2><span class="pill">p. ${card.page}</span>
-        <span class="pill ${s}">${s === "agreed" ? "auto-checked" : s}</span>
-        ${mine ? '<span class="pill human">LaTeX corrected</span>' : ""}</div>
-      ${place ? `<div class="hint">${place}</div>` : ""}
-      <h3>As printed</h3>
-      <a class="crop" href="${card.crop_image}" target="_blank"><img src="${card.crop_image}" alt="${escapeHtml(card.key)} as printed"></a>
-      <h3>${mine ? "Corrected formula" : proposal ? "Proposed formula" : "Converted formula"}</h3>
-      ${formulaHtml(latex)}
-      ${proposal ? `<div class="proposal">${escapeHtml(proposal.note)}</div>` : ""}${note}
-      ${source(latex)}${replaced}`;
-  },
-  bind() {
-    fitFormulas();
-    document.fonts.ready.then(fitFormulas);
-    for (const details of document.querySelectorAll("#card details")) details.ontoggle = fitFormulas;
-  },
-  accept(card) {
-    const proposal = this.proposed(card);
-    const formulas = tabById("formulas");
-    const v = formulas.verdict(card);
-    const mine = v && v.latex && formulas.status(card) !== "stale" ? v.latex : null;
-    if (mine || proposal) {
-      return { key: card.key, fingerprint: card.fingerprint, correct: false, latex: mine || proposal.latex, note: "" };
-    }
-    if (drawn(card.latex).problem) {
-      flash("Invalid LaTeX: ask the agent for a fix.");
-      return null;
-    }
-    return { key: card.key, fingerprint: card.fingerprint, correct: true, latex: null, note: "" };
-  },
-};
-
-// ---------------------------------------------------------------------------
-// Text misses: pick one of the 3 quick reasons and ✓ Accept, or ask the agent.
-const REASONS = [
-  ["header or footer", "Header or footer"],
-  ["formula layout", "Formula layout"],
-  ["artefact", "Artefact"],
-];
-const pickedReason = () => (document.querySelector('input[name="reason"]:checked') || {}).value;
-
-function highlighted(image, region, alt) {
-  const [x0, y0, x1, y1] = region.map((v) => v * 100);
-  return `<div class="pagewrap"><img src="${image}" alt="${alt}">
-    <div class="box around" style="left:${x0}%;top:${y0}%;width:${x1 - x0}%;height:${y1 - y0}%"></div></div>`;
-}
-
-const TEXTS = {
-  id: "texts", title: "Text misses", nouns: "text misses", file: "text-explanations.json", hideEmpty: true,
-  words: { verified: "explained", wrong: "must fix", unreviewed: "undecided" },
-  settled: ["verified", "wrong"],
-  key: (card) => card.fingerprint,
-  verdictKey: (verdict) => verdict.fingerprint,
-  status: (card, v) => (v.must_fix ? "wrong" : "verified"),
-  enter() {},
-  html(card, v, s, place) {
-    const invented = card.kind === "invented";
-    const closeUp = card.crop_image
-      ? `<h3>Close-up</h3>${highlighted(card.crop_image, card.crop_region, "The miss, close up")}`
-      : '<div class="none">The parser gives no place on a page for this text.</div>';
-    const onPage = !card.page_image ? "" : `
-      <h3>On its page</h3>
-      <div class="tools"><a href="${card.page_image}" target="_blank">Open page full size</a></div>
-      ${highlighted(card.page_image, card.region, `Page ${card.page}`)}`;
-    const reasons = REASONS.map(([value, label]) =>
-      `<label><input type="radio" name="reason" value="${value}"${v && v.reason === value ? " checked" : ""}>${label}</label>`).join("");
-    return `
-      <div class="head"><h2>${invented ? "Invented" : "Lost"}</h2>
-        ${card.page ? `<span class="pill">p. ${card.page}</span>` : ""}
-        <span class="pill">Clause ${escapeHtml(card.clause_id)}</span>
-        <span class="pill">${escapeHtml(card.category)}</span>
-        <span class="pill ${s}">${tab.word(s)}</span></div>
-      <div class="hint">${place}</div>
-      <h3>${invented ? "Converted text, not printed like this in the box" : "Printed text, missing from the conversion"}</h3>
-      <pre class="converted">${textHtml(card.text)}</pre>
-      ${closeUp}
-      <h3>Acceptable miss reason (pick one, then ✓ Accept)</h3>
-      <fieldset class="reasons" aria-label="Why this is acceptable">${reasons}</fieldset>
-      <div class="tools"><button type="button" id="text-accept" class="verify">✓ Accept</button></div>
-      <p class="hint">Pick a reason and click ✓ Accept if harmless, or ask the agent about it.</p>
-      ${onPage}`;
-  },
-  bind(card) {
-    const btn = $("text-accept");
-    if (btn) btn.onclick = async () => {
-      const verdict = TEXTS.accept(card);
-      if (!verdict) return;
-      if (await tab.store({ ...verdict, reviewed_at: new Date().toISOString() })) {
-
-        const deck = activeDeck();
-        if (deck[deckPos] && deck[deckPos].t === tab && deck[deckPos].card.fingerprint === card.fingerprint && deckPos + 1 < deck.length) {
-          deckPos += 1;
-        }
-        render();
-        window.scrollTo(0, 0);
-      }
-    };
-  },
-  accept(card) {
-    const reason = pickedReason();
-    if (!reason) {
-      flash("Pick a reason first, or ask the agent about it.");
-      return null;
-    }
-    return { page: card.page, box: card.box, kind: card.kind, fingerprint: card.fingerprint,
-             must_fix: false, reason, note: "" };
-  },
-};
-
-// ---------------------------------------------------------------------------
-// Hybrid PDF viewer (on-demand highlighted page image + raw /spec.pdf#page=N toggle)
-const GATE = JSON.parse($("gate").textContent || "{}");
-// source: index of the citation whose Figure, Table or formula is open for review, or null.
-let pdfState = { page: 1, boxes: [], activeCite: -1, source: null, sourceKey: 0, home: null, open: false, citesOpen: false, citeFilter: "all" };
-
+// The text of a card: light Markdown, as the model writes it.
 function formatInlineRule(text, cellMode = false) {
   let s = escapeHtml(text);
   // Inline code spans (single pass, no nested <code>)
@@ -964,129 +369,61 @@ function formatRuleHtml(text) {
   return `<div class="rule-body">${blocks.join("")}</div>`;
 }
 
-// Remember what the open citation shows (its page, boxes and source review), so that paging
-// away and back to that page brings it back as it was left, box edits included.
-function markHome() {
-  pdfState.home = { page: pdfState.page, boxes: pdfState.boxes, source: pdfState.source, sourceKey: pdfState.sourceKey };
-}
-
-function stepPage(to) {
-  const home = pdfState.home;
-  editing = false;
-  pdfState.page = Math.max(1, to);
-  const back = home && pdfState.page === home.page;
-  pdfState.boxes = back ? home.boxes : [];
-  pdfState.source = back ? home.source : null;
-  pdfState.sourceKey = back ? home.sourceKey : 0;
-}
-
 // "[p12-7:9]" in a rule becomes a small number to click, counted as they are read.
 const CITE_MARK = /\s*\[(p\d+-\d+(?::\d+)?)\]/g;
 const QUESTION_MARK = /\s*\[decided Q(\d+)\]/g;
-const citesLines = (card) => (card.citations || []).length > 0 && card.citations.every((c) => c.kind === "lines");
-// What the text does not cite beside a claim follows at its end. perm: which permission of the card it is.
+
 // A claim the text leaves open links to the question that decided it, not to lines that do not say it.
+// What the text does not mark beside a claim follows at its end.
 function decidedTextHtml(text, citations, questions) {
   const marked = [...text.matchAll(QUESTION_MARK)].map((m) => m[1]);
-  const rest = questions.filter((q) => !marked.includes(String(q.index))).map((q) => ` [decided Q${q.index}]`).join("");
-  return citedTextHtml(text + (rest && /\|\s*$/.test(text) ? "\n\n" : "") + rest, citations).replace(QUESTION_MARK, (mark, n) => {
+  const rest = questions.filter((q) => !marked.includes(String(q.index))).map((q) => ` [decided Q${q.index}]`);
+  return citedTextHtml(withMarks(text, rest), citations).replace(QUESTION_MARK, (mark, n) => {
     const q = questions.find((q) => String(q.index) === n);
     return q ? `<button type="button" class="cite-no decided ${q.accepted ? "accepted" : ""}" data-question="${n}" title="Decided: ${escapeHtml(q.question)}">Q${n}</button>` : "";
   });
 }
 
+// perm: which permission of the card the text is, if it is one; first: the number to count from.
 function citedTextHtml(text, citations, perm = -1, first = 1) {
-  const cited = [...String(text).matchAll(CITE_MARK)].map((m) => m[1]);
-  const rest = citations.filter((c) => c.kind === "lines" && !cited.includes(c.id)).map((c) => ` [${c.id}]`).join("");
+  const cited = [...text.matchAll(CITE_MARK)].map((m) => m[1]);
+  const rest = citations.filter((c) => !cited.includes(c.id)).map((c) => ` [${c.id}]`);
   const seen = [];
-  return formatRuleHtml(text + (rest && /\|\s*$/.test(text) ? "\n\n" : "") + rest).replace(CITE_MARK, (mark, id) => {
+  return formatRuleHtml(withMarks(text, rest)).replace(CITE_MARK, (mark, id) => {
     const at = citations.findIndex((c) => c.id === id);
     if (at < 0) return mark;
     if (!seen.includes(id)) seen.push(id);
     const key = perm < 0 ? at : `${perm}:${at}`;
     const active = pdfState.open && key === (perm < 0 ? pdfState.activeCite : pdfState.activePermCite) ? "active" : "";
-    return `<button type="button" class="cite-no ${active}" data-${perm < 0 ? "" : "perm-"}cite="${key}" title="${escapeHtml(citeLabel(id))} · p. ${citations[at].page}">${first + seen.indexOf(id)}</button>`;
+    const [, line, last] = id.match(/-(\d+)(?::(\d+))?/);
+    const label = `${last ? `Lines ${line} to ${last}` : `Line ${line}`} · p. ${citations[at].page}`;
+    return `<button type="button" class="cite-no ${active}" data-${perm < 0 ? "" : "perm-"}cite="${key}" title="${label}">${first + seen.indexOf(id)}</button>`;
   });
 }
 
-function citeLabel(id) {
-  const line = String(id).match(/^p\d+-(\d+)(?::(\d+))?$/);
-  if (line) return line[2] ? `Lines ${line[1]} to ${line[2]}` : `Line ${line[1]}`;
-  const m = String(id).match(/^((?:[A-Z]\.)?\d+(?:\.\d+)*)-(N?\d+)$/);
-  if (!m) return String(id);
-  return m[2].startsWith("N") ? `Clause ${m[1]} (Note)` : `Clause ${m[1]}`;
-}
+// After a table they stand on a line of their own.
+const withMarks = (text, marks) => text + (marks.length && /\|\s*$/.test(text) ? "\n\n" : "") + marks.join("");
 
-function citeListHtml(citations, staleSources = [], filter = "all") {
-  return citations.map((c, i) => {
-    if (filter === "media" && c.kind !== "figure" && c.kind !== "table" && c.kind !== "formula") return "";
-    if (filter === "unverified" && (!c.source || sourceVerified(c)) && !staleSources.includes(String(c.id))) return "";
-    const isSectionRef = String(c.id).startsWith("Clause ");
-    const isStale = staleSources.includes(String(c.id));
-    const head = isSectionRef
-      ? `See ${escapeHtml(c.id)} · p. ${c.page}`
-      : `${escapeHtml(citeLabel(c.id))} · p. ${c.page}`;
-    const stale = isStale ? ` <span class="pill wrong">source changed</span>` : "";
-    const checked = !c.source ? ""
-      : sourceAgreed(c) ? ` <span class="pill verified" title="two independent readings of the PDF agree">auto-checked</span>`
-      : sourceVerified(c) ? ` <span class="pill verified">verified</span>`
-      : ` <span class="pill unreviewed">to verify: click to review</span>`;
-    let body;
-    if (isSectionRef) {
-      body = `<div class="cite-text">${escapeHtml(c.text || c.id)} <span class="hint">(referenced section)</span></div>`;
-    } else if (c.kind === "figure") {
-      const image = c.image ? `<img class="cite-figure" src="${escapeHtml(c.image)}" alt="${escapeHtml(c.text || c.id)}" onerror="this.style.display='none'">` : "";
-      body = `${image}<div class="cite-text">${escapeHtml(c.text || "")}</div>`;
-    } else if (c.kind === "formula" && c.text) {
-      const latex = c.text.replace(/^\$\$|\$\$$/g, "").trim();
-      body = `${formulaHtml(latex)}<div class="cite-text">${escapeHtml(c.text)}</div>`;
-    } else {
-      body = c.text
-        ? `<div class="cite-text">${escapeHtml(c.text)}</div>`
-        : `<div class="cite-text hint">(Figure or Table — click to view on p. ${c.page})</div>`;
-    }
-    const unverified = c.source && !sourceVerified(c) ? "unverified" : "";
-    const active = pdfState.open && i === pdfState.activeCite ? "active" : "";
-    return `<button type="button" class="cite-item ${active} ${isStale ? "stale" : ""} ${unverified}" data-cite="${i}" title="${escapeHtml(c.id)}">
-      <div class="cite-head">${head}${stale}${checked}</div>
-      ${body}
-    </button>`;
-  }).join("");
-}
+// ---------------------------------------------------------------------------
+// The PDF beside the card.
+let pageCount = 1;
+let pdfClosed = false;  // on a wide screen the PDF stands beside the card until it is closed
+const pdfState = { open: false, page: 1, boxes: [], activeCite: -1, activePermCite: null, find: null, home: null };
+const isWide = () => innerWidth >= 1100;
 
-function citesDrawerHtml(citations, staleSources = []) {
-  const total = citations.length;
-  const mediaCount = citations.filter((c) => c.kind === "figure" || c.kind === "table" || c.kind === "formula").length;
-  const unverifiedCount = citations.filter((c) => (c.source && !sourceVerified(c)) || staleSources.includes(String(c.id))).length;
-  const figs = citations.filter((c) => c.kind === "figure").length;
-  const tables = citations.filter((c) => c.kind === "table").length;
-  const formulas = citations.filter((c) => c.kind === "formula").length;
-  const parts = [`${total} passage${total === 1 ? "" : "s"}`];
-  if (figs) parts.push(`${figs} Figure${figs > 1 ? "s" : ""}`);
-  if (tables) parts.push(`${tables} Table${tables > 1 ? "s" : ""}`);
-  if (formulas) parts.push(`${formulas} Formula${formulas > 1 ? "s" : ""}`);
-  const badge = unverifiedCount
-    ? `<span class="pill unreviewed">${unverifiedCount} to verify</span>`
-    : "";
-  const filter = pdfState.citeFilter || "all";
-  const filters = (mediaCount || unverifiedCount)
-    ? `<div class="cites-filters">
-        <button type="button" data-cite-filter="all" class="${filter === "all" ? "on" : ""}">All (${total})</button>
-        ${mediaCount ? `<button type="button" data-cite-filter="media" class="${filter === "media" ? "on" : ""}">Figures / Tables / Formulas (${mediaCount})</button>` : ""}
-        ${unverifiedCount ? `<button type="button" data-cite-filter="unverified" class="${filter === "unverified" ? "on" : ""}">To verify (${unverifiedCount})</button>` : ""}
-      </div>`
-    : "";
-  const panel = pdfState.citesOpen
-    ? `<div class="cites-panel">${filters}<div class="cite-list">${citeListHtml(citations, staleSources, filter)}</div></div>`
-    : "";
-  return `<div class="drawer">
-    <button type="button" id="toggle-cites" class="drawer-head ${pdfState.citesOpen ? "open" : ""}" aria-expanded="${pdfState.citesOpen}">
-      <span class="chev">▸</span>
-      <span>Cited passages</span>
-      <span class="drawer-right">${badge}<span class="truncate">${parts.join(" · ")}</span></span>
-    </button>
-    ${panel}
-  </div>`;
+// Remember what the open citation shows, so that paging away and back brings its marks back.
+function markHome() {
+  pdfState.home = { page: pdfState.page, boxes: pdfState.boxes };
+}
+function toPage(page) {
+  pdfState.page = Math.max(1, Math.min(page, pageCount));
+  pdfState.boxes = pdfState.page === pdfState.home.page ? pdfState.home.boxes : [];
+  render();
+}
+function openCitation(citation, activeCite, activePermCite = null) {
+  Object.assign(pdfState, { open: true, activeCite, activePermCite, find: null, page: citation.page, boxes: citation.boxes });
+  markHome();
+  render();
 }
 
 // Finding text in the PDF. The field keeps its focus: a hit changes only the page beside the card.
@@ -1115,7 +452,7 @@ async function findWord(word) {
   if (!hits.length) return flash(`The PDF does not have ${word}.`);
   const at = Math.max(0, hits.findIndex((h) => h.explains));
   Object.assign(pdfState, {
-    open: true, activeCite: -1, activePermCite: null, source: null,
+    open: true, activeCite: -1, activePermCite: null,
     page: hits[at].page, boxes: hits[at].boxes, find: { query: word, hits, from: hits[at].page, at },
   });
   markHome();
@@ -1134,7 +471,7 @@ function showHit(by) {
     document.querySelector(".pdf-pane .marks").innerHTML = marksHtml();
     $("pdf-page-input").value = hit.page;
     $("pdf-prev").disabled = hit.page <= 1;
-    $("pdf-next").disabled = hit.page >= GATE.total_pages;
+    $("pdf-next").disabled = hit.page >= pageCount;
     const image = $("pdf-img");
     if (!image.src.endsWith(`api/page/${hit.page}.png`)) image.src = `api/page/${hit.page}.png`;
     scrollToMark();
@@ -1144,7 +481,7 @@ function showHit(by) {
   tellView();
 }
 function scrollToMark() {
-  const pane = document.querySelector(".cited-in-text .pdf-pane"), image = $("pdf-img");
+  const pane = document.querySelector(".pdf-pane"), image = $("pdf-img");
   const show = () => {
     const mark = pane.querySelector(".box.cite");
     if (mark) pane.scrollTop += mark.getBoundingClientRect().top - pane.getBoundingClientRect().top - pane.clientHeight / 4;
@@ -1156,178 +493,53 @@ const marksHtml = () => (pdfState.boxes || []).map(([x0, y0, x1, y1]) =>
   `<div class="box cite" style="left:${x0*100}%;top:${y0*100}%;width:${(x1-x0)*100}%;height:${(y1-y0)*100}%"></div>`).join("");
 
 function pdfPaneHtml() {
-  const p = pdfState.page || 1;
-  const total = GATE.total_pages || "";
-  const totalLbl = total ? ` of ${total}` : "";
-  return `<div class="pdf-pane"><div>
-    <div class="drawer-body" style="padding:0 16px 14px">
-      <div class="tools pdf-tools ${pdfState.find ? "searching" : ""}">
-        <span class="pdf-nav">
-          <button type="button" id="pdf-prev" title="Previous page" ${p <= 1 ? "disabled" : ""}>◀</button>
-          <span class="pdf-jump"><span class="wide">Page</span> <input id="pdf-page-input" type="number" min="1"${total ? ` max="${total}"` : ""} value="${p}" aria-label="Page number">${totalLbl}</span>
-          <button type="button" id="pdf-next" title="Next page" ${total && p >= total ? "disabled" : ""}>▶</button>
-        </span>
-        ${GATE.find ? `<input id="pdf-find" type="search" placeholder="Find in the PDF" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="next" value="${escapeHtml(pdfState.find ? pdfState.find.query : "")}">
-        <span class="hit-nav"><span id="hit-count" aria-live="polite">${hitCount()}</span>
-          <button type="button" id="hit-prev" title="Previous hit">▲</button><button type="button" id="hit-next" title="Next hit">▼</button></span>` : ""}
-      </div>
-      <div class="pagewrap"><img id="pdf-img" src="api/page/${p}.png" alt="Page ${p}" onerror="this.onerror=null;this.src='pages/page-${p}.png'"><div class="marks">${marksHtml()}</div></div>
+  const p = pdfState.page;
+  return `<div class="pdf-pane">
+    <div class="pdf-tools ${pdfState.find ? "searching" : ""}">
+      <span class="pdf-nav">
+        <button type="button" id="pdf-prev" title="Previous page" ${p <= 1 ? "disabled" : ""}>◀</button>
+        <span class="pdf-jump"><span class="wide">Page</span> <input id="pdf-page-input" type="number" min="1" max="${pageCount}" value="${p}" aria-label="Page number"> of ${pageCount}</span>
+        <button type="button" id="pdf-next" title="Next page" ${p >= pageCount ? "disabled" : ""}>▶</button>
+      </span>
+      <input id="pdf-find" type="search" placeholder="Find in the PDF" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="next" value="${escapeHtml(pdfState.find ? pdfState.find.query : "")}">
+      <span class="hit-nav"><span id="hit-count" aria-live="polite">${hitCount()}</span>
+        <button type="button" id="hit-prev" title="Previous hit">▲</button><button type="button" id="hit-next" title="Next hit">▼</button></span>
     </div>
-  </div></div>`;
+    <div class="pagewrap"><img id="pdf-img" src="api/page/${p}.png" alt="Page ${p}"><div class="marks">${marksHtml()}</div></div>
+  </div>`;
 }
 
-// The right-hand pane: the page, or the review of the cited source that is open. The page
-// arrows leave the source for the pages around it.
-function rightPaneHtml(card) {
-  const c = pdfState.source !== null ? card.citations[pdfState.source] : null;
-  const found = c ? sourceCardsOf(c) : [];
-  if (!found.length) return pdfPaneHtml();
-  const at = Math.min(pdfState.sourceKey, found.length - 1);
-  const { t, card: source } = found[at];
-  const s = t.status(source);
-  const total = GATE.total_pages || "";
-  const parts = found.length > 1
-    ? found.map((f, i) => `<button type="button" data-source-key="${i}" class="${i === at ? "on" : ""}">${escapeHtml(String(f.t.kind.key(f.card)))}</button>`).join("")
-    : "";
-  const hint = TRUSTED.includes(s) ? "" : "Check it against the print, fix it if needed, then ✓ Verify source.";
-  return `<div class="pdf-pane"><div>
-    <div class="drawer-body" style="padding:0 16px 14px">
-      <div class="tools source-tools">
-        <button type="button" id="src-prev" title="Previous page" ${source.page <= 1 ? "disabled" : ""}>◀</button>
-        <span class="pdf-jump">Page <input id="pdf-page-input" type="number" min="1"${total ? ` max="${total}"` : ""} value="${source.page}" aria-label="Page number">${total ? ` of ${total}` : ""}</span>
-        <button type="button" id="src-next" title="Next page" ${total && source.page >= total ? "disabled" : ""}>▶</button>
-        ${parts}
-        <button type="button" id="src-verify" class="verify">✓ Verify source</button>
-      </div>
-      ${t.kind.html(source, t.verdict(source), s, hint).replaceAll("✓ Accept", "✓ Verify source")}
-    </div>
-  </div></div>`;
-}
-
-function openSource(card, idx) {
-  const [first] = sourceCardsOf(card.citations[idx]);
-  pdfState.source = idx;
-  pdfState.sourceKey = 0;
-  if (first) first.t.kind.enter(first.card, first.t.verdict(first.card), first.t.status(first.card));
-}
-
-function bindSourcePanel(card, rerender) {
-  const c = pdfState.source !== null ? card.citations[pdfState.source] : null;
-  const found = c ? sourceCardsOf(c) : [];
-  if (!found.length) return;
-  const { t, card: source } = found[Math.min(pdfState.sourceKey, found.length - 1)];
-  t.kind.bind(source);
-  document.querySelectorAll("[data-source-key]").forEach((btn) => {
-    btn.onclick = () => {
-      pdfState.sourceKey = Number(btn.dataset.sourceKey);
-      const next = found[pdfState.sourceKey];
-      next.t.kind.enter(next.card, next.t.verdict(next.card), next.t.status(next.card));
-      markHome();
-      rerender();
-    };
-  });
-  const leave = (by) => () => { stepPage(source.page + by); rerender(); };
-  $("src-prev").onclick = leave(-1);
-  $("src-next").onclick = leave(1);
-  $("src-verify").onclick = async () => {
-    const verdict = t.kind.accept(source);
-    if (!verdict) return;
-    if (await t.store({ ...verdict, reviewed_at: new Date().toISOString() })) {
-      editing = false;
-      rerender();
-    }
-  };
-}
-
-function bindPdfPane(card, rerender) {
-  const toggleCites = $("toggle-cites");
-  if (toggleCites) toggleCites.onclick = () => {
-    pdfState.citesOpen = !pdfState.citesOpen;
-    rerender();
-  };
-  document.querySelectorAll("[data-cite-filter]").forEach((btn) => {
-    btn.onclick = () => {
-      pdfState.citeFilter = btn.dataset.citeFilter;
-      rerender();
-    };
-  });
-  $("toggle-pdf").hidden = false;
-  $("toggle-pdf").setAttribute("aria-checked", pdfState.open);
-  $("toggle-pdf").onclick = () => {
+function bindPdf(card) {
+  const toggle = $("toggle-pdf");
+  toggle.hidden = false;
+  toggle.setAttribute("aria-checked", pdfState.open);
+  toggle.onclick = () => {
+    if (isWide()) pdfClosed = pdfState.open;
+    if (!pdfState.open && !pdfState.find && pdfState.activeCite < 0 && card.citations[0]) return openCitation(card.citations[0], 0);
     pdfState.open = !pdfState.open;
-    if (isWide()) pdfClosed = !pdfState.open;
-    if (!pdfState.open) editing = false;
-    if (pdfState.open && !pdfState.find && pdfState.activeCite < 0 && card.citations && card.citations[0]) {
-      const c = card.citations[0];
-      pdfState.activeCite = 0;
-      pdfState.page = c.page || 1;
-      pdfState.boxes = c.boxes || [];
-      markHome();
-    }
-    rerender();
+    render();
   };
-  document.querySelectorAll("[data-cite]").forEach((btn) => {
-    btn.onclick = () => {
-      const idx = Number(btn.dataset.cite);
-      const c = card.citations[idx];
-      if (!c) return;
-      pdfState.open = true;
-      pdfState.activeCite = idx;
-      pdfState.find = null;
-      pdfState.activePermCite = null;
-      pdfState.page = c.page || 1;
-      pdfState.boxes = c.boxes || [];
-      if (sourceCardsOf(c).length) openSource(card, idx);
-      else pdfState.source = null;
-      markHome();
-      rerender();
-    };
-  });
-  document.querySelectorAll("[data-perm-cite]").forEach((btn) => {
-    btn.onclick = () => {
-      const [pi, ci] = btn.dataset.permCite.split(":").map(Number);
-      const c = card.permissions && card.permissions[pi] && card.permissions[pi].citations && card.permissions[pi].citations[ci];
-      if (!c) return;
-      pdfState.open = true;
-      pdfState.activeCite = -1;
-      pdfState.find = null;
-      pdfState.source = null;
-      pdfState.activePermCite = btn.dataset.permCite;
-      pdfState.page = c.page || 1;
-      pdfState.boxes = c.boxes || [];
-      markHome();
-      rerender();
-    };
-  });
-  const prev = $("pdf-prev"), next = $("pdf-next");
-  if (prev) prev.onclick = () => { stepPage(pdfState.page - 1); rerender(); };
-  if (next) next.onclick = () => { stepPage(pdfState.page + 1); rerender(); };
-  const field = $("pdf-find");
-  if (field) {
-    let typing;
-    field.oninput = () => { clearTimeout(typing); typing = setTimeout(() => findInPdf(field.value), 200); };
-    field.onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); showHit(e.shiftKey ? -1 : 1); } };
-    for (const [id, by] of [["hit-prev", -1], ["hit-next", 1]]) {
-      $(id).onpointerdown = $(id).onmousedown = (e) => e.preventDefault();  // the field keeps its focus, and a phone its keyboard
-      $(id).onclick = () => showHit(by);
-    }
+  for (const button of document.querySelectorAll("[data-cite]")) {
+    const at = Number(button.dataset.cite);
+    button.onclick = () => openCitation(card.citations[at], at);
   }
+  for (const button of document.querySelectorAll("[data-perm-cite]")) {
+    const [permission, at] = button.dataset.permCite.split(":").map(Number);
+    button.onclick = () => openCitation(card.permissions[permission].citations[at], -1, button.dataset.permCite);
+  }
+  if (!pdfState.open) return;
+  $("pdf-prev").onclick = () => toPage(pdfState.page - 1);
+  $("pdf-next").onclick = () => toPage(pdfState.page + 1);
   const pageInput = $("pdf-page-input");
-  if (pageInput) {
-    const jump = () => {
-      const n = parseInt(pageInput.value, 10);
-      if (!Number.isFinite(n)) return;
-      const maxP = GATE.total_pages || n;
-      const target = Math.max(1, Math.min(n, maxP));
-      if (target !== pdfState.page || pdfState.source !== null) {
-        stepPage(target);
-        rerender();
-      }
-    };
-    pageInput.onchange = jump;
-    pageInput.onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); jump(); } };
+  pageInput.onchange = () => { if (Number(pageInput.value)) toPage(Math.round(Number(pageInput.value))); };
+  const field = $("pdf-find");
+  let typing;
+  field.oninput = () => { clearTimeout(typing); typing = setTimeout(() => findInPdf(field.value), 200); };
+  field.onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); showHit(e.shiftKey ? -1 : 1); } };
+  for (const [id, by] of [["hit-prev", -1], ["hit-next", 1]]) {
+    $(id).onpointerdown = $(id).onmousedown = (e) => e.preventDefault();  // the field keeps its focus, and a phone its keyboard
+    $(id).onclick = () => showHit(by);
   }
-  if (pdfState.open) bindSourcePanel(card, rerender);
   const tapped = document.querySelector(".cite-no.active, .term.active");
   if (tapped && !isWide()) {  // bring it out from behind the page
     const hidden = tapped.getBoundingClientRect().bottom + 60 - (innerHeight * 0.62 - 104);
@@ -1336,181 +548,72 @@ function bindPdfPane(card, rerender) {
   scrollToMark();
 }
 
-const FILTER_STORE_KEY = `bvp-filters:${location.pathname}`;
-const reqFilters = { kind: "all", scope: "all", status: "all", strength: "all", q: "", open: false };
-try { Object.assign(reqFilters, JSON.parse(sessionStorage.getItem(FILTER_STORE_KEY) || "{}")); } catch (_) {}
-function saveReqFilters() {
-  try { sessionStorage.setItem(FILTER_STORE_KEY, JSON.stringify(reqFilters)); } catch (_) {}
-}
-const isWide = () => innerWidth >= 1100;
-let pdfClosed = false;  // on a wide screen the PDF stands beside the card until it is closed
+// ---------------------------------------------------------------------------
+// The two kinds of cards.
 const sentence = (text) => text.charAt(0).toUpperCase() + text.slice(1) + (/[.!?]$/.test(text) ? "" : ".");
 const row = (label, html) => `<section class="field"><h3>${label}</h3><div>${html}</div></section>`;
-function cardHtml(card, id, title, notes, body) {
-  const pdf = pdfState.open;
-  return `<div class="sides ${pdf ? "split" : ""} ${citesLines(card) ? "cited-in-text" : ""}"><div class="item">
-    <h2><span class="item-id">${id}</span> ${title}</h2>
+const listHtml = (items) => items.length === 1
+  ? escapeHtml(items[0])
+  : `<ul class="spec-list">${items.map((x) => `<li>${escapeHtml(x)}</li>`).join("")}</ul>`;
+const cardHtml = (id, title, notes, body) => `<div class="sides ${pdfState.open ? "split" : ""}"><div class="item">
+    <h2><span class="item-id">${id}</span> ${escapeHtml(title)}</h2>
     ${notes.length ? `<div class="notes">${notes.join("")}</div>` : ""}
     ${body}
-    ${citesLines(card) ? "" : citesDrawerHtml(card.citations, card.stale_sources || [])}
-  </div>${pdf ? rightPaneHtml(card) : ""}</div>`;
-}
-function reqFiltersActive() {
-  return ["kind", "scope", "status", "strength"].some((k) => reqFilters[k] !== "all") || Boolean(reqFilters.q.trim());
-}
-function resetReqFilters() {
-  reqFilters.kind = reqFilters.scope = reqFilters.status = reqFilters.strength = "all";
-  reqFilters.q = "";
-  saveReqFilters();
-}
-function matchesQuery(it, q) {
-  if (!q) return true;
-  const c = it.card;
-  const id = it.t.kind.id === "questions" ? `q${c.index}` : String(it.t.kind.key(c)).toLowerCase();
-  if (id === q) return true;
-  const cites = (c.citations || []).map((x) => x.id).join(" ");
-  const asked = `${c.answer || ""} ${c.alternative || ""} ${(c.questions || []).map((q) => `Q${q.index} ${q.question}`).join(" ")}`;
-  const hay = `${id} ${asked} ${c.name || ""} ${c.rule || ""} ${c.question || ""} ${c.context || ""} ${c.text || ""} ${cites}`.toLowerCase();
-  return hay.includes(q);
-}
-
-function reqScope(card, t = tab) {
-  const v = t && t.kind.id === "requirements" ? t.verdict(card) : null;
-  return (v && v.scope) || card.scope || "in_scope";
-}
+  </div>${pdfState.open ? pdfPaneHtml() : ""}</div>`;
 
 const REQUIREMENTS = {
-  id: "requirements", title: "Requirements", nouns: "requirements", file: "requirements-review.json",
-  wide: true,
+  id: "requirements",
+  cards: [],
   key: (c) => c.id,
-  verdictKey: (v) => v.id,
-  status: (c, v) => v.status === "accepted" ? "verified" : v.status === "rejected" ? "wrong" : v.status === "needs_revision" ? "revision" : "unreviewed",
-  words: { verified: "accepted", wrong: "rejected", revision: "needs revision", unreviewed: "needs review" },
-  settled: ["verified", "wrong"],
-  enter(card) {
-    const first = card.citations[0];
-    pdfState.open = isWide() && !pdfClosed;
-    pdfState.find = null;
-    pdfState.activeCite = pdfState.open && first ? 0 : -1;
-    pdfState.source = null;
-    pdfState.activePermCite = null;
-    pdfState.citesOpen = false;
-    pdfState.citeFilter = "all";
-    pdfState.page = (first && first.page) || (card.pages && card.pages[0]) || 1;
-    pdfState.boxes = (first && first.boxes) || [];
-    markHome();
-  },
-  html(card, verdict, status) {
-    const scopeReasonText = (verdict && verdict.scope_reason !== undefined ? verdict.scope_reason : card.scope_reason) || "";
-    const listHtml = (items) => items.length === 1
-      ? escapeHtml(items[0])
-      : `<ul class="spec-list">${items.map((x) => `<li>${escapeHtml(x)}</li>`).join("")}</ul>`;
-    const strength = { SHALL: "", SHOULD: "Recommended", MAY: "Optional" }[card.strength];
-    const monitor = Array.isArray(card.monitor) ? card.monitor : [card.monitor];
-    const checks = [row("Check", escapeHtml(sentence(card.trigger))), row("Signals", listHtml([...monitor, ...card.white_box_signals]))];
-    if (card.coverage.length) checks.push(row("Cases to cover", listHtml(card.coverage)));
+  number: (c) => c.id,
+  status: (c) => c.status,
+  html(card) {
+    const notes = [];
+    if (card.strength !== "SHALL") notes.push(`<span class="tag-chip">${STRENGTHS[card.strength]}</span>`);
+    if (card.status === "rejected") notes.push('<span class="pill rejected">Rejected</span>');
     const rows = [];
-    if (scopeReasonText) rows.push(row("Scope note", escapeHtml(scopeReasonText)));
-    if (verdict && verdict.rejection_reason) rows.push(row("Rejected", escapeHtml(verdict.rejection_reason)));
-    const notes = strength ? [`<span class="tag-chip">${strength}</span>`] : [];
-    if (status === "wrong" || status === "revision") notes.push(`<span class="pill ${status}">${escapeHtml(REQUIREMENTS.words[status] || status)}</span>`);
-    if ((card.stale_sources || []).length) notes.push(`<span class="pill wrong">Source changed</span>`);
-    const unverifiedN = card.citations.filter((c) => !sourceVerified(c)).length;
-    if (unverifiedN) notes.push(`<span class="pill unreviewed">${unverifiedN} source${unverifiedN > 1 ? "s" : ""} to verify</span>`);
-    const statement = [`<div class="statement">${decidedTextHtml(card.rule, card.citations, card.questions || [])}</div>`];
     if (card.permissions.length) {
       let first = card.citations.length + 1;
-      const permsHtml = `<ul class="perm-list">${card.permissions.map((p, pi) => {
-        if (citesLines(p)) {
-          first += p.citations.length;
-          return `<li>${citedTextHtml(`${p.permission} (${p.applies_to})`, p.citations, pi, first - p.citations.length)}</li>`;
-        }
-        const pCites = (p.citations || []).map((c, ci) => {
-          const key = `${pi}:${ci}`;
-          const label = String(c.id).startsWith("Clause ") ? `See ${c.id}` : citeLabel(c.id);
-          return `<button type="button" class="perm-cite ${pdfState.activePermCite === key ? "active" : ""}" data-perm-cite="${key}" title="${escapeHtml(c.id)}">${escapeHtml(label)} · p. ${c.page}</button>`;
-        }).join("");
-        return `<li><div>${escapeHtml(p.permission)} <span class="hint">(${escapeHtml(p.applies_to)})</span></div>${pCites ? `<div class="perm-cites">${pCites}</div>` : ""}</li>`;
-      }).join("")}</ul>`;
-      statement.push(row("Allowed", permsHtml));
+      rows.push(row("Allowed", `<ul class="perm-list">${card.permissions.map((p, at) => {
+        const from = first;
+        first += p.citations.length;
+        return `<li>${citedTextHtml(`${p.permission} (${p.applies_to})`, p.citations, at, from)}</li>`;
+      }).join("")}</ul>`));
     }
-    const stale = (card.stale_sources || []).length ? `<div class="gate-banner">⚠ Cited source changed since this Requirement was derived: ${card.stale_sources.map(escapeHtml).join(", ")}. Check the cited passage and re-review.</div>` : "";
-    return cardHtml(card, escapeHtml(card.id), escapeHtml(card.name), notes, `${stale}${statement.join("")}${rows.join("")}<div class="fields"><h3 class="how">How to check it</h3>${checks.join("")}</div>`);
+    if (card.scope_reason) rows.push(row("Scope note", escapeHtml(card.scope_reason)));
+    if (card.rejection_reason) rows.push(row("Rejected", escapeHtml(card.rejection_reason)));
+    const checks = [row("Check", escapeHtml(sentence(card.trigger))), row("Signals", listHtml([...card.monitor, ...card.white_box_signals]))];
+    if (card.coverage.length) checks.push(row("Cases to cover", listHtml(card.coverage)));
+    return cardHtml(card.id, card.name, notes, `<div class="statement">${decidedTextHtml(card.rule, card.citations, card.questions)}</div>${rows.join("")}
+    <div class="fields"><h3 class="how">How to check it</h3>${checks.join("")}</div>`);
   },
   bind(card) {
-    bindPdfPane(card, () => render());
     for (const button of document.querySelectorAll("[data-question]")) {
-      button.onclick = () => openCard("questions", (c) => c.index === Number(button.dataset.question));
+      button.onclick = () => openCard(QUESTIONS, (c) => c.index === Number(button.dataset.question));
     }
-    const btn = $("toggle-scope");
-    btn.setAttribute("aria-checked", ((tab.verdict(card) || {}).scope || card.scope || "in_scope") !== "out_of_scope");
-    btn.onclick = async () => {
-      const existing = tab.verdict(card) || {};
-      const curScope = existing.scope || card.scope || "in_scope";
-      const nextScope = curScope === "out_of_scope" ? "in_scope" : "out_of_scope";
-      const payload = {
-        id: card.id,
-        fingerprint: card.fingerprint,
-        scope: nextScope,
-        scope_reason: nextScope === "in_scope" ? "" : (existing.scope_reason !== undefined ? existing.scope_reason : card.scope_reason) || "",
-        review_note: existing.review_note || "",
-      };
-      if (existing.status) {
-        payload.status = existing.status;
-        payload.rejection_reason = existing.rejection_reason || "";
-      }
-      if (await tab.store(payload)) render();
-    };
+    const inScope = card.scope === "in_scope";
+    $("toggle-scope").setAttribute("aria-checked", inScope);
+    $("toggle-scope").onclick = () => store(REQUIREMENTS, { ...this.verdict(card), scope: inScope ? "out_of_scope" : "in_scope" });
   },
-  accept(card) {
-    const left = card.citations.filter((c) => !sourceVerified(c)).map((c) => c.id);
-    if (left.length) {
-      flash(`Verify its sources first: ${left.join(", ")}. Click each to review it here.`);
-      return null;
-    }
-    const v = tab.verdict(card);
-    return {
-      id: card.id,
-      fingerprint: card.fingerprint,
-      status: "accepted",
-      rejection_reason: "",
-      review_note: "",
-      scope: (v && v.scope) || card.scope || "in_scope",
-      scope_reason: (v && v.scope_reason !== undefined ? v.scope_reason : card.scope_reason) || "",
-    };
-  },
-  // The questions to accept before this card.
-  waits: (card) => (card.questions || []).filter((q) => !q.accepted),
-  unaccept(card) {
-    const v = tab.verdict(card);
-    return {
-      id: card.id,
-      fingerprint: card.fingerprint,
-      status: "needs_review",
-      rejection_reason: "",
-      review_note: "",
-      scope: (v && v.scope) || card.scope || "in_scope",
-      scope_reason: (v && v.scope_reason !== undefined ? v.scope_reason : card.scope_reason) || "",
-    };
-  },
+  verdict: (card) => ({ id: card.id, fingerprint: card.fingerprint }),
 };
 
 // The Requirements an answer may affect. The agent checks each once the answer is agreed: it edits
 // those that are affected and says why the others are not. Nothing here is edited by hand.
-const openAffected = (card) => (card.affected || []).filter((a) => a.outcome === "open").map((a) => a.id);
+const openAffected = (card) => card.affected.filter((a) => a.outcome === "open").map((a) => a.id);
 
-function affectedHtml(card, answer) {
-  const affected = card.affected || [];
+function affectedHtml(card) {
+  const { affected, answer } = card;
   const left = openAffected(card).length;
   // The agent wrote them by its own answer: they need no word each until the user changes it.
   const settled = card.as_decided && !left;
   const words = { updated: "updated", not_affected: "not affected", open: answer ? "not checked yet" : "may be affected" };
   const rows = ["updated", "open", "not_affected"].flatMap((o) => affected.filter((a) => a.outcome === o)).map((a) => {
-    const word = settled ? "" : a.outcome === "open" ? ` <span class="pill unreviewed">${words.open}</span>`
+    const word = settled ? "" : a.outcome === "open" ? ` <span class="pill to-check">${words.open}</span>`
       : ` <span class="hint">${words[a.outcome]}${a.reason ? `: ${escapeHtml(a.reason)}` : ""}</span>`;
     return `<li><button type="button" class="card-link" data-req="${escapeHtml(a.id)}">${escapeHtml(a.id)} · ${escapeHtml(a.name)}</button>${word}</li>`;
   }).join("");
-  const searched = card.searched || [];
+  const searched = card.searched;
   let hint;
   if (!affected.length) hint = "No Requirement cites the same passages.";
   else if (!answer) hint = "These cite the same passages. The agent checks them once the answer is agreed.";
@@ -1522,297 +625,170 @@ function affectedHtml(card, answer) {
   return `<div class="aff-list">${hint ? `<span class="hint">${hint}</span>` : ""}${rows ? `<ul class="spec-list">${rows}</ul>` : ""}</div>`;
 }
 
-// Put a card on screen, also when the filters hide it.
-function openCard(tabId, match) {
-  leaveCard();
-  const position = findCard(tabId, match);
-  if (position >= 0) visit(position);
-}
-
-function findCard(tabId, match) {
-  const find = () => activeDeck().findIndex((it) => it.t.kind.id === tabId && match(it.card));
-  const position = find();
-  if (position >= 0) return position;
-  resetReqFilters();
-  return find();
-}
-
-// Each card the reviewer goes to is a step in the browser's history, so that Back returns to the
-// one before, with its filters and where it was scrolled to.
-let _going = false;
-// What the card scrolls in: its own column beside the PDF, else the page.
-const scroller = () => (isWide() && document.querySelector(".split > .item")) || document.scrollingElement;
-function leaveCard() {
-  history.replaceState({ filters: { ...reqFilters }, y: scroller().scrollTop }, "");
-}
-function goTo(position, y = 0) {
-  deckPos = position;
-  tab.entered = null;
-  render();
-  scroller().scrollTop = y;
-}
-function visit(position) {
-  _going = true;
-  goTo(position);
-  _going = false;
-}
-history.scrollRestoration = "manual";
-window.addEventListener("popstate", ({ state }) => {
-  const [tabId, ...key] = location.hash.slice(1).split("/");
-  if (state && state.filters) { Object.assign(reqFilters, state.filters); saveReqFilters(); }
-  const position = findCard(tabId, (card) => String(tabs.find((t) => t.kind.id === tabId).kind.key(card)) === decodeURIComponent(key.join("/")));
-  if (position >= 0) goTo(position, state ? state.y : 0);
-  tellView();
-});
-
 const QUESTIONS = {
-  id: "questions", title: "Questions", nouns: "questions", file: "questions-review.json",
-  wide: true,
+  id: "questions",
+  cards: [],
   key: (c) => c.question,
-  verdictKey: (v) => v.question,
-  status: (c, v) => (v.accepted && ((v.answer || c.answer || "").trim())) ? "verified" : "unreviewed",
-  words: { verified: "accepted", wrong: "unanswered", unreviewed: "to accept" },
-  settled: ["verified"],
-  enter(card) {
-    const first = card.citations[0];
-    pdfState.open = isWide() && !pdfClosed;
-    pdfState.find = null;
-    pdfState.activeCite = pdfState.open && first ? 0 : -1;
-    pdfState.source = null;
-    pdfState.citesOpen = false;
-    pdfState.citeFilter = "all";
-    pdfState.page = (first && first.page) || 1;
-    pdfState.boxes = (first && first.boxes) || [];
-    markHome();
-  },
-  html(card, verdict, status) {
-    const answer = verdict && "answer" in verdict ? (verdict.answer || "") : (card.answer || "");
-    const unverifiedN = card.citations.filter((c) => !sourceVerified(c)).length;
-    const notes = [];
-    if (unverifiedN) notes.push(`<span class="pill unreviewed">${unverifiedN} source${unverifiedN > 1 ? "s" : ""} to verify</span>`);
-    if (answer.trim() && openAffected(card).length) notes.push(`<span class="pill unreviewed">${openAffected(card).length} to check by agent</span>`);
+  number: (c) => `Q${c.index}`,
+  status: (c) => c.accepted ? "accepted" : "needs_review",
+  html(card) {
+    const left = card.answer ? openAffected(card).length : 0;
+    const notes = left ? [`<span class="pill to-check">${left} to check by agent</span>`] : [];
     // The agent's own answer is changed or accepted, not cleared: its Requirements are written by it.
-    const qRows = [row("Answer", !answer ? '<span class="hint">None yet. Ask the agent to answer it, or tell it the answer.</span>'
-      : formatRuleHtml(answer) + (card.as_decided ? "" : '<button type="button" id="clear-answer" class="aff-mark">Clear answer</button>'))];
-    if (card.alternative) qRows.push(row("Other answer", `${formatRuleHtml(card.alternative)}${tab.served && answer
-      ? '<button type="button" id="use-other" class="aff-mark">Use this answer instead</button>' : ""}`));
-    if (card.context || citesLines(card)) qRows.push(row(card.as_decided ? "Why" : "Context", citedTextHtml(card.context || "", card.citations)));
-    qRows.push(row("Affects", affectedHtml(card, answer.trim())));
-    return cardHtml(card, `Q${card.index}`, escapeHtml(card.question), notes, `<div class="fields first">${qRows.join("")}</div>`);
+    const rows = [row("Answer", !card.answer ? '<span class="hint">None yet. Ask the agent to answer it, or tell it the answer.</span>'
+      : formatRuleHtml(card.answer) + (card.as_decided ? "" : '<button type="button" id="clear-answer" class="aff-mark">Clear answer</button>'))];
+    if (card.alternative) rows.push(row("Other answer", formatRuleHtml(card.alternative)
+      + (card.answer ? '<button type="button" id="use-other" class="aff-mark">Use this answer instead</button>' : "")));
+    rows.push(row(card.as_decided ? "Why" : "Context", citedTextHtml(card.context, card.citations)));
+    rows.push(row("Affects", affectedHtml(card)));
+    return cardHtml(`Q${card.index}`, card.question, notes, `<div class="fields first">${rows.join("")}</div>`);
   },
   bind(card) {
-    bindPdfPane(card, () => render());
     for (const button of document.querySelectorAll("[data-req]")) {
-      button.onclick = () => openCard("requirements", (c) => c.id === button.dataset.req);
+      button.onclick = () => openCard(REQUIREMENTS, (c) => c.id === button.dataset.req);
     }
     if ($("use-other")) $("use-other").onclick = async () => {
-      const affected = (card.affected || []).map((a) => a.id).join(", ");
-      if (!(await tab.store({ question: card.question, answer: card.answer, other: true, reviewed_at: new Date().toISOString() }))) return;
-      await refreshFromServer();
-      flash(`Answer changed. Ask the agent to update ${affected}.`);
+      const affected = card.affected.map((a) => a.id).join(", ");
+      if (await store(QUESTIONS, { ...this.verdict(card), other: true })) flash(`Answer changed. Ask the agent to update ${affected}.`);
     };
-    if ($("clear-answer")) $("clear-answer").onclick = async () => {
-      if (await tab.store({ question: card.question, answer: "", accepted: false, reviewed_at: new Date().toISOString() })) await refreshFromServer();
-    };
+    if ($("clear-answer")) $("clear-answer").onclick = () => store(QUESTIONS, { question: card.question });
   },
-  accept(card) {
-    const left = card.citations.filter((c) => !sourceVerified(c)).map((c) => c.id);
-    if (left.length) {
-      flash(`Verify its sources first: ${left.join(", ")}. Click each to review it here.`);
-      return null;
-    }
-    const affected = openAffected(card);
-    if (affected.length) {
-      flash(`The agent has not checked these against the answer yet: ${affected.join(", ")}.`);
-      return null;
-    }
-    if (!card.as_decided && !(card.searched || []).length) {
-      flash("The agent has not searched the other Requirements for this answer's topic yet.");
-      return null;
-    }
-    const v = tab.verdict(card);
-    const answer = ((v && v.answer) || card.answer || "").trim();
-    if (!answer) return null;
-    return { question: card.question, answer, accepted: true };
-  },
-  unaccept(card) {
-    const v = tab.verdict(card);
-    const answer = ((v && v.answer) || card.answer || "").trim();
-    return { question: card.question, answer, accepted: false };
-  },
+  verdict: (card) => ({ question: card.question, answer: card.answer }),
 };
+const KINDS = [QUESTIONS, REQUIREMENTS];  // questions first: a Requirement is not accepted before those it rests on
 
 // ---------------------------------------------------------------------------
-// The page around the tabs.
-const tabs = [FIGURES, TABLES, FORMULAS, TEXTS, QUESTIONS, REQUIREMENTS].map((kind) => new Tab(kind));
-// The tabs a reviewer moves between: Text only while it has misses to decide.
-const navTabs = () => tabs.filter((t) => !t.kind.inline && (t.cards.length || !t.kind.hideEmpty));
-const _hashParts = location.hash.replace(/^#/, "").split("/");
-let tab = navTabs().find((t) => t.kind.id === _hashParts[0])
-  || navTabs().find((t) => t.cards.length && t.settled() < t.cards.length)
-  || navTabs()[0];
-const _initialCardKey = _hashParts.length > 1 ? decodeURIComponent(_hashParts.slice(1).join("/")) : null;
+// Filters.
+const FILTER_STORE = "bvp-review-filters";
+const NO_FILTERS = { kind: "all", scope: "all", status: "all", strength: "all", q: "" };
+const STRENGTHS = { SHALL: "Mandatory", SHOULD: "Recommended", MAY: "Optional" };
+const filters = { ...NO_FILTERS, open: false };
+try { Object.assign(filters, JSON.parse(sessionStorage.getItem(FILTER_STORE) || "{}")); } catch (_) {}
+function setFilters(changed) {
+  Object.assign(filters, changed);
+  try { sessionStorage.setItem(FILTER_STORE, JSON.stringify(filters)); } catch (_) {}
+}
+const filtering = () => Object.keys(NO_FILTERS).some((name) => filters[name].trim() !== NO_FILTERS[name]);
 
-function _syncHash() {
-  const c = tab.card();
-  const suffix = c ? `/${encodeURIComponent(String(tab.kind.key(c)))}` : "";
-  const address = `#${tab.kind.id}${suffix}`;
-  if (_going && address !== location.hash) history.pushState(null, "", address);
-  else history.replaceState(history.state, "", address);
+function matchesQuery({ kind, card }, q) {
+  const number = kind.number(card).toLowerCase();
+  const asked = (card.questions || []).map((x) => `Q${x.index} ${x.question}`);
+  const cites = card.citations.map((c) => c.id);
+  const said = [card.name, card.rule, card.question, card.context, card.answer, card.alternative];
+  return number === q || [number, ...said, ...asked, ...cites].join(" ").toLowerCase().includes(q);
 }
 
-let deckPos = 0;
-
-function activeDeck() {
-  const reqTab = tabs.find((t) => t.kind.id === "requirements");
-  const qTab = tabs.find((t) => t.kind.id === "questions");
-  const textTab = tabs.find((t) => t.kind.id === "texts");
-  const reqOnly = reqFilters.scope !== "all" || reqFilters.strength !== "all";
-  const items = [];
-  // Questions first: a Requirement cannot be accepted before those it rests on.
-  if (!reqOnly && (reqFilters.kind === "all" || reqFilters.kind === "questions")) {
-    for (const c of qTab.shown()) items.push({ t: qTab, card: c });
-  }
-  if (reqFilters.kind === "all" || reqFilters.kind === "requirements") {
-    for (const c of reqTab.shown()) items.push({ t: reqTab, card: c });
-  }
-  if (!reqOnly && textTab && textTab.cards.length && (reqFilters.kind === "all" || reqFilters.kind === "texts")) {
-    for (const c of textTab.shown()) items.push({ t: textTab, card: c });
-  }
-  const q = reqFilters.q.trim().toLowerCase();
-  return q ? items.filter((it) => matchesQuery(it, q)) : items;
+// The cards the filters leave, in the order they are gone through.
+function deck() {
+  const q = filters.q.trim().toLowerCase();
+  const wanted = (name, value) => filters[name] === "all" || filters[name] === value;
+  return KINDS.flatMap((kind) => kind.cards.map((card) => ({ kind, card }))).filter(({ kind, card }) =>
+    wanted("kind", kind.id) && wanted("status", kind.status(card)) && wanted("scope", card.scope) && wanted("strength", card.strength)
+    && (!q || matchesQuery({ kind, card }, q)));
 }
+
+function drawFilters(items) {
+  const all = KINDS.flatMap((kind) => kind.cards.map((card) => ({ kind, card })));
+  const left = all.filter(({ kind, card }) => kind.status(card) === "needs_review").length;
+  const has = (name) => new Set(REQUIREMENTS.cards.map((c) => c[name]));
+  const groups = [
+    ["kind", "Type", [["questions", "Questions"], ["requirements", "Requirements"]].filter(([id]) => KINDS.find((k) => k.id === id).cards.length)],
+    ["status", "Status", [["needs_review", "Needs review"], ["accepted", "Accepted"], ...(has("status").has("rejected") ? [["rejected", "Rejected"]] : [])]],
+    ...(filters.kind === "questions" ? [] : [
+      ["scope", "Scope", [["in_scope", "In scope"], ["out_of_scope", "Out of scope"]]],
+      ["strength", "Strength", Object.entries(STRENGTHS).filter(([strength]) => has("strength").has(strength))],
+    ]),
+  ].filter(([, , options]) => options.length > 1);
+  const chosen = groups.flatMap(([name, , options]) => options.filter(([value]) => value === filters[name]).map(([, label]) => label));
+  if (filters.q.trim()) chosen.push(`“${filters.q.trim()}”`);
+  const search = document.activeElement && document.activeElement.id === "fsearch" ? document.activeElement : null;
+  const typed = search && [search.selectionStart, search.selectionEnd];
+  $("filterbar").innerHTML = `<button type="button" id="toggle-filters" class="filterbar-head ${filters.open ? "open" : ""}" aria-expanded="${filters.open}">
+    <span class="chev">▸</span><span>Filters</span>${chosen.map((label) => `<span class="tag-chip">${escapeHtml(label)}</span>`).join("")}
+    <span class="fcount">${items.length ? position + 1 : 0} / ${items.length}${items.length !== all.length ? ` (of ${all.length})` : ""}${all.length ? ` · ${left ? `${left} left` : "all reviewed ✓"}` : ""}</span>
+  </button>${!filters.open ? "" : `<div class="filterbar-panel">
+    <div class="fgroup"><span class="fgroup-lbl">Find</span><input id="fsearch" class="fsearch" type="search" placeholder="R42, Q3, or keyword" value="${escapeHtml(filters.q)}"></div>
+    ${groups.map(([name, label, options]) => `<div class="fgroup"><span class="fgroup-lbl">${label}</span><div class="seg">${[["all", "All"], ...options].map(([value, text]) =>
+      `<button type="button" data-filter="${name}" data-value="${value}" class="${filters[name] === value ? "on" : ""}">${text}</button>`).join("")}</div></div>`).join("")}
+    ${filtering() ? '<button type="button" class="freset">Reset filters</button>' : ""}
+  </div>`}`;
+  $("toggle-filters").onclick = () => { setFilters({ open: !filters.open }); render(); };
+  if ($("fsearch")) {
+    if (typed) { $("fsearch").focus(); $("fsearch").setSelectionRange(...typed); }
+    $("fsearch").oninput = () => { setFilters({ q: $("fsearch").value }); position = 0; render(); };
+  }
+  for (const button of document.querySelectorAll("[data-filter]")) button.onclick = () => {
+    const kept = onScreen;
+    setFilters({ [button.dataset.filter]: button.dataset.value });
+    position = Math.max(0, kept ? placeOf(kept.kind, kept.kind.key(kept.card)) : 0);
+    render();
+  };
+}
+
+// ---------------------------------------------------------------------------
+// The card on screen, and the way from one to the next.
+let position = 0;  // in the deck
+let onScreen = null;  // { kind, card }
+const placeOf = (kind, key) => deck().findIndex((it) => it.kind === kind && it.kind.key(it.card) === key);
 
 function render() {
-  const reqTab = tabs.find((t) => t.kind.id === "requirements");
-  const qTab = tabs.find((t) => t.kind.id === "questions");
-  const textTab = tabs.find((t) => t.kind.id === "texts");
-  const deck = activeDeck();
-  const totalAll = reqTab.cards.length + qTab.cards.length + (textTab ? textTab.cards.length : 0);
-  const leftTotal = navTabs().reduce((sum, t) => sum + t.cards.length - t.settled(), 0);
-  const leftLabel = !totalAll ? "" : leftTotal ? `${leftTotal} left` : "all reviewed ✓";
-
-  const fbar = $("filterbar");
-  const seg = (group, label, opts) => `<div class="fgroup"><span class="fgroup-lbl">${label}</span><div class="seg">${opts.map(([val, text]) =>
-    `<button type="button" data-fgroup="${group}" data-fval="${val}" class="${reqFilters[group] === val ? "on" : ""}">${text}</button>`
-  ).join("")}</div></div>`;
-  const kindOpts = [["all", "All"]];
-  if (qTab.cards.length) kindOpts.push(["questions", "Questions"]);
-  if (reqTab.cards.length) kindOpts.push(["requirements", "Requirements"]);
-  if (textTab && textTab.cards.length) kindOpts.push(["texts", "Text misses"]);
-  const hasLevels = new Set(reqTab.cards.map((c) => c.strength));
-  const strengthOpts = [["all", "All"]];
-  if (hasLevels.has("SHALL")) strengthOpts.push(["SHALL", "Mandatory"]);
-  if (hasLevels.has("SHOULD")) strengthOpts.push(["SHOULD", "Recommended"]);
-  if (hasLevels.has("MAY")) strengthOpts.push(["MAY", "Optional"]);
-  const statusOpts = [["all", "All"], ["todo", "Needs review"], ["verified", "Accepted"]];
-  if (reqTab.cards.some((c) => reqTab.status(c) === "wrong")) statusOpts.push(["wrong", "Rejected"]);
-  if (reqTab.cards.some((c) => (c.stale_sources || []).length)) statusOpts.push(["stale", "Changed"]);
-  const clampedPos = deck.length ? Math.max(0, Math.min(deckPos, deck.length - 1)) : 0;
-  deckPos = clampedPos;
-  const posLabel = deck.length ? `${clampedPos + 1} / ${deck.length}` : `0 / ${totalAll}`;
-  const totalNote = deck.length !== totalAll ? ` (of ${totalAll})` : "";
-  const activeLabels = [];
-  if (reqFilters.kind !== "all") activeLabels.push(reqFilters.kind === "requirements" ? "Requirements" : reqFilters.kind === "questions" ? "Questions" : "Text misses");
-  if (reqFilters.scope !== "all") activeLabels.push(reqFilters.scope === "in_scope" ? "In scope" : "Out of scope");
-  if (reqFilters.status !== "all") activeLabels.push(statusOpts.find(([v]) => v === reqFilters.status)?.[1] || reqFilters.status);
-  if (reqFilters.strength !== "all") activeLabels.push(strengthOpts.find(([v]) => v === reqFilters.strength)?.[1] || reqFilters.strength);
-  if (reqFilters.q.trim()) activeLabels.push(`“${reqFilters.q.trim()}”`);
-  const activeBadges = activeLabels.map((l) => `<span class="tag-chip">${escapeHtml(l)}</span>`).join("");
-  const showReqFilters = reqFilters.kind !== "questions" && reqFilters.kind !== "texts" && reqTab.cards.length > 0;
-  const searchHtml = `<div class="fgroup"><span class="fgroup-lbl">Find</span><input id="fsearch" class="fsearch" type="search" placeholder="R42, Q3, or keyword" value="${escapeHtml(reqFilters.q)}"></div>`;
-  const panelHtml = reqFilters.open
-    ? `<div class="filterbar-panel">${
-        searchHtml +
-        (kindOpts.length > 2 ? seg("kind", "Type", kindOpts) : "") +
-        seg("status", "Status", statusOpts) +
-        (showReqFilters ? seg("scope", "Scope", [["all", "All"], ["in_scope", "In scope"], ["out_of_scope", "Out of scope"]]) : "") +
-        (showReqFilters && strengthOpts.length > 2 ? seg("strength", "Strength", strengthOpts) : "") +
-        (reqFiltersActive() ? '<button type="button" id="freset" class="freset">Reset filters</button>' : "")
-      }</div>`
-    : "";
-  const hadSearchFocus = document.activeElement && document.activeElement.id === "fsearch";
-  const searchSel = hadSearchFocus ? [document.activeElement.selectionStart, document.activeElement.selectionEnd] : null;
-  fbar.innerHTML =
-    `<button type="button" id="toggle-filters" class="filterbar-head ${reqFilters.open ? "open" : ""}" aria-expanded="${reqFilters.open}">` +
-    `<span class="chev">▸</span><span>Filters</span>${activeBadges}` +
-    `<span class="fcount">${posLabel}${totalNote}${leftLabel && ` · ${leftLabel}`}</span>` +
-    `</button>${panelHtml}`;
-  $("toggle-filters").onclick = () => {
-    reqFilters.open = !reqFilters.open;
-    saveReqFilters();
-    render();
-  };
-  if ($("freset")) $("freset").onclick = () => {
-    resetReqFilters();
-    deckPos = 0;
-    render();
-  };
-  const fsearch = $("fsearch");
-  if (fsearch) {
-    if (hadSearchFocus) {
-      fsearch.focus();
-      if (searchSel) fsearch.setSelectionRange(searchSel[0], searchSel[1]);
-    }
-    fsearch.oninput = () => {
-      reqFilters.q = fsearch.value;
-      saveReqFilters();
-      deckPos = 0;
-      render();
-    };
-  }
-  fbar.querySelectorAll("button[data-fgroup]").forEach((b) => {
-    b.onclick = () => {
-      const curItem = deck[deckPos];
-      reqFilters[b.dataset.fgroup] = b.dataset.fval;
-      saveReqFilters();
-      const nextDeck = activeDeck();
-      const keep = curItem
-        ? nextDeck.findIndex((it) => it.t === curItem.t && it.t.kind.key(it.card) === curItem.t.kind.key(curItem.card))
-        : -1;
-      deckPos = keep >= 0 ? keep : 0;
-      render();
-    };
-  });
-
+  const items = deck();
+  position = Math.max(0, Math.min(position, items.length - 1));
+  drawFilters(items);
   const main = $("card");
-  if (!deck.length) {
+  if (!items.length) {
+    onScreen = null;
     $("toggle-scope").hidden = $("accept").hidden = $("toggle-pdf").hidden = true;
-    main.className = "";
-    main.innerHTML = totalAll
-      ? `<div class="done"><h2>No items match these filters</h2><p><button type="button" id="empty-reset" class="freset" style="font-size:15px">Reset filters</button></p></div>`
-      : `<div class="done"><h2>Nothing to review yet</h2><p>Run bvp convert, then bvp review.</p></div>`;
-    if ($("empty-reset")) $("empty-reset").onclick = () => { resetReqFilters(); deckPos = 0; render(); };
-    return;
+    main.innerHTML = `<div class="done"><h2>${filtering() ? "No card matches these filters" : "Nothing to review"}</h2>${filtering() ? '<p><button type="button" class="freset">Reset filters</button></p>' : ""}</div>`;
+  } else {
+    const before = onScreen;
+    onScreen = items[position];
+    const { kind, card } = onScreen;
+    if (!before || before.kind !== kind || before.kind.key(before.card) !== kind.key(card)) enter(card);
+    nameInAddress();
+    $("toggle-scope").hidden = kind !== REQUIREMENTS;
+    drawAccept();
+    const y = scroller().scrollTop;
+    const typed = document.activeElement && document.activeElement.id === "pdf-find" ? $("pdf-find").value : null;
+    main.innerHTML = kind.html(card);
+    markTerms();
+    scroller().scrollTop = y;
+    kind.bind(card);
+    bindPdf(card);
+    if (typed !== null && $("pdf-find")) { $("pdf-find").value = typed; $("pdf-find").focus({ preventScroll: true }); }
   }
-  const item = deck[deckPos];
-  tab = item.t;
-  const kind = tab.kind;
-  const card = item.card;
-  const tabIdx = tab.shown().findIndex((c) => kind.key(c) === kind.key(card));
-  tab.position = tabIdx >= 0 ? tabIdx : 0;
-  const cardKey = String(kind.key(card));
-  _syncHash();
-  if (tab.entered !== cardKey) {
-    kind.enter(card, tab.verdict(card), tab.status(card));
-    tab.entered = cardKey;
-  }
-  main.className = kind.wide ? (pdfState.open ? "wide" : "full") : "";
-  $("toggle-scope").hidden = kind !== REQUIREMENTS;
-  drawAccept(kind, card);
-  const y = scroller().scrollTop;
-  const typed = document.activeElement && document.activeElement.id === "pdf-find" ? $("pdf-find").value : null;
-  main.innerHTML = kind.html(card, tab.verdict(card), tab.status(card), `${deckPos + 1} of ${deck.length} shown`);
-  markTerms();
-  scroller().scrollTop = y;
-  kind.bind(card);
-  if (typed !== null && $("pdf-find")) { $("pdf-find").value = typed; $("pdf-find").focus({ preventScroll: true }); }
+  for (const button of document.querySelectorAll(".freset")) button.onclick = () => { setFilters(NO_FILTERS); position = 0; render(); };
+}
+
+// What the PDF shows when a card comes on screen: its first citation.
+function enter(card) {
+  const first = card.citations[0] || { page: 1, boxes: [] };
+  const open = isWide() && !pdfClosed;
+  Object.assign(pdfState, { open, find: null, activeCite: open ? 0 : -1, activePermCite: null, page: first.page, boxes: first.boxes });
+  markHome();
+}
+
+// The one decision on a card: accept it, or what has to be done first.
+function drawAccept() {
+  const { kind, card } = onScreen;
+  const button = $("accept");
+  const accepted = kind.status(card) === "accepted";
+  const waits = accepted ? null : (card.questions || []).find((q) => !q.accepted);
+  const unanswered = kind === QUESTIONS && !card.answer;
+  const isSwitch = !waits && !unanswered;
+  button.hidden = false;
+  button.className = isSwitch ? "switch" : waits ? "waits" : "";
+  button.disabled = unanswered;
+  button.innerHTML = isSwitch ? '<span class="track"></span>Accept' : waits ? `Q${waits.index} first` : "No answer yet";
+  if (isSwitch) button.setAttribute("aria-checked", accepted); else button.removeAttribute("aria-checked");
+  button.setAttribute("role", isSwitch ? "switch" : "button");
+  button.onclick = () => waits ? openCard(QUESTIONS, (c) => c.index === waits.index)
+    : store(kind, { ...kind.verdict(card), accepted: !accepted });
 }
 
 // What reads as an abbreviation or the name of a signal (LLC, DAT_O, L_Data.Request) can be tapped
 // to find it in the PDF. Only the first of each on a card is underlined.
 function markTerms() {
-  if (!GATE.find) return;
   const find = /(?<![\w.])([A-Za-z]+(?:_[A-Za-z]+)+(?:\.\w+)*|[A-Z][A-Z0-9]+)(?!\w)/;
   const seen = new Set();
   const texts = document.createTreeWalker(document.querySelector(".item"), NodeFilter.SHOW_TEXT,
@@ -1834,45 +810,117 @@ function markTerms() {
   }
 }
 
-// The one decision on a card: accept it, or what has to be done first.
-function drawAccept(kind, card) {
-  const button = $("accept");
-  button.hidden = !kind.unaccept;
-  if (button.hidden) return;
-  const accepted = tab.status(card) === "verified";
-  const waits = accepted || !kind.waits ? [] : kind.waits(card);
-  const verdict = tab.verdict(card);
-  const answer = verdict && "answer" in verdict ? verdict.answer : card.answer;
-  const unanswered = kind === QUESTIONS && !accepted && !String(answer || "").trim();
-  // A switch where it can be accepted; otherwise what has to be done first.
-  const canSwitch = !waits.length && !unanswered;
-  button.className = canSwitch ? "switch" : waits.length ? "waits" : "";
-  button.disabled = unanswered;
-  button.innerHTML = canSwitch ? '<span class="track"></span>Accept'
-    : waits.length ? `Q${waits[0].index} first` : "No answer yet";
-  if (canSwitch) button.setAttribute("aria-checked", accepted); else button.removeAttribute("aria-checked");
-  button.setAttribute("role", canSwitch ? "switch" : "button");
-  button.onclick = async () => {
-    if (waits.length) return openCard("questions", (c) => c.index === waits[0].index);
-    const next = accepted ? kind.unaccept(card) : kind.accept(card);
-    if (!next || !(await tab.store({ ...next, reviewed_at: new Date().toISOString() }))) return;
-    if (tab.served) await refreshFromServer(); else render();
-  };
+// Each card the reviewer goes to is a step in the browser's history, so that Back returns to the
+// one before, with its filters and where it was scrolled to.
+let going = false;
+// What the card scrolls in: its own column beside the PDF, else the page.
+const scroller = () => (isWide() && document.querySelector(".split > .item")) || document.scrollingElement;
+function nameInAddress() {
+  const address = `#${onScreen.kind.id}/${encodeURIComponent(onScreen.kind.key(onScreen.card))}`;
+  if (going && address !== location.hash) history.pushState(null, "", address);
+  else history.replaceState(history.state, "", address);
+}
+function inAddress() {
+  const [id, ...key] = location.hash.slice(1).split("/");
+  const kind = KINDS.find((k) => k.id === id);
+  return kind && { kind, key: decodeURIComponent(key.join("/")) };
+}
+function goTo(place, y = 0) {
+  position = place;
+  onScreen = null;
+  render();
+  scroller().scrollTop = y;
+}
+const leave = () => history.replaceState({ filters: { ...filters }, y: scroller().scrollTop }, "");
+function visit(place) {
+  going = true;
+  goTo(place);
+  going = false;
+}
+// Put a card on screen, also when the filters hide it.
+function openCard(kind, match) {
+  const found = kind.cards.find(match);
+  if (!found) return;
+  const key = kind.key(found);
+  leave();
+  if (placeOf(kind, key) < 0) setFilters(NO_FILTERS);
+  visit(placeOf(kind, key));
+}
+function step(by) {
+  const items = deck();
+  if (!items.length) return;
+  leave();
+  visit(Math.max(0, Math.min(position + by, items.length - 1)));
+}
+history.scrollRestoration = "manual";
+window.addEventListener("popstate", ({ state }) => {
+  const to = inAddress();
+  if (!to) return;
+  if (state) setFilters(state.filters);
+  if (placeOf(to.kind, to.key) < 0) setFilters(NO_FILTERS);
+  const place = placeOf(to.kind, to.key);
+  if (place >= 0) goTo(place, state ? state.y : 0);
+  tellView();
+});
+$("prev").onclick = () => step(-1);
+$("next").onclick = () => step(1);
+
+// ---------------------------------------------------------------------------
+// The server: it holds the cards, and saves each verdict.
+async function load() {
+  const response = await fetch("api/cards").catch(() => null);
+  if (!response || !response.ok) return flash("The review server does not answer.");
+  const { cards, pages } = await response.json();
+  pageCount = pages;
+  for (const kind of KINDS) kind.cards = cards[kind.id];
+}
+
+async function refresh() {
+  const shown = onScreen;
+  await load();
+  if (shown) {
+    const place = placeOf(shown.kind, shown.kind.key(shown.card));
+    if (place >= 0) position = place;
+  }
+  render();
+}
+
+// Save a verdict; false if the server refused it.
+async function store(kind, verdict) {
+  const response = await fetch(`api/verdicts/${kind.id}`, { method: "POST", body: JSON.stringify(verdict) }).catch(() => null);
+  if (!response || !response.ok) flash(`Not saved: ${response ? await response.text() : "the server does not answer"}`);
+  else await refresh();
+  return Boolean(response && response.ok);
 }
 
 // Tell the server what is on screen, so that the reviewer can write "explain this" to the agent.
 function tellView() {
-  const card = tab.card();
-  if (!tab.served || !card) return;
-  const cite = pdfState.open && card.citations && card.citations[pdfState.activeCite];
+  if (!onScreen) return;
+  const { kind, card } = onScreen;
+  const cite = pdfState.open && card.citations[pdfState.activeCite];
   const hit = pdfState.open && pdfState.find && pdfState.find.hits[pdfState.find.at];
   fetch("api/view", {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ tab: tab.kind.id, key: String(tab.kind.key(card)), citation: cite ? cite.id : "",
+    body: JSON.stringify({ tab: kind.id, key: kind.key(card), citation: cite ? cite.id : "",
       find: hit ? pdfState.find.query : "", found: hit ? `[${hit.id}]: ${hit.text}` : "" }),
   }).catch(() => {});
 }
+// Of two devices, the one touched last counts.
+document.addEventListener("click", () => setTimeout(tellView));
+
+// Show at once what the agent, or the reviewer on another device, changed.
+function listen() {
+  let last = null, lost = false;
+  const events = new EventSource("api/events");
+  events.onerror = () => { if (!lost) flash("Lost the review server; reconnecting. Nothing is saved meanwhile."); lost = true; };
+  events.onopen = () => { lost = false; };
+  events.onmessage = ({ data }) => {
+    if (last !== null && data !== last) refresh();
+    last = data;
+  };
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh().then(tellView); });
+}
+
 // While a phone's reader types in the PDF's field, the page takes the room its keyboard leaves.
 if (window.visualViewport) {
   const fit = () => {
@@ -1883,94 +931,14 @@ if (window.visualViewport) {
   visualViewport.addEventListener("scroll", fit);
   fit();
 }
-// Of two devices, the one touched last counts.
-document.addEventListener("click", () => setTimeout(tellView));
 
-async function refreshFromServer() {
-  const response = await fetch("api/cards").catch(() => null);
-  if (!response || !response.ok) return;
-  const data = await response.json();
-  const currentCard = tab.card();
-  const currentKey = currentCard ? String(tab.kind.key(currentCard)) : null;
-  for (const t of tabs) {
-    if (data.cards && data.cards[t.kind.id]) t.cards = data.cards[t.kind.id];
-    if (data.verdicts && data.verdicts[t.kind.id]) {
-      t.verdicts = {};
-      for (const v of data.verdicts[t.kind.id]) t.verdicts[t.kind.verdictKey(v)] = v;
-    }
-  }
-  let kept = false;
-  if (currentKey !== null) {
-    const deck = activeDeck();
-    const idx = deck.findIndex((it) => it.t === tab && String(it.t.kind.key(it.card)) === currentKey);
-    if (idx >= 0) {
-      deckPos = idx;
-      kept = true;
-    }
-  }
-  if (!kept) tab.entered = null;
-  render();
-}
-
-function connectLiveEvents() {
-  if (!tabs.some((t) => t.served)) return;
-  document.addEventListener("visibilitychange", () => {
-    if (!document.hidden) refreshFromServer().then(tellView);
-  });
-  if (typeof EventSource === "undefined") return;
-  let lastVersion = null;
-  const es = new EventSource("api/events");
-  // The server may have come back with other data, and counts its versions from 0 again.
-  let lost = false;
-  es.onerror = () => { if (!lost) flash("Lost the review server; reconnecting. Nothing is saved meanwhile."); lost = true; };
-  es.onopen = () => { if (lost) { lost = false; lastVersion = null; refreshFromServer(); } };
-  es.onmessage = (ev) => {
-    let ver = ev.data;
-    try { ver = JSON.parse(ev.data).version; } catch (_) {}
-    if (lastVersion === null) { lastVersion = ver; return; }
-    if (ver !== lastVersion) {
-      lastVersion = ver;
-      refreshFromServer();
-    }
-  };
-}
-
-function step(by) {
-  const deck = activeDeck();
-  if (!deck.length) return;
-  leaveCard();
-  visit(Math.max(0, Math.min(deckPos + by, deck.length - 1)));
-}
-
-$("prev").onclick = () => step(-1);
-$("next").onclick = () => step(1);
-
-Promise.all(tabs.map((t) => t.start())).then(async () => {
-  if (tabs.some((t) => t.served)) {
-    const response = await fetch("api/cards").catch(() => null);
-    if (response && response.ok) {
-      const data = await response.json();
-      for (const t of tabs) {
-        if (data.cards && data.cards[t.kind.id]) t.cards = data.cards[t.kind.id];
-        if (data.verdicts && data.verdicts[t.kind.id]) {
-          t.verdicts = {};
-          for (const v of data.verdicts[t.kind.id]) t.verdicts[t.kind.verdictKey(v)] = v;
-        }
-        t.position = t.firstTodo();
-      }
-    }
-  }
-  const deck = activeDeck();
-  if (_initialCardKey !== null) {
-    const idx = deck.findIndex((it) => it.t === tab && String(it.t.kind.key(it.card)) === _initialCardKey);
-    if (idx >= 0) deckPos = idx;
-  } else {
-    const idx = deck.findIndex((it) => !it.t.kind.settled.includes(it.t.status(it.card)));
-    if (idx >= 0) deckPos = idx;
-  }
+load().then(() => {
+  const to = inAddress();
+  if (to && placeOf(to.kind, to.key) < 0) setFilters(NO_FILTERS);
+  position = Math.max(0, to ? placeOf(to.kind, to.key) : deck().findIndex(({ kind, card }) => kind.status(card) === "needs_review"));
   render();
   tellView();
-  connectLiveEvents();
+  listen();
 });
 </script>
 </body>

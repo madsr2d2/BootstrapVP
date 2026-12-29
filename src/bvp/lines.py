@@ -1,26 +1,22 @@
-"""What a citation such as ``p12-7:9`` points at: the lines of a Specification PDF, their text, and
-where they stand on the page. It is all a Requirement from ``bvp draft`` needs to be reviewed."""
+"""What a citation such as ``p12-7:9`` points at: the lines of a Specification PDF, their text, where
+they stand on the page, and the page itself."""
 
 from __future__ import annotations
 
 import hashlib
 import re
-from functools import cached_property
+import threading
+from functools import cached_property, lru_cache
 from pathlib import Path
 
 import pymupdf
 from pydantic import ValidationError
 
-from bvp.mining.requirements import (
-    DerivedRequirement,
-    GroundedRequirement,
-    RequirementsFile,
-    Source,
-    describe,
-)
 from bvp.reader import Line, read_lines
+from bvp.requirements import DerivedRequirement, RequirementsFile, Source, describe
 
 _CONTENTS = re.compile(r"[._]{4,}\s*\d+$")
+_SCREEN_DPI = 130
 _CITATION = re.compile(r"(p\d+)-(\d+)(?::(\d+))?")
 
 
@@ -38,7 +34,7 @@ def source_of(pdf: Path, pages: list[int]) -> Source:
 
 
 class Lines:
-    """The lines of the pages a set was derived from."""
+    """The PDF a set was derived from: its lines, and its pages as images."""
 
     def __init__(self, source: Source) -> None:
         pdf = Path(source.pdf)
@@ -48,23 +44,32 @@ class Lines:
             raise ValueError(f"{pdf} is not the PDF the Requirements were derived from: its lines may differ")
         self.source = source
         self.pdf = pdf
+        self._lock = threading.RLock()  # PyMuPDF serves one thread at a time
+        self.image = lru_cache(maxsize=64)(self._image)
 
     @cached_property
     def _read(self) -> tuple[dict[str, Line], dict[int, tuple[float, float]]]:
-        with pymupdf.open(self.pdf) as document:
+        with self._lock, pymupdf.open(self.pdf) as document:
             pages = [document[n - 1] for n in self.source.pages]
             lines = {line.id: line for page in pages for line in read_lines(page)}
             return lines, {n: (p.rect.width, p.rect.height) for n, p in zip(self.source.pages, pages, strict=True)}
 
     @cached_property
     def page_count(self) -> int:
-        with pymupdf.open(self.pdf) as document:
+        with self._lock, pymupdf.open(self.pdf) as document:
             return len(document)
+
+    def _image(self, page: int) -> bytes | None:
+        """Page ``page``, from 1, as PNG; None if there is no such page."""
+        if not 1 <= page <= self.page_count:
+            return None
+        with self._lock, pymupdf.open(self.pdf) as document:
+            return document[page - 1].get_pixmap(dpi=_SCREEN_DPI).tobytes("png")
 
     @cached_property
     def _all(self) -> list[tuple[Line, int, tuple[float, float]]]:
         """Every line of the PDF with its page and that page's size, also of pages nothing was derived from."""
-        with pymupdf.open(self.pdf) as document:
+        with self._lock, pymupdf.open(self.pdf) as document:
             pages = [document[n] for n in range(len(document))]
             return [(line, n, (p.rect.width, p.rect.height)) for n, p in enumerate(pages, 1) for line in read_lines(p)]
 
@@ -76,6 +81,10 @@ class Lines:
             return []
         wanted = re.compile(re.escape(query), 0 if query != query.lower() else re.IGNORECASE)
         explains = re.compile(rf"(?:[\d.]+\s+)?{re.escape(query)}(?!\w)")
+        with self._lock:
+            return self._hits(wanted, explains)
+
+    def _hits(self, wanted: re.Pattern[str], explains: re.Pattern[str]) -> list[dict]:
         return [
             _shown(line.id, page, [line], size) | {
                 "boxes": [_part((_x(line, m.start()), line.box[1], _x(line, m.end()), line.box[3]), size) for m in matches],
@@ -101,8 +110,8 @@ class Lines:
         """Every citation in ``file`` as the review page shows it."""
         return {i: self.card(i) for item in (*file.requirement, *file.permission, *file.question) for i in item.cites}
 
-    def ground(self, key: str, derived: dict[str, object]) -> GroundedRequirement:
-        """The Requirement ``derived`` is; ``ValueError`` if a field or a cited line is wrong."""
+    def ground(self, key: str, derived: dict[str, object]) -> tuple[DerivedRequirement, list[int]]:
+        """The Requirement ``derived`` is, and the pages it cites; ``ValueError`` if a field or a cited line is wrong."""
         try:
             requirement = DerivedRequirement.model_validate(derived)
         except ValidationError as error:
@@ -111,8 +120,7 @@ class Lines:
             raise ValueError(f"{key} cites nothing")
         if bad := [f"{i}: {why}" for i in requirement.cites if (why := self.why_not(i))]:
             raise ValueError(f"{key} cannot cite {'; '.join(bad)}")
-        pages = sorted({page_of(i) for i in requirement.cites})
-        return GroundedRequirement(key=key, pages=pages, requirement=requirement, source_fingerprints=None)
+        return requirement, sorted({page_of(i) for i in requirement.cites})
 
 
 def page_of(citation: str) -> int:
@@ -138,6 +146,6 @@ def _part(box: tuple[float, float, float, float], size: tuple[float, float]) -> 
 
 def _shown(citation: str, page: int, lines: list[Line], size: tuple[float, float]) -> dict:
     return {
-        "id": citation, "kind": "lines", "page": page, "text": "\n".join(i.text for i in lines),
+        "id": citation, "page": page, "text": "\n".join(i.text for i in lines),
         "boxes": [_part(i.box, size) for i in lines],
     }  # fmt: skip

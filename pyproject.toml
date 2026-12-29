@@ -11,33 +11,31 @@ dependencies = [
 
 [project.scripts]
 bvp = "bvp.cli:main"
-bvp-bench = "bvp.evaluation.rebuild_bench:main"
-bvp-review = "bvp.review.cli:main"
-bvp-profile = "bvp.conversion.profile_tools:main"
-bvp-convert = "bvp.conversion.cli:main"
-bvp-select = "bvp.derive.select:main"
-bvp-bundle = "bvp.mining.cli:main"
-bvp-chunks = "bvp.mining.chunks_cli:main"
-bvp-derive = "bvp.derive.derive:main"
-bvp-join = "bvp.derive.join:main"
-bvp-revise = "bvp.derive.revise:main"
-bvp-ground = "bvp.mining.ground_cli:main"
 
 [dependency-groups]
 dev = [
     "pytest>=8",
     "pyright>=1.1.380",
+    "ruff>=0.14",
 ]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-ra"
 
+[tool.ruff]
+line-length = 120
+
 [tool.pyright]
-include = ["src", "tests", "skills"]
-extraPaths = ["skills/bvp-derive"]
+include = ["src", "tests"]
+venvPath = "."
+venv = ".venv"
 pythonVersion = "3.12"
 typeCheckingMode = "standard"
+executionEnvironments = [
+    { root = "src" },
+    { root = "tests", extraPaths = ["src"] },
+]
 
 [tool.uv.build-backend]
 module-name = "bvp"
