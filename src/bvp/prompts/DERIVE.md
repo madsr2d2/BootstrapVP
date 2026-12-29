@@ -11,7 +11,7 @@ Read everything first. Find the verification objectives the authors are specifyi
 - has the strength its text gives it.
 - says only what the standard says. Where that leaves a point open, decide and record the decision as an assumption.
 
-Cite what each Requirement rests on: sentences, Tables and Figures. Tables and Figures state mandatory behaviour as much as sentences do. One captioned as an example shows a rule at work: cite it beside the rule, never alone. A statement of another strength gets a Requirement of its own.
+Cite what each claim of a Requirement rests on, right after it: sentences, Tables and Figures. Tables and Figures state mandatory behaviour as much as sentences do. One captioned as an example shows a rule at work: cite it beside the rule, never alone. A statement of another strength gets a Requirement of its own.
 
 For a bare permission, put it under `permissions` with what it applies to and only the specific Requirements whose checkers would otherwise falsely fail it (see Shared rules). A permission's limit is a Requirement: "the door may open once the lift stands" permits opening then, and forbids opening earlier (SHALL). An optional feature is a permission too, and how it behaves where it is provided is a Requirement with that as its condition.
 
@@ -23,7 +23,7 @@ As few Requirements as can be, each judged by one checker. **One Requirement is 
 
 Do not make a Requirement for every sentence, Table row, list item, parameter, value, range boundary, format, mode, state, direction, error type, condition or exception when they are cases of the same observable and predicate. One checker can carry a table of values or a closed list of cases in its rule and coverage. A limit range for several parameters is one checker over those parameters, not one per parameter. Split only when the thing observed changes or the pass/fail predicate changes; a different calculation formula or field layout is a different predicate, while an exception or condition that changes only the accepted inputs belongs in the same Requirement.
 
-Consolidation never drops a rule. Every binding sentence, condition, limit, exception or case must still be cited by some Requirement's `from`, even when it is folded into another Requirement. Folding means moving the case into that Requirement's rule and coverage and adding its citation; if no existing checker covers a binding sentence, keep a Requirement for it. Do not omit a binding sentence to make the set smaller, and do not use a general `uncited` reason to excuse one.
+Consolidation never drops a rule. Every binding sentence, condition, limit, exception or case must still be cited by some Requirement's rule, even when it is folded into another Requirement. Folding means moving the case into that Requirement's rule and coverage and adding its citation; if no existing checker covers a binding sentence, keep a Requirement for it. Do not omit a binding sentence to make the set smaller, and do not use a general `uncited` reason to excuse one.
 
 A statement that a design must satisfy one verification objective contributes to the Requirement for that objective: add its citation, condition or case to that Requirement. Do not add another Requirement merely because it is another binding sentence. A high-level overview or summary is covered by the detailed Requirements and is not a checker of its own; do not bundle several distinct checks or predicates from an overview list into one catch-all Requirement — keep each distinct observable and predicate separate, or leave pure summaries under `uncited`. A fixed Table or mapping is one Requirement whose rule holds the rows, not one Requirement per row.
 
@@ -41,13 +41,13 @@ For a lift:
 
 ## The fields
 
-- **rule**: the whole rule, in the fewest words that keep every condition, exception, limit and direction. Format for readability with light Markdown: short paragraphs separated by blank lines, numbered steps (`1. `) or a fenced block for multi-step procedures, `- ` bullets for multi-item enumerations (not single-item bullets), and a Markdown pipe table with a header row (`| col | ... |` and `|---|---|`) for any fixed coding, mapping, or multi-case table. Reserve backticks for literal formulas or exact expressions—not ordinary field names or prose terms. Only what the trigger judges: where a cited sentence also states something another checker judges, ("closes, and the lamp lights"), leave that part to that checker's rule.
+- **rule**: the whole rule, in the fewest words that keep every condition, exception, limit and direction. Format for readability with light Markdown: short paragraphs separated by blank lines, numbered steps (`1. `) or a fenced block for multi-step procedures, `- ` bullets for multi-item enumerations (not single-item bullets), and a Markdown pipe table with a header row (`| col | ... |` and `|---|---|`) for any fixed coding, mapping, or multi-case table. Reserve backticks for literal formulas or exact expressions—not ordinary field names or prose terms. Each claim carries its citation (see Reading and citing). Only what the trigger judges: where a cited sentence also states something another checker judges, ("closes, and the lamp lights"), leave that part to that checker's rule.
 - **monitor**: JSON list of the external interfaces, signals, or transactions the testbench monitor taps (one short noun phrase per item — no comparisons or prose).
 - **white_box_signals**: only internal state that has **no** observable effect at any external interface when the rule triggers (such as an internal counter or hidden state that has not changed an output yet). Leave empty (black box) whenever a testbench watching only the design's external interfaces can directly see pass/fail — even if the text phrases the rule as "detects X", as long as that detection produces an observable interface reaction (an error signal, status output, transmitted message, or timing change).
 - **trigger**: one concise positive check statement on the monitored signals (when the firing event occurs, what must hold for the testbench to pass — no double negatives).
 - **coverage**: what a test varies, each with its values. This is the coverage list of the checker: full coverage is every combination of values that the rule allows. So give each parameter a short, closed list of values that could fail differently, such as each case of the rule, the limits of a range and one value between them. Say where a value goes only with some values of another parameter. Leave out what cannot change the outcome. What is fixed belongs in the rule.
 
-For the door: monitor ["door position sensor", "door-close request input", "elapsed time"]; white_box_signals []; trigger "on a door-close request while stationary, the door reaches closed within 5 s"; coverage ["floor (lowest, one between, highest)", "supply (steady, dipping)"].
+For the door: rule "The door is closed within 5 s of a door-close request [p12-7:8], also when the supply dips [p14-3]."; monitor ["door position sensor", "door-close request input", "elapsed time"]; white_box_signals []; trigger "on a door-close request while stationary, the door reaches closed within 5 s"; coverage ["floor (lowest, one between, highest)", "supply (steady, dipping)"].
 
 ## Plan before you write
 
@@ -88,7 +88,7 @@ Only this JSON, in this order:
 
 Requirements count from R1, in the order of the list.
 
-{"requirements": [{"name": "...", "rule": "...", "strength": "...", "monitor": ["..."], "white_box_signals": ["..."], "trigger": "...", "coverage": ["..."], "from": ["p12-3:5", "p14-20"]}],
+{"requirements": [{"name": "...", "rule": "... [p12-3:5], ... [p14-20].", "strength": "...", "monitor": ["..."], "white_box_signals": ["..."], "trigger": "...", "coverage": ["..."]}],
  "permissions": [{"permission": "...", "applies_to": "...", "requirements": ["R2"], "from": ["p12-9"]}],
  "assumptions": [{"assumption": "...", "alternative": "...", "why": "...", "requirements": ["R1"], "from": ["p12-3", "p13-8:9"]}],
  "uncited": [{"lines": "p12-20:21", "why": "..."}],

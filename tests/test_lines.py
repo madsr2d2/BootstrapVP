@@ -66,6 +66,21 @@ def test_an_edit_may_cite_only_lines_there_are(path):
     assert set_question(path, data=asked | {"from": ["p2-1"]}).cites == ["p2-1"]
 
 
+def test_a_rule_that_cites_keeps_its_citations_with_its_claims(path):
+    changed, _ = update_requirement(path, "R1", patch={"rule": "It closes [p1-2] and locks [p1-3, p2-1]."})
+    assert (changed.rule, changed.cites) == ("It closes [p1-2] and locks [p1-3] [p2-1].", ["p1-2", "p1-3", "p2-1"])
+    assert read_requirements(path).requirement[0].cites == changed.cites
+    refused: tuple[tuple[dict[str, object], str], ...] = (
+        ({"rule": "It closes."}, "lost its citations"), ({"from": ["p1-2"]}, "change it there"),
+        ({"rule": "It closes [p1-9]."}, "no such line"),
+    )  # fmt: skip
+    for patch, why in refused:
+        with pytest.raises(ValueError, match=why):
+            update_requirement(path, "R1", patch=patch)
+    with pytest.raises(ValueError, match="merged 'rule'"):
+        merge_requirements(path, "R1", ["R2"], patch={"name": "Door"})
+
+
 def test_requirements_are_added_merged_rejected_and_deleted(path):
     fields = {k: v for k, v in requirement("p1-3", name="Lock", rule="It locks.").items() if k != "passes"}
     added, _ = add_requirement(path, data=fields)

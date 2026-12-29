@@ -36,6 +36,7 @@ from bvp.derive.steps import (
 )
 from bvp.lines import Lines, cited, source_of
 from bvp.mining.requirements import (
+    CITE_MARK,
     DerivedAssumption,
     DerivedRequirement,
     KeptQuestion,
@@ -45,6 +46,8 @@ from bvp.mining.requirements import (
     Requirement,
     RequirementsFile,
     Source,
+    cites_in,
+    mark_each,
     requirements_lock,
     write_requirements,
 )
@@ -94,6 +97,7 @@ class Draft:
         self.answer = {name: reply.get(name) or [] for name in _LISTS}
         for number, requirement in enumerate(self.answer["requirements"], start=1):
             requirement["id"] = f"R{number}"
+            _cite_in_rule(requirement)
         self.number_assumptions()
         self.unchecked = {r["id"] for r in self.answer["requirements"]}
         for turn in range(ROUNDS):
@@ -126,20 +130,20 @@ class Draft:
 
     def check(self) -> list[dict]:
         """What code finds wrong: a field missing, a line that is not there, a binding line that
-        is neither cited nor explained."""
+        is neither cited nor explained, a part of a rule without a citation."""
         found = []
         for requirement in self.answer["requirements"]:
             try:
-                DerivedRequirement.model_validate(requirement)
+                DerivedRequirement.model_validate({"from": []} | requirement)
             except ValidationError as error:
                 wrong = "; ".join(f"{'.'.join(map(str, e['loc']))}: {e['msg']}" for e in error.errors())
                 found.append({"id": requirement["id"], "kind": "refused", "fix": wrong})
-            if not requirement.get("from"):
-                found.append({"id": requirement["id"], "kind": "refused", "fix": "It cites nothing."})
+            for part in _uncited_parts(str(requirement.get("rule", ""))):
+                found.append({"id": requirement["id"], "kind": "unsourced", "fix": f"No citation stands in: {part}"})
         accounted: set[str] = set()
         for name in _LISTS:
             for item in self.answer[name]:
-                for citation in [item.get("lines", "")] if name == "uncited" else item.get("from") or []:
+                for citation in _citations(name, item):
                     lines = cited(citation)
                     if lines and all(i in self.lines for i in lines):
                         if name in ("requirements", "permissions", "uncited"):
@@ -180,7 +184,7 @@ class Draft:
 
     def rules(self, but: set[str]) -> list[str]:
         others = [r for r in self.answer["requirements"] if r["id"] not in but]
-        return [rule(r["id"], r) for r in others if {"name", "strength", "rule"} <= set(r)]
+        return [CITE_MARK.sub("", rule(r["id"], r)) for r in others if {"name", "strength", "rule"} <= set(r)]
 
     # -- Repair ------------------------------------------------------------------------------
 
@@ -209,7 +213,7 @@ class Draft:
         for decision in reply.get("decisions", []):
             if not decision["accept"] and decision["finding"] in findings:
                 self.rejected.append(findings[decision["finding"]] | {"why_rejected": decision.get("reason", "")})
-        changed = {r["id"]: r for r in reply["changed"]}
+        changed = {r["id"]: _cite_in_rule(r) for r in reply["changed"]}
         gone = set(reply.get("removed") or []) - set(changed)
         assumed = {a["id"]: a for a in self.answer["assumptions"]}
         for item in reply.get("assumptions") or []:
@@ -273,6 +277,32 @@ class Draft:
         say(f"Wrote {out / 'report.md'}")
 
 
+def _citations(name: str, item: dict) -> list[str]:
+    if name == "requirements":
+        return cites_in(str(item.get("rule", "")))
+    return [item.get("lines", "")] if name == "uncited" else item.get("from") or []
+
+
+def _cite_in_rule(requirement: dict) -> dict:
+    """``requirement`` with its citations in its rule only, each in a mark of its own."""
+    requirement.pop("from", None)
+    if isinstance(requirement.get("rule"), str):
+        requirement["rule"] = mark_each(requirement["rule"])
+    return requirement
+
+
+def _uncited_parts(rule: str) -> list[str]:
+    """The start of each paragraph without a citation. A list or Table counts as one with the
+    sentence before it; which rows and claims lack one is for the Comparison to say."""
+    parts: list[str] = []
+    for block in re.split(r"\n\s*\n", rule.strip()):
+        if parts and (parts[-1].endswith(":") or re.match(r"\||```|[-*] |\d+\. ", block)):
+            parts[-1] += "\n" + block
+        else:
+            parts.append(block.strip())
+    return [" ".join(part.split())[:80] for part in parts if not CITE_MARK.search(part)]
+
+
 def to_review(answer: dict, source: Source) -> tuple[RequirementsFile, list[str], dict[str, str]]:
     """``answer`` as the file a human reviews, numbered in printed order; what it could not hold;
     and the ID in the file of each Requirement of ``answer``."""
@@ -285,7 +315,9 @@ def to_review(answer: dict, source: Source) -> tuple[RequirementsFile, list[str]
     ids: dict[str, str] = {}
     for item in answer["requirements"]:
         try:
-            made = lines.ground(item["id"], item | {"from": cites(item)})
+            bad = [i for i in cites_in(str(item.get("rule", ""))) if lines.why_not(i)]
+            text = {"rule": re.sub("|".join(rf" ?\[{re.escape(i)}\]" for i in bad), "", item["rule"])} if bad else {}
+            made = lines.ground(item["id"], item | {"from": cites(item)} | text)
         except ValueError as error:
             left_out.append(str(error))
             continue

@@ -4,6 +4,8 @@ You get an image of each page and the page's text, line by line, each line with 
 
 Cite lines, by their IDs: `p12-7` for one, `p12-7:9` for lines 7 to 9 of page 12, and one citation per page where a passage runs on. Cite just the lines that say it, all of them. Cite a Table by the lines of its caption and of the rows that count, a formula by its lines, a Figure by its caption.
 
+**A Requirement cites inside its `rule`:** each claim is followed by the lines that say it, in square brackets, before the full stop: "The door closes within 5 s of a request [p12-7:8] unless it is blocked [p14-3]." Several places get a bracket each: `[p12-7] [p14-3]`. In a Table or list, put it in the row or item it carries; where one passage carries all of them, put it once, in the sentence that leads into them. A new condition, exception, value or case is a new claim: one citation at the end of a paragraph does not carry what other lines say. The lines must say the claim themselves, about this very case: text about another case, or that only names the subject, does not carry it. A claim that rests on an assumption cites the text that leaves the point open. No other field holds line IDs, but for the `from` of permissions, assumptions and questions.
+
 A line with `*` after its ID holds a word that may bind.
 
 ## Shared rules

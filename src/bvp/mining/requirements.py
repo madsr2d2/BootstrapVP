@@ -64,6 +64,21 @@ class _Cites(BaseModel):
     """IDs of sentences, Tables and Figures, or ``Clause <ID>`` for a Clause given as context."""
 
 
+CITE_MARK = re.compile(r"\[(p\d+-[^\[\]]*)\]")
+"""A citation in the text of a rule, beside the claim it carries: ``[p12-7:9]``."""
+
+
+def cites_in(rule: str) -> list[str]:
+    """What ``rule`` cites, each once, in the order it is read."""
+    found = [i.strip() for mark in CITE_MARK.findall(rule) for i in re.split("[,;]", mark)]
+    return list(dict.fromkeys(filter(None, found)))
+
+
+def mark_each(rule: str) -> str:
+    """``rule`` with a mark of its own for each citation: ``[p1-2, p1-4]`` is two."""
+    return CITE_MARK.sub(lambda mark: " ".join(f"[{i}]" for i in cites_in(mark[0])), rule)
+
+
 class DerivedRequirement(_Cites):
     """A Requirement as a model hands it in: one behaviour that one checker can judge."""
 
@@ -82,6 +97,14 @@ class DerivedRequirement(_Cites):
     coverage: list[NonBlank] = Field(validation_alias=AliasChoices("coverage", "parameters"))
     """What a test varies, each with its values: the checker's coverage list. Full coverage is
     every combination the rule allows. Suggestions, not the Specification's words."""
+
+    @model_validator(mode="before")
+    @classmethod
+    def _cited_in_rule(cls, data: object) -> object:
+        """Where the rule cites, that is all the Requirement cites: a second list could disagree."""
+        if not isinstance(data, dict) or not isinstance(data.get("rule"), str) or not (cites := cites_in(data["rule"])):
+            return data
+        return {k: v for k, v in data.items() if k != "cites"} | {"rule": mark_each(data["rule"]), "from": cites}
 
     @field_validator("monitor", mode="before")
     @classmethod

@@ -180,6 +180,13 @@
   .cite-item .pill { font-size: 11px; padding: 0 6px; margin-left: 4px; font-weight: 500; }
   .source-tools { position: sticky; top: 0; z-index: 2; background: #fff; padding: 8px 0; border-bottom: 1px solid var(--line); margin: 0 0 8px; }
   .tools .verify { background: var(--ok); color: #fff; border-color: var(--ok); font-weight: 600; }
+  .cite-no { font: 600 11px/1 system-ui, sans-serif; vertical-align: super; padding: 3px 5px; margin: -3px -4px -3px -3px; border: 0; border-radius: 4px; background: none; color: var(--edit); cursor: pointer; }
+  .cite-no:hover { background: #ddf4ff; }
+  .cite-no.active { background: var(--edit); color: #fff; margin: -3px 0 -3px 1px; }
+  @media (max-width: 1099px) {  /* the page stays in sight below the rule */
+    .sides.cited-in-text { display: block; }
+    .cited-in-text .pdf-pane { position: sticky; bottom: 104px; max-height: 38vh; overflow-y: auto; background: #fff; border-top: 2px solid var(--edit); }
+  }
   .marks { position: absolute; inset: 0; opacity: .22; pointer-events: none; }  /* as one, so that an overlap is no darker */
   .box.cite { border: 0; border-radius: 2px; background: var(--edit); }
 </style>
@@ -943,6 +950,20 @@ function stepPage(to) {
   pdfState.sourceKey = back ? home.sourceKey : 0;
 }
 
+// "[p12-7:9]" in a rule becomes a small number to click, counted as they are read.
+const CITE_MARK = /\s*\[(p\d+-\d+(?::\d+)?)\]/g;
+const citedInText = (card) => String(card.rule || "").search(CITE_MARK) >= 0;
+function withCiteNumbers(html, citations) {
+  const seen = [];
+  return html.replace(CITE_MARK, (mark, id) => {
+    const at = citations.findIndex((c) => c.id === id);
+    if (at < 0) return mark;
+    if (!seen.includes(id)) seen.push(id);
+    const active = pdfState.open && at === pdfState.activeCite ? "active" : "";
+    return `<button type="button" class="cite-no ${active}" data-cite="${at}" title="${escapeHtml(citeLabel(id))} · p. ${citations[at].page}">${seen.indexOf(id) + 1}</button>`;
+  });
+}
+
 function citeLabel(id) {
   const line = String(id).match(/^p\d+-(\d+)(?::(\d+))?$/);
   if (line) return line[2] ? `Lines ${line[1]} to ${line[2]}` : `Line ${line[1]}`;
@@ -1299,7 +1320,7 @@ const REQUIREMENTS = {
       row("Description", `<strong>${escapeHtml(card.name)}</strong>`),
       row("Status", statusHtml),
       row("Tags", `<div class="spec-tags">${tagChips.join("")}</div>`),
-      row("Statement", formatRuleHtml(card.rule)),
+      row("Statement", withCiteNumbers(formatRuleHtml(card.rule), card.citations)),
     ];
     if ((card.questions || []).length) reqRows.push(row("Rests on", `<div class="cite-list">${card.questions.map((q) => {
       const [pill, word] = q.accepted ? ["verified", "accepted"] : q.outcome === "open" && q.answer ? ["wrong", "not updated yet"] : ["unreviewed", q.answer ? "to accept" : "open"];
@@ -1336,13 +1357,24 @@ const REQUIREMENTS = {
       ${(card.stale_sources || []).length ? `<div class="gate-banner">⚠ Cited source changed since this Requirement was derived: ${card.stale_sources.map(escapeHtml).join(", ")}. Check the cited passage and re-review.</div>` : ""}
       ${reqDrawer}
       ${verDrawer}
-      ${citesDrawerHtml(card.citations, card.stale_sources || [])}
+      ${citedInText(card) ? "" : citesDrawerHtml(card.citations, card.stale_sources || [])}
       ${pdfState.open ? "" : pdfDrawerBarHtml()}
     </div>`;
-    return `<div class="sides ${pdfState.open ? "split" : ""}">${left}${pdfState.open ? rightPaneHtml(card) : ""}</div>`;
+    return `<div class="sides ${pdfState.open ? "split" : ""} ${citedInText(card) ? "cited-in-text" : ""}">${left}${pdfState.open ? rightPaneHtml(card) : ""}</div>`;
   },
   bind(card) {
     bindPdfPane(card, () => render());
+    const pane = document.querySelector(".cited-in-text .pdf-pane"), mark = pane && pane.querySelector(".box.cite");
+    if (mark) {
+      const show = () => { pane.scrollTop += mark.getBoundingClientRect().top - pane.getBoundingClientRect().top - pane.clientHeight / 4; };
+      const image = $("pdf-img");
+      if (image.complete) show(); else image.addEventListener("load", show, { once: true });
+      const tapped = document.querySelector(".cite-no.active");
+      if (tapped && innerWidth < 1100) {  // not behind the page
+        const hidden = tapped.getBoundingClientRect().bottom + 60 - (innerHeight * 0.62 - 104);
+        if (hidden > 0) window.scrollBy(0, hidden);
+      }
+    }
     if ($("toggle-req")) $("toggle-req").onclick = () => { drawerState.req = !drawerState.req; render(); };
     if ($("toggle-ver")) $("toggle-ver").onclick = () => { drawerState.ver = !drawerState.ver; render(); };
     for (const button of document.querySelectorAll("[data-question]")) {

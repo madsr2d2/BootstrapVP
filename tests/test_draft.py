@@ -42,8 +42,14 @@ def drafting(tmp_path) -> Drafting:
     return Drafting(tmp_path)
 
 
-CLOSE = requirement("p1-2")
-LOCK = requirement("p1-3", name="Locking", rule="It locks.")
+def says(*cites: str, rule: str = "The door closes in 5 s", **fields) -> dict:
+    """A Requirement whose one claim cites ``cites``."""
+    made = requirement(rule=rule + "".join(f" [{i}]" for i in cites) + ".", **fields)
+    return {k: v for k, v in made.items() if k != "from"}
+
+
+CLOSE = says("p1-2")
+LOCK = says("p1-3", name="Locking", rule="It locks")
 RED = {"permission": "A red lamp.", "applies_to": "lamp", "requirements": [], "from": ["p2-1"]}
 GOOD = {"requirements": [CLOSE, LOCK], "permissions": [RED]}
 
@@ -68,7 +74,7 @@ def test_a_good_set_takes_two_calls_that_see_every_page(drafting):
 
 
 def test_a_binding_line_that_nothing_cites_is_repaired_and_the_change_compared(drafting):
-    wider = CLOSE | {"id": "R1", "from": ["p1-2:3"]}
+    wider = says("p1-2:3", id="R1")
     done = drafting.run({"requirements": [CLOSE], "permissions": [RED]}, faithful("R1"), repair(wider), faithful("R1"))
     assert done.returncode == 0, done.stderr
     assert drafting.steps() == ["Derive", "Compare", "Repair", "Compare"]
@@ -86,7 +92,7 @@ def test_a_reason_accounts_for_a_line_and_can_come_from_the_repair(drafting):
 
 
 def test_a_line_that_does_not_exist_is_found(drafting):
-    wrong = LOCK | {"from": ["p1-3", "p1-9"]}
+    wrong = says("p1-3", "p1-9", name="Locking")
     fixed = LOCK | {"id": "R2"}
     done = drafting.run(GOOD | {"requirements": [CLOSE, wrong]}, faithful("R1", "R2"), repair(fixed), faithful("R2"))
     assert "There is no line 'p1-9'" in drafting.text(3)
@@ -103,7 +109,7 @@ def test_a_requirement_without_a_field_is_refused_and_named_in_the_report(drafti
 def test_a_repair_removes_merges_and_links(drafting):
     told = {"assumption": "Locked means bolted.", "alternative": "Shut.", "why": "Policy.", "requirements": ["R2"], "from": ["p1-3"]}
     found = faithful("R1") | {"uncited": [{"lines": "p2-2", "text": "is lit", "fix": "Say it."}]}
-    merged = CLOSE | {"id": "R1", "from": ["p1-2:3"]}
+    merged = says("p1-2:3", id="R1")
     new = told | {"assumption": "Lit means above 5 lux.", "requirements": ["R1", "R2"]}
     done = drafting.run(
         GOOD | {"assumptions": [told]}, found, repair(merged, removed=["R2"], assumptions=[new]), faithful("R1")
@@ -112,6 +118,26 @@ def test_a_repair_removes_merges_and_links(drafting):
     answer = drafting.answer()
     assert [r["id"] for r in answer["requirements"]] == ["R1"]
     assert [(a["id"], a["requirements"]) for a in answer["assumptions"]] == [("A1", []), ("A2", ["R1"])]
+
+
+def test_a_part_of_a_rule_that_cites_nothing_is_found(drafting):
+    rule = "It closes [p1-2, p2-2].\n\nBy side:\n\n| side | s |\n|---|---|\n| front | 5 [p1-2] |\n\nThen it rings."
+    done = drafting.run(
+        GOOD | {"requirements": [CLOSE | {"rule": rule}, LOCK]}, faithful("R1", "R2"), repair(CLOSE | {"id": "R1"}), faithful("R1")
+    )
+    assert done.returncode == 0, done.stderr
+    assert re.findall('"kind": "unsourced".*', drafting.text(3)) == [
+        '"kind": "unsourced", "fix": "No citation stands in: Then it rings."}'
+    ]
+    assert "It closes [p1-2] [p2-2]." in drafting.text(2)  # each in a mark of its own
+    assert "0 findings left by code" in done.stdout
+
+
+def test_a_citation_that_does_not_exist_is_taken_out_of_the_rule(drafting):
+    wrong = says("p1-3", "p1-9", name="Locking")
+    done = drafting.run(GOOD | {"requirements": [CLOSE, wrong]}, faithful("R1", "R2"), repair(accept=False), repair(accept=False))
+    assert done.returncode == 0, done.stderr
+    assert [r.rule for r in read_requirements(drafting.requirements).requirement][1] == "The door closes in 5 s [p1-3]."
 
 
 def test_a_rejected_finding_is_reported_with_its_reason(drafting):

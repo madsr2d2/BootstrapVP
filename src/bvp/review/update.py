@@ -52,6 +52,7 @@ from bvp.mining.requirements import (
     Scope,
     describe,
     read_requirements,
+    cites_in,
     requirements_lock,
     write_requirements,
     _derived,
@@ -228,6 +229,17 @@ def search_requirements(requirements: list[Requirement], terms: list[str]) -> di
     return found
 
 
+def _keep_marks(before: list[Requirement], after: dict[str, object], patch: dict[str, object]) -> None:
+    """Refuse an edit that loses the citations that stand in a rule, or that would have no effect on them."""
+    marked = any(cites_in(r.rule) for r in before)
+    if marked and not cites_in(str(after["rule"])):
+        raise ValueError("The rule has lost its citations: put each, as [p12-7:9], right after the claim it carries.")
+    if marked and "from" in patch:
+        raise ValueError("What it cites stands in its rule, as [p12-7:9]: change it there, and leave out 'from'.")
+    if marked and len(before) > 1 and "rule" not in patch:
+        raise ValueError("Give the merged 'rule', with the citations of both in it.")
+
+
 def update_requirement(
     req_path: Path,
     req_id: str,
@@ -290,6 +302,7 @@ def update_requirement(
             by_alias=True, exclude=set(_PROTECTED_REQ_FIELDS)
         )
         citable = _load_citable(req_file, chunks_dir, conversion_dir)
+        _keep_marks([existing], base | clean_patch, clean_patch)
         gr, warnings = _ground_one(req_id, base | clean_patch, citable)
 
         stale = _sync(req_file, citable)
@@ -381,6 +394,7 @@ def merge_requirements(
             base["from"] = merged_cites
 
         citable = _load_citable(req_file, chunks_dir, conversion_dir)
+        _keep_marks([by_id[i] for i in (keep_id, *unique_drops)], base | clean_patch, clean_patch)
         gr, warnings = _ground_one(keep_id, base | clean_patch, citable)
 
         stale = _sync(req_file, citable)
