@@ -289,8 +289,8 @@ def delete_requirement(
             p.model_copy(update={"requirements": [i for i in p.requirements if i != req_id]})
             for p in req_file.permission
         ]
+        _follows(req_file, for_question, [])  # first, as a question may go with the Requirement
         req_file.rename_in_questions({r.id: r.id for r in req_file.requirement})
-        _follows(req_file, for_question, [])
         return _commit(req_path, req_file, renumber=True)
 
 

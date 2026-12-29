@@ -49,8 +49,6 @@
   .rule-table td:first-child { font-weight: 600; white-space: nowrap; color: #1f2328; }
   .rule-body code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.9em; background: rgba(175, 184, 193, 0.16); padding: 0 3px; border-radius: 3px; }
   .rule-table td code { background: transparent; padding: 0; font-size: 0.93em; color: #0a3069; }
-  .rule-poly { display: block; margin-top: 2px; font-size: 12px; color: var(--muted); line-height: 1.4; }
-  .rule-k { color: var(--muted); font-weight: 500; }
   .topbar { position: sticky; top: 0; z-index: 3; }
   #toggle-pdf { position: absolute; top: 0; right: 0; height: 40px; padding: 0 24px 0 12px; border: 0; background: none; font: 600 13px/1 system-ui, sans-serif; }
   .filterbar { display: block; background: #fff; border-bottom: 1px solid var(--line); font-size: 13px; }
@@ -115,7 +113,7 @@
   .field .aff-mark { margin-top: 6px; }
   #msg { position: fixed; left: 12px; right: 12px; bottom: 84px; z-index: 4; padding: 10px; border-radius: 6px;
          background: #1f2328; color: #fff; display: none; }
-  sub, sup { line-height: 0; font-size: 75%; }
+  sup { line-height: 0; font-size: 75%; }
   .done { text-align: center; padding: 48px 12px; }
   .aff-list { display: grid; gap: 6px; }
   .aff-mark { justify-self: start; font-size: 13px; padding: 3px 10px; border-radius: 6px; border: 1px solid var(--line); background: #f6f8fa; cursor: pointer; }
@@ -185,74 +183,17 @@ function escapeHtml(text) {
 
 // ---------------------------------------------------------------------------
 // The text of a card: light Markdown, as the model writes it.
-function formatInlineRule(text, cellMode = false) {
-  let s = escapeHtml(text);
-  // Inline code spans (single pass, no nested <code>)
-  s = s.replace(/`([^`]+)`/g, "<code>$1</code>");
-  // Bold spans
-  s = s.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
-  // Hex / base-subscript literals like C599_16 or 1F4ACFB13_16 (without double-wrapping <code>)
-  s = s.replace(/\b([0-9A-F]{2,})_(16|10|2)\b/g, "$1<sub>$2</sub>");
-  // Add soft spaces around '+' inside polynomial terms so long polynomials wrap cleanly
-  s = s.replace(/(\^\d+)\+(?=[a-zA-Z0-9])/g, "$1 + ");
-  s = s.replace(/([a-zA-Z])\+(?=1\b)/g, "$1 + ");
-  // Exponents like x^15 or 2^32
-  s = s.replace(/([A-Za-z0-9)])\^(\d+)/g, "$1<sup>$2</sup>");
-  if (cellMode) {
-    // Muted key prefixes at the start of a table cell: "poly=...", "stream: ..."
-    s = s.replace(/^([A-Za-z][A-Za-z0-9_ ]{0,14}(?:=|: ))/, '<span class="rule-k">$1</span>');
-  }
-  return s;
+function formatInlineRule(text) {
+  return escapeHtml(text)
+    .replace(/`([^`]+)`/g, "<code>$1</code>")
+    .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
+    .replace(/([A-Za-z0-9)])\^(\d+)/g, "$1<sup>$2</sup>");  // x^15, 2^32
 }
 
-function formatTableCell(text, mutedPrefix = false) {
-  // Put long parenthesized polynomials on a quieter second line: "C599_16 (x^15+...)"
-  const polyMatch = text.match(/^(.+?)\s+(\(`?[^)]*\^[^)]+`?\))$/);
-  if (polyMatch && polyMatch[2].length > 16) {
-    return `${formatInlineRule(polyMatch[1], mutedPrefix)}<span class="rule-poly">${formatInlineRule(polyMatch[2])}</span>`;
-  }
-  return formatInlineRule(text, mutedPrefix);
-}
-
-function splitTopLevel(text, sep) {
-  const parts = [];
-  let depth = 0, start = 0;
-  for (let i = 0; i < text.length; i++) {
-    const ch = text[i];
-    if (ch === "(" || ch === "[") depth++;
-    else if (ch === ")" || ch === "]") depth = Math.max(0, depth - 1);
-    else if (depth === 0 && text.slice(i, i + sep.length) === sep) {
-      parts.push(text.slice(start, i).trim());
-      i += sep.length - 1;
-      start = i + 1;
-    }
-  }
-  parts.push(text.slice(start).trim());
-  return parts;
-}
-
+// A long paragraph is shown one sentence at a time.
 function formatProseBlock(text) {
-  // Split inline colon + semicolon enumerations ("shall provide: a; b; c.") into intro + list.
-  const colonIdx = text.indexOf(": ");
-  if (colonIdx > 0 && colonIdx < 240) {
-    const head = text.slice(0, colonIdx + 1).trim();
-    const rest = text.slice(colonIdx + 2).trim();
-    const items = splitTopLevel(rest, "; ");
-    if (items.length >= 3) {
-      return `<p class="rule-p">${formatInlineRule(head)}</p><ul class="rule-list">${items.map((it) => `<li>${formatInlineRule(it)}</li>`).join("")}</ul>`;
-    }
-  }
-  // Break very long multi-sentence paragraphs into readable sentences-per-paragraph chunks.
-  if (text.length > 360) {
-    const sentences = splitTopLevel(text, ". ");
-    if (sentences.length >= 2) {
-      return sentences.map((s, idx) => {
-        const suffix = idx < sentences.length - 1 && !/[.!?]$/.test(s) ? "." : "";
-        return `<p class="rule-p">${formatInlineRule(s + suffix)}</p>`;
-      }).join("");
-    }
-  }
-  return `<p class="rule-p">${formatInlineRule(text)}</p>`;
+  const sentences = text.length > 360 ? text.split(/(?<!\b(?:e\.g|i\.e|cf|vs|Fig|No|Sec))\. +(?=\S)/) : [text];
+  return sentences.map((s, i) => `<p class="rule-p">${formatInlineRule(s + (i < sentences.length - 1 ? "." : ""))}</p>`).join("");
 }
 
 function splitPipeRow(line) {
@@ -298,40 +239,11 @@ function formatRuleHtml(text) {
         rows.push(lines[i].trim());
         i++;
       }
-      let headers = null;
-      let bodyRows = rows.filter((r) => !isPipeSeparator(r)).map(splitPipeRow);
-      if (rows.length >= 2 && isPipeSeparator(rows[1])) {
-        headers = splitPipeRow(rows[0]);
-        bodyRows = rows.slice(2).filter((r) => !isPipeSeparator(r)).map(splitPipeRow);
-      } else if (bodyRows.length >= 2) {
-        // Promote repeated "key=" or "key: " column prefixes into real table headers.
-        const cols = Math.max(...bodyRows.map((r) => r.length));
-        const inferred = Array(cols).fill("");
-        let anyPromoted = false;
-        for (let ci = 0; ci < cols; ci++) {
-          const vals = bodyRows.map((r) => (r[ci] || "").trim()).filter(Boolean);
-          const keys = vals.map((v) => {
-            const m = v.match(/^([A-Za-z][A-Za-z0-9_ ]{0,14})(?:=|: )/);
-            return m ? m[1] : null;
-          });
-          if (keys.length && keys.every((k) => k && k === keys[0])) {
-            inferred[ci] = keys[0];
-            anyPromoted = true;
-          }
-        }
-        if (anyPromoted) {
-          headers = inferred;
-          bodyRows = bodyRows.map((r) => r.map((c, ci) =>
-            inferred[ci] ? c.replace(new RegExp(`^${inferred[ci].replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?:=|: )`), "") : c
-          ));
-        }
-      }
-      const headHtml = headers
-        ? `<thead><tr>${headers.map((c) => `<th>${formatInlineRule(c)}</th>`).join("")}</tr></thead>`
-        : "";
-      const bodyHtml = bodyRows
-        .map((cells) => `<tr>${cells.map((c, ci) => `<td>${formatTableCell(c, !headers && ci > 0)}</td>`).join("")}</tr>`)
-        .join("");
+      const headers = isPipeSeparator(rows[1]) ? splitPipeRow(rows[0]) : null;
+      const bodyRows = rows.slice(headers ? 2 : 0).filter((r) => !isPipeSeparator(r)).map(splitPipeRow);
+      const cells = (tag, row) => `<tr>${row.map((c) => `<${tag}>${formatInlineRule(c)}</${tag}>`).join("")}</tr>`;
+      const headHtml = headers ? `<thead>${cells("th", headers)}</thead>` : "";
+      const bodyHtml = bodyRows.map((row) => cells("td", row)).join("");
       blocks.push(`<div class="rule-table-wrap"><table class="rule-table">${headHtml}<tbody>${bodyHtml}</tbody></table></div>`);
       continue;
     }
@@ -869,7 +781,7 @@ $("next").onclick = () => step(1);
 // The server: it holds the cards, and saves each verdict.
 async function load() {
   const response = await fetch("api/cards").catch(() => null);
-  if (!response || !response.ok) return flash("The review server does not answer.");
+  if (!response || !response.ok) return flash(response ? await response.text() : "The review server does not answer.");
   const { cards, pages } = await response.json();
   pageCount = pages;
   for (const kind of KINDS) kind.cards = cards[kind.id];

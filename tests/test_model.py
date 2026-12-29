@@ -13,7 +13,7 @@ def test_a_reply_that_is_only_a_piece_of_the_answer_stops_the_run(drafting):
     # Broken JSON can still hold an object, such as one open question: it is not the answer.
     stopped = drafting.run({"question": "Which?", "from": ["p1-1"]})
     assert stopped.returncode == 3
-    assert "(no 'requirements' list in it): delete it to ask again" in stopped.stderr
+    assert "(requirements: Field required): delete it to ask again" in stopped.stderr
     assert not (drafting.root / "out/answer.json").exists()
 
 
@@ -151,4 +151,10 @@ def test_the_cap_holds_for_a_harness_that_reports_no_usage(drafting):
 def test_an_unknown_step_is_named_without_a_traceback(drafting):
     done = drafting.run(more=("--cap", "1", "--step-model", "nope=x"))
     assert done.returncode == 2 and "unknown step 'nope'" in done.stderr
+    assert "Traceback" not in done.stderr
+
+
+def test_a_harness_that_is_not_there_is_named(drafting):
+    done = drafting.run(more=("--cap", "900000", "--harness", "claud"))
+    assert done.returncode == 3 and "could not run the harness 'claud'" in done.stderr
     assert "Traceback" not in done.stderr

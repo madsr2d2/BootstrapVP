@@ -105,8 +105,10 @@ class DerivedRequirement(_Cites):
     every combination the rule allows. Suggestions, not the Specification's words."""
 
 
-class DerivedPermission(_Cites):
+class Permission(_Cites):
     """What the Specification allows and no design can fail, so that no checker flags it."""
+
+    model_config = ConfigDict(extra="forbid")
 
     permission: NonBlank
     applies_to: NonBlank
@@ -143,6 +145,8 @@ class OpenQuestion(_Cites):
 
 class Uncited(BaseModel):
     """Why nothing cites these lines."""
+
+    model_config = ConfigDict(extra="forbid")
 
     sentence: NonBlank
     why: NonBlank
@@ -201,10 +205,6 @@ class Requirement(DerivedRequirement):
         lines = [(int(page), n) for page, *ends in runs for n in range(int(ends[0]), int(ends[-1]) + 1)]
         page = Counter(page for page, _ in lines).most_common(1)[0][0]
         return min(line for line in lines if line[0] == page)
-
-
-class Permission(DerivedPermission):
-    model_config = ConfigDict(extra="forbid")
 
 
 class KeptQuestion(OpenQuestion):
@@ -317,10 +317,6 @@ class KeptQuestion(OpenQuestion):
         self.checked = False
 
 
-class KeptUncited(Uncited):
-    model_config = ConfigDict(extra="forbid")
-
-
 class Source(BaseModel):
     """The PDF whose lines the Requirements cite, as ``p12-7:9``."""
 
@@ -346,7 +342,7 @@ class RequirementsFile(BaseModel):
     requirement: list[Requirement] = []
     permission: list[Permission] = []
     question: list[KeptQuestion] = []
-    uncited: list[KeptUncited] = []
+    uncited: list[Uncited] = []
 
     @model_validator(mode="after")
     def _ids_are_unique(self) -> RequirementsFile:
@@ -376,11 +372,13 @@ class RequirementsFile(BaseModel):
 
     def rename_in_questions(self, names: dict[str, str]) -> None:
         """Have each question name its Requirements as ``names`` does. One that a model answered,
-        and that no human changed or accepted, goes with the last Requirement that rests on it."""
+        and that no human changed or accepted, goes with the last Requirement that rests on it. One
+        that had none before stays, so that no number shifts unseen."""
         kept = []
         for question in self.question:
+            rested = question.updated or question.to_check
             question.rename(names)
-            if question.updated or question.to_check or question.accepted or not question.as_decided:
+            if not rested or question.updated or question.to_check or question.accepted or not question.as_decided:
                 kept.append(question)
         self.keep_questions(kept)
 

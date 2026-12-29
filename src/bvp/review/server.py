@@ -88,7 +88,11 @@ class _Handler(BaseHTTPRequestHandler):
         if url.path == "/":
             self._reply(200, files("bvp.review").joinpath("review.html").read_text(encoding="utf-8"), "text/html")
         elif url.path == "/api/cards":
-            cards = review_cards(read_requirements(self.requirements), self.lines)
+            try:
+                cards = review_cards(read_requirements(self.requirements), self.lines)
+            except ValueError as error:  # an edit by hand broke the file
+                self._reply(500, str(error))
+                return
             self._reply_json({"cards": cards, "pages": self.lines.page_count})
         elif url.path == "/api/events":
             self._serve_events()

@@ -111,7 +111,7 @@ bvp revise --cap 120000 --harness agy
 
 - **Standard-neutral by design**: House style (caption regexes, list glyphs, informative openers, and `shall`/`MUST`/`RULE` vocabularies) lives in ~25-line TOML files under [specs/profiles/](specs/profiles/) — verified across **ISO 11898-1**, **Wishbone B4**, **OASIS MQTT 5.0**, and **IETF RFC 9110**.
 - **Harness-agnostic**: Every LLM command (`bvp select`, `bvp derive`, `bvp join`, `bvp revise`) accepts `--harness` (`claude`, `agy`, `gemini`, `opencode`, or a custom shell command speaking JSON over stdin/stdout), `--model`, and `--step-model STEP=MODEL` (or `BVP_HARNESS` / `BVP_MODEL` / `BVP_STEP_MODELS` env vars).
-- **Local-first privacy ([ADR 0001](docs/adr/0001-licensed-specifications-stay-local.md))**: Licensed PDFs and all derived text stay in gitignored paths (`bvp/local/`, `bvp/out/` via auto-generated `bvp/.gitignore`, or `specs/local/`, `out/` in this repo). The review server refuses to bind to public addresses.
+- **Local-first privacy ([ADR 0001](docs/adr/0001-licensed-specifications-stay-local.md))**: Licensed PDFs and all derived text stay in gitignored paths (`bvp/local/`, `bvp/out/` via auto-generated `bvp/.gitignore`, or `specs/local/`, `out/` in this repo). The review server has no login: whoever can reach its port can read the text and change the review, so use `--host 127.0.0.1` on a network you do not trust.
 
 ---
 

@@ -23,7 +23,7 @@ from bvp.review.server import make_server
 def addresses(host: str) -> list[str]:
     """Where a server that listens on ``host`` can be opened: this machine, its network, Tailscale."""
     if host != "0.0.0.0":
-        return [f"[{host}]" if ":" in host else host]
+        return [host]
     found = ["127.0.0.1"]
     for towards in ("192.0.2.1", "100.100.100.100"):  # any outside address, and Tailscale's own
         with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
@@ -129,7 +129,11 @@ def main(argv: list[str]) -> int:
     except ValueError as error:
         print(error, file=sys.stderr)
         return 2
-    server = make_server(args.requirements, lines, args.host, args.port)
+    try:
+        server = make_server(args.requirements, lines, args.host, args.port)
+    except OSError as error:
+        print(f"Cannot serve on {args.host}, port {args.port}: {error.strerror}. Give another --port or --host.", file=sys.stderr)
+        return 2
     print(f"{len(file.requirement)} Requirements and {len(file.question)} questions from {args.requirements}. Open one of:")
     for address in addresses(args.host):
         print(f"  http://{address}:{args.port}/")

@@ -6,6 +6,7 @@ import sys
 from pathlib import Path
 
 import pymupdf
+import pytest
 from fake_claude import faithful, repair, requirement
 
 from bvp.lines import cited
@@ -23,6 +24,7 @@ CLOSE = says("p1-2")
 LOCK = says("p1-3", name="Locking", rule="It locks")
 RED = {"permission": "A red lamp.", "applies_to": "lamp", "requirements": [], "from": ["p2-1"]}
 GOOD = {"requirements": [CLOSE, LOCK], "permissions": [RED]}
+FOUND = faithful("R1", "R2") | {"uncited": [{"lines": "p1-1", "fix": "State it."}]}
 
 
 def test_a_citation_names_a_line_or_a_run_of_lines():
@@ -221,6 +223,15 @@ def test_a_pdf_without_text_is_refused(drafting):
     assert done.returncode == 2 and "no text" in done.stderr
 
 
+def test_a_pdf_that_cannot_be_opened_is_refused(drafting):
+    locked = pymupdf.open()
+    locked.new_page()
+    locked.save(drafting.root / "locked.pdf", encryption=5, user_pw="a", owner_pw="b")
+    for name, why in (("none.pdf", "no such file"), ("locked.pdf", "password")):
+        done = drafting.run_module("bvp.draft", str(drafting.root / name), "--cap", "9", replies=())
+        assert done.returncode == 2 and why in done.stderr and "Traceback" not in done.stderr
+
+
 def test_prompts_and_skills_name_no_protocol():
     """They serve every Specification: none may be fitted to one."""
     root = Path(__file__).resolve().parents[1]
@@ -299,3 +310,28 @@ def test_an_earlier_review_is_never_overwritten(drafting):
     assert done.returncode == 2 and "may hold a review" in done.stderr
     assert drafting.requirements.read_text() == "# a review\n"
     assert drafting.steps() == []
+
+
+@pytest.mark.parametrize(("wrong", "named"), [
+    ([{"requirements": ["R1"]}], "requirements.0"),
+    ([GOOD, {"requirements": [{"findings": []}]}], "requirements.0.id"),
+    ([GOOD, faithful("R1", "R2") | {"uncited": [{"lines": "p1-1"}]}], "uncited.0.fix"),
+    ([GOOD, FOUND, repair(CLOSE)], "changed.0.id"),
+    ([GOOD, FOUND, repair(CLOSE | {"id": "R1b"})], "changed.0.id"),
+])  # fmt: skip
+def test_a_reply_that_lacks_what_the_code_reads_stops_the_run(drafting, wrong, named):
+    done = drafting.run(*wrong)
+    assert done.returncode == 3 and named in done.stderr and "delete it to ask again" in done.stderr
+    assert "Traceback" not in done.stderr
+
+
+def test_new_assumptions_without_an_id_are_all_kept(drafting):
+    new = [{"question": f"Which {n}?", "assumption": n, "alternative": "None.", "why": "Open [p1-2]."} for n in ("one", "two")]
+    drafting.run(GOOD, FOUND, repair(assumptions=new), repair())
+    assert [(a["id"], a["assumption"]) for a in drafting.answer()["assumptions"]] == [("A1", "one"), ("A2", "two")]
+
+
+def test_two_questions_with_the_same_words_can_be_told_apart(drafting):
+    same = [{"question": "How soon?", "context": f"Open [{i}]."} for i in ("p1-2", "p1-3")]
+    drafting.run(GOOD | {"questions": same}, faithful("R1", "R2"))
+    assert {q.question for q in read_requirements(drafting.requirements).question} == {"How soon?", "How soon? (2)"}

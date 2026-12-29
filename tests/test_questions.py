@@ -283,3 +283,22 @@ def test_merging_and_deleting_requirements_carries_the_question(decided):
     assert _question(decided).updated == ["R1"]
     delete_requirement(decided, "R1")
     assert read_requirements(decided).question == []
+
+
+def test_an_edit_for_a_question_names_it_as_it_was_numbered(decided):
+    file = read_requirements(decided)
+    [first] = file.question
+    first.updated = ["R1"]
+    file.question.append(KeptQuestion(question="Which lock?", cites=["p1-3"], answer="Any."))
+    write_requirements(decided, file)
+    assert delete_requirement(decided, "R1", for_question=2) == {"R2": "R1"}  # its own question goes with it
+    assert [q.question for q in read_requirements(decided).question] == ["Which lock?"]
+
+
+def test_a_merge_shifts_no_question(decided):
+    file = read_requirements(decided)
+    file.question[0].updated = []
+    file.question += [KeptQuestion(question=f"{n}?", cites=["p2-1"], answer="Any.") for n in ("Second", "Third")]
+    write_requirements(decided, file)
+    merge_requirements(decided, "R1", ["R2"], patch={}, for_question=2)
+    assert {q.question: q.updated for q in read_requirements(decided).question} == {ASKED: [], "Second?": ["R1"], "Third?": []}

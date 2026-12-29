@@ -166,3 +166,15 @@ def test_a_review_needs_a_drafted_set_and_its_pdf(path, tmp_path, capsys):
     (path.parent / "doors.pdf").write_bytes(b"another")
     assert review_main(["--requirements", str(path)]) == 2
     assert "is not the PDF" in capsys.readouterr().err
+
+
+def test_a_port_in_use_is_named(page, asked, capsys):
+    assert review_main(["--requirements", str(asked), "--host", "127.0.0.1", "--port", str(page.port)]) == 2
+    assert f"port {page.port}: Address already in use" in capsys.readouterr().err
+
+
+def test_a_file_broken_by_hand_is_named_on_the_page(page, asked):
+    asked.write_text(asked.read_text().replace('strength = "SHALL"', 'strength = "WILL"'))
+    with pytest.raises(urllib.error.HTTPError) as refused:
+        page.cards()
+    assert refused.value.code == 500 and b"requirement.0.strength" in refused.value.read()

@@ -16,15 +16,17 @@ from __future__ import annotations
 import argparse
 import json
 import re
+from collections import Counter
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Annotated
 
 import pymupdf
-from pydantic import ValidationError
+from pydantic import BaseModel, StringConstraints, ValidationError
 
 from bvp.lines import Lines, cited, source_of
-from bvp.model import Model, Stopped, add_model_arguments, model_from, parse_model_arguments, say
+from bvp.model import Model, Stopped, add_model_arguments, model_from, say
 from bvp.paths import resolve_workspace
 from bvp.reader import Line, read_lines, write_image
 from bvp.requirements import (
@@ -33,12 +35,12 @@ from bvp.requirements import (
     DerivedAssumption,
     DerivedRequirement,
     KeptQuestion,
-    KeptUncited,
     OpenQuestion,
     Permission,
     Requirement,
     RequirementsFile,
     Source,
+    Uncited,
     cites_in,
     decided_in,
     mark_each,
@@ -60,6 +62,73 @@ IMAGE_BYTES = 22_000_000
 _CITING = {"requirements": "rule", "assumptions": "why", "questions": "context"}
 """The field of each in which the model cites, beside the claims."""
 _LISTS = ("requirements", "permissions", "assumptions", "uncited", "questions")
+
+# What the code below reads of a reply. Each step's prompt asks for more, which ``check`` or a human judges.
+_ID = Annotated[str, StringConstraints(pattern=r"^[RA][1-9]\d*$")]
+
+
+class _Named(BaseModel):
+    id: _ID
+
+
+class _Assumed(BaseModel):
+    id: _ID | None = None
+    """A repair at times leaves it out of a new one."""
+
+
+class _Settled(BaseModel):
+    settled_by: str | None = None
+
+
+class _Finding(BaseModel):
+    kind: str
+    fix: str
+
+
+class _Compared(_Named):
+    by_when: _Settled | None = None
+    who: _Settled | None = None
+    findings: list[_Finding] | None = None
+
+
+class _Passed(BaseModel):
+    fix: str
+
+
+class _Decision(BaseModel):
+    finding: int
+    accept: bool
+
+
+class _Uncited(BaseModel):
+    lines: str
+
+
+class _Derived(BaseModel):
+    requirements: list[dict]
+    permissions: list[dict] | None = None
+    assumptions: list[dict] | None = None
+    uncited: list[_Uncited] | None = None
+    questions: list[dict] | None = None
+
+
+class _Comparison(BaseModel):
+    requirements: list[_Compared]
+    uncited: list[_Passed] | None = None
+
+
+class _Repair(BaseModel):
+    changed: list[_Named]
+    decisions: list[_Decision] | None = None
+    removed: list[str] | None = None
+    permissions: list[dict] | None = None
+    assumptions: list[_Assumed] | None = None
+    removed_assumptions: list[str] | None = None
+    uncited: list[_Uncited] | None = None
+    new_questions: list[dict] | None = None
+
+
+_FORMS = {"derive": _Derived, "compare": _Comparison, "repair": _Repair}
 
 
 @dataclass
@@ -83,7 +152,7 @@ class Draft:
 
     def run(self) -> None:
         asked = f"# In scope\n\n{self.scope}\n\n{self.text(self.pages)}"
-        reply = self.ask("derive", asked, self.pages, needs="requirements")
+        reply = self.ask("derive", asked, self.pages)
         self.answer = {name: reply.get(name) or [] for name in _LISTS}
         for name, letter in (("requirements", "R"), ("assumptions", "A")):
             for number, item in enumerate(self.answer[name], start=1):
@@ -102,9 +171,9 @@ class Draft:
 
     # -- What a model is given ---------------------------------------------------------------
 
-    def ask(self, step: str, text: str, pages: Iterable[int], needs: str = "") -> dict:
+    def ask(self, step: str, text: str, pages: Iterable[int]) -> dict:
         images = [(f"Page {n}", (self.images / f"page-{n}.png").read_bytes()) for n in sorted(pages)]
-        return self.model.ask(step, text, images, needs=needs)
+        return self.model.ask(step, text, images, _FORMS[step])
 
     def text(self, pages: Iterable[int]) -> str:
         parts = []
@@ -177,11 +246,11 @@ class Draft:
             ]  # fmt: skip
         else:
             asked += ["# Context: the other Requirements", *self.rules(but=ids)]
-        reply = self.ask("compare", "\n\n".join(asked), pages, needs="requirements")
+        reply = self.ask("compare", "\n\n".join(asked), pages)
         # One that leaves a question blank is not compared: a next Comparison takes it again, and the report names it.
         self.unchecked -= {v["id"] for v in reply["requirements"] if all((v.get(q) or {}).get("settled_by") for q in _ASKED)}
-        findings = [{"id": v["id"], **f} for v in reply["requirements"] for f in v.get("findings", [])]
-        return findings + [{"id": None, "kind": "uncited", **u} for u in reply.get("uncited", [])]
+        findings = [{"id": v["id"], **f} for v in reply["requirements"] for f in v.get("findings") or []]
+        return findings + [{"id": None, "kind": "uncited", **u} for u in reply.get("uncited") or []]
 
     def rules(self, but: set[str]) -> list[str]:
         others = [r for r in self.answer["requirements"] if r["id"] not in but]
@@ -209,20 +278,21 @@ class Draft:
             "# Assumptions", *map(_as_json, assumed), f"The next free ID is {self.free_id()}.",
             "# Findings", *map(_as_json, findings),
         ]  # fmt: skip
-        reply = self.ask("repair", "\n\n".join(asked), pages, needs="changed")
+        reply = self.ask("repair", "\n\n".join(asked), pages)
         self.apply(reply, {f["finding"]: f for f in findings})
 
     def apply(self, reply: dict, findings: dict[int, dict]) -> None:
-        for decision in reply.get("decisions", []):
+        for decision in reply.get("decisions") or []:
             if not decision["accept"] and decision["finding"] in findings:
                 self.rejected.append(findings[decision["finding"]] | {"why_rejected": decision.get("reason", "")})
-        for name, given in (("requirements", "changed"), ("assumptions", "assumptions"), ("questions", "new_questions")):
-            _cite_in_text(name, reply.get(given) or [])
+        for name, key in (("requirements", "changed"), ("assumptions", "assumptions"), ("questions", "new_questions")):
+            _cite_in_text(name, reply.get(key) or [])
         changed = {r["id"]: r for r in reply["changed"]}
         gone = set(reply.get("removed") or []) - set(changed)
         assumed = {a["id"]: a for a in self.answer["assumptions"]}
-        for item in reply.get("assumptions") or []:
-            item.setdefault("id", self.free_id())
+        given = reply.get("assumptions") or []
+        for item in given:
+            item["id"] = item.get("id") or self.free_id(*given, *assumed.values())
             assumed[item["id"]] = item
         dropped = set(reply.get("removed_assumptions") or [])
         requirements = {r["id"]: r for r in self.answer["requirements"]} | changed
@@ -237,7 +307,7 @@ class Draft:
         for item in self.answer["permissions"]:
             item["requirements"] = [i for i in item.get("requirements", []) if i in left]
         self.link()
-        for item in reply.get("assumptions") or []:
+        for item in given:
             self.unchecked |= set(item["requirements"])
         self.unchecked = (self.unchecked | set(changed)) & left
 
@@ -248,9 +318,10 @@ class Draft:
                 r["id"] for r in self.answer["requirements"] if assumption["id"] in decided_in(str(r.get("rule", "")))
             ]
 
-    def free_id(self) -> str:
-        """For a new assumption."""
-        return f"A{max((int(a['id'][1:]) for a in self.answer['assumptions']), default=0) + 1}"
+    def free_id(self, *others: dict) -> str:
+        """For a new assumption, taken by none there is nor by one of ``others``."""
+        taken = [a["id"] for a in (*self.answer["assumptions"], *others) if a.get("id")]
+        return f"A{max((int(i[1:]) for i in taken), default=0) + 1}"
 
     # -- What is left ------------------------------------------------------------------------
 
@@ -353,7 +424,7 @@ def to_review(answer: dict, source: Source) -> tuple[RequirementsFile, list[str]
 
     def keep(what: str, item: dict) -> None:
         if what == "uncited":
-            file.uncited.append(KeptUncited(sentence=item["lines"], why=item["why"]))
+            file.uncited.append(Uncited(sentence=item["lines"], why=item["why"]))
             return
         named = [ids[i] for i in dict.fromkeys(item.get("requirements") or []) if i in ids]
         item = cleaned(what, item) | {"requirements": named}
@@ -377,6 +448,11 @@ def to_review(answer: dict, source: Source) -> tuple[RequirementsFile, list[str]
                 keep(what, item)
             except (KeyError, ValidationError) as error:
                 left_out.append(f"in {what}: {error}")
+    asked: Counter[str] = Counter()
+    for question in file.question:  # a verdict finds its question by the text
+        asked[question.question] += 1
+        if (times := asked[question.question]) > 1:
+            question.question += f" ({times})"
     for requirement in file.requirement:
         requirement.rule = rename_decided(requirement.rule, decided)
     renamed = file.number_in_order()
@@ -407,13 +483,21 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--out", type=Path, default=ws.draft, help="where the model's replies and the report go (default: %(default)s)")
     parser.add_argument("--requirements", type=Path, default=ws.requirements, help="the file to review; it must not exist yet (default: %(default)s)")
     add_model_arguments(parser)
-    args = parse_model_arguments(parser, argv)
+    args = parser.parse_args(argv)
+    model = model_from(parser, args, args.out)
 
     taken = f"{args.requirements} exists and may hold a review: move it away, or give another --requirements."
     if args.requirements.exists():
         say(taken, error=True)
         return 2
-    document = pymupdf.open(args.pdf)
+    try:
+        document = pymupdf.open(args.pdf)
+    except RuntimeError as error:
+        say(f"Cannot open {args.pdf}: {error}", error=True)
+        return 2
+    if document.needs_pass:
+        say(f"{args.pdf} is locked with a password: save a copy without one first.", error=True)
+        return 2
     try:
         numbers = _pages(args.pages or f"1-{len(document)}", len(document))
     except ValueError as error:
@@ -433,7 +517,6 @@ def main(argv: list[str] | None = None) -> int:
         say(f"The images of {len(numbers)} pages are too large for one request: read fewer with --pages.", error=True)
         return 2
 
-    model = model_from(args, args.out)
     words = "|".join(re.escape(w.strip()) for w in args.binding.split(",") if w.strip())
     draft = Draft(pages, images, args.scope, re.compile(rf"\b(?:{words})\b", re.IGNORECASE), model)
     source = source_of(args.pdf, numbers)

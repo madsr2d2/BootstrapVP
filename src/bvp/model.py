@@ -18,6 +18,10 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from pydantic import BaseModel, ValidationError
+
+from bvp.requirements import describe
+
 PROMPTS = Path(__file__).parent / "prompts"
 
 
@@ -32,11 +36,6 @@ DEFAULT_MODELS: dict[str, str] = {
     "gemini": "auto",
     "opencode": "deepseek/deepseek-flash",
 }
-
-
-def default_model(harness: str) -> str:
-    """The default model for ``harness``, overridden by ``BVP_MODEL`` if set."""
-    return os.environ.get("BVP_MODEL") or DEFAULT_MODELS.get(harness, "")
 
 
 CHARACTERS_PER_TOKEN = 2.15
@@ -101,9 +100,9 @@ class Model:
             for step, (n, into, out, price) in ordered
         )
 
-    def ask(self, step: str, text: str, images: list[tuple[str, bytes]], *, needs: str = "") -> dict:
-        """The model's answer to ``step``. ``needs`` names a list the answer must hold: a reply
-        that is not whole JSON can still hold an object, which is then not the answer."""
+    def ask(self, step: str, text: str, images: list[tuple[str, bytes]], form: type[BaseModel]) -> dict:
+        """The model's answer to ``step``, which must fit ``form``: a reply that is not whole JSON
+        can still hold an object, which is then not the answer."""
         prompt = f"{(PROMPTS / f'{step.upper()}.md').read_text().rstrip()}\n\n{(PROMPTS / 'RULES.md').read_text()}"
         chosen = self.model_for(step)
         parts = [chosen, prompt, text]
@@ -121,7 +120,10 @@ class Model:
                     f"{used} tokens used, and the next call ({step}) may take {need}: over the cap of "
                     f"{self.cap}. Run again with a higher --cap to go on from here."
                 )
-            result = self._call(prompt, text, images, chosen)
+            try:
+                result = self._call(prompt, text, images, chosen)
+            except OSError as error:
+                raise Stopped(f"could not run the harness {self.harness!r}: {error}") from error
             if not _tokens(result):  # the harness does not say, and the cap must still hold
                 result["usage"] = {"input_tokens": need}
             whole = kept.with_name(f".{kept.name}.tmp")
@@ -131,22 +133,18 @@ class Model:
         say(f"{step}: {_tokens(reply)} tokens; {self.used()} of {self.cap} used")
         try:
             answer = _extract_json(reply["result"])
-            if needs and not isinstance(answer.get(needs), list):
-                raise ValueError(f"no {needs!r} list in it")
+            form.model_validate(answer)
             return answer
         except ValueError as error:
-            raise Stopped(f"the reply in {kept} is no JSON ({error}): delete it to ask again") from error
+            why = describe(error) if isinstance(error, ValidationError) else error
+            raise Stopped(f"the reply in {kept} is not what was asked for ({why}): delete it to ask again") from error
 
     def _call(self, prompt: str, text: str, images: list[tuple[str, bytes]], model: str) -> dict:
-        if self.harness == "claude":
-            return self._call_claude(prompt, text, images, model)
-        if self.harness == "agy":
-            return self._call_agy(prompt, text, images, model)
-        if self.harness == "gemini":
-            return self._call_gemini(prompt, text, images, model)
-        if self.harness == "opencode":
-            return self._call_opencode(prompt, text, images, model)
-        return self._call_command(prompt, text, images, model)
+        named = {
+            "claude": self._call_claude, "agy": self._call_agy,
+            "gemini": self._call_gemini, "opencode": self._call_opencode,
+        }  # fmt: skip
+        return named.get(self.harness, self._call_command)(prompt, text, images, model)
 
     def _call_claude(self, prompt: str, text: str, images: list[tuple[str, bytes]], model: str) -> dict:
         content: list[dict] = [{"type": "text", "text": text}]
@@ -200,16 +198,8 @@ class Model:
                     raise Stopped(f"the model call failed: {result.get('error') or result.get('status')}")
                 usage = result.get("usage") or {}
                 # In agy, total_tokens = input_tokens + output_tokens (output includes thinking; cache_read is inside input).
-                return {
-                    "type": "result",
-                    "is_error": False,
-                    "result": result.get("response", ""),
-                    "usage": {
-                        "input_tokens": usage.get("input_tokens", 0),
-                        "output_tokens": usage.get("output_tokens", 0),
-                    },
-                    "total_cost_usd": 0.0,
-                }
+                tokens = {kind: usage.get(kind, 0) for kind in ("input_tokens", "output_tokens")}
+                return {"result": result.get("response", ""), "usage": tokens}
         raise Stopped(f"the model call gave no result: {done.stderr.strip()[-500:]}")
 
     def _call_gemini(self, prompt: str, text: str, images: list[tuple[str, bytes]], model: str) -> dict:
@@ -234,13 +224,7 @@ class Model:
             (m.get("tokens") or {}).get("candidates", 0) + (m.get("tokens") or {}).get("thoughts", 0)
             for m in models.values()
         )
-        return {
-            "type": "result",
-            "is_error": False,
-            "result": data.get("response", ""),
-            "usage": {"input_tokens": into, "output_tokens": out},
-            "total_cost_usd": 0.0,
-        }
+        return {"result": data.get("response", ""), "usage": {"input_tokens": into, "output_tokens": out}}
 
     def _call_opencode(self, prompt: str, text: str, images: list[tuple[str, bytes]], model: str) -> dict:
         with tempfile.TemporaryDirectory(prefix="bvp-opencode-") as tmp:
@@ -285,8 +269,6 @@ class Model:
         if not texts:
             raise Stopped(f"the model call gave no result: {done.stderr.strip()[-500:]}")
         return {
-            "type": "result",
-            "is_error": False,
             "result": "\n".join(texts),
             "usage": {
                 "input_tokens": into,
@@ -315,18 +297,10 @@ class Model:
         try:
             parsed = json.loads(raw)
         except ValueError:
-            return {"type": "result", "is_error": False, "result": raw, "usage": {}, "total_cost_usd": 0.0}
+            return {"result": raw, "usage": {}}
         if isinstance(parsed, dict) and "result" in parsed and isinstance(parsed["result"], str):
-            parsed.setdefault("usage", {})
-            parsed.setdefault("total_cost_usd", 0.0)
-            return parsed
-        return {
-            "type": "result",
-            "is_error": False,
-            "result": json.dumps(parsed, ensure_ascii=False),
-            "usage": {},
-            "total_cost_usd": 0.0,
-        }
+            return {"usage": {}} | parsed
+        return {"result": json.dumps(parsed, ensure_ascii=False), "usage": {}}
 
 
 def _write_figures(images: list[tuple[str, bytes]], directory: Path) -> list[tuple[str, Path]]:
@@ -412,17 +386,11 @@ def add_model_arguments(parser: argparse.ArgumentParser) -> None:
     )  # fmt: skip
 
 
-def parse_model_arguments(parser: argparse.ArgumentParser, argv: Sequence[str] | None) -> argparse.Namespace:
-    """The parsed flags, with ``step_models`` read from ``--step-model`` or its variable."""
-    args = parser.parse_args(argv)
+def model_from(parser: argparse.ArgumentParser, args: argparse.Namespace, out: Path) -> Model:
+    """The model the flags or their variables ask for, its replies kept in ``out``."""
     try:
-        args.step_models = parse_step_models(args.step_model)
+        step_models = parse_step_models(args.step_model)
     except ValueError as error:
         parser.error(str(error))
-    return args
-
-
-def model_from(args: argparse.Namespace, out: Path) -> Model:
-    """The model the flags ask for, its replies kept in ``out``."""
-    model = args.model or default_model(args.harness)
-    return Model(out, args.cap, model, harness=args.harness, step_models=args.step_models)
+    model = args.model or os.environ.get("BVP_MODEL") or DEFAULT_MODELS.get(args.harness, "")
+    return Model(out, args.cap, model, harness=args.harness, step_models=step_models)
