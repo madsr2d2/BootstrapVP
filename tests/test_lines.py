@@ -46,9 +46,8 @@ def test_a_citation_is_shown_where_it_stands(path):
     assert source
     card = Lines(source).card("p1-2:3")
     assert (card["page"], card["text"]) == (1, "The door shall close in 5 s.\nIt shall lock.")
-    [[_, top, _, bottom]] = card["boxes"]
-    [[_, _, _, first_bottom]] = Lines(source).card("p1-2")["boxes"]
-    assert 0 < top < first_bottom < bottom < 1
+    [[_, top, _, bottom], [_, next_top, _, next_bottom]] = card["boxes"]  # one on each line
+    assert 0 < top < bottom <= next_top < next_bottom < 1
 
 
 def test_it_stands_on_the_page_it_cites_most_lines_of(path):

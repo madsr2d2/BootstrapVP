@@ -44,3 +44,20 @@ def test_the_setting_for_glyph_heights_is_left_as_it_was(page):
     before = pymupdf.TOOLS.set_small_glyph_heights()
     read_lines(page)
     assert pymupdf.TOOLS.set_small_glyph_heights() == before
+
+
+def test_a_font_that_claims_a_wrong_height_does_not_misplace_the_box():
+    boxes = []
+    for claims in ((), ("/Ascent 3120", "/Descent -2460")):
+        document = pymupdf.open()
+        page = document.new_page()
+        page.insert_font(fontname="F0", fontbuffer=pymupdf.Font("helv").buffer)
+        page.insert_text((72, 200), "The door", fontname="F0")
+        for xref in range(1, document.xref_length()):
+            if "/FontDescriptor" in (text := document.xref_object(xref, compressed=True)) and "/Ascent" in text:
+                for claim in claims:
+                    name, value = claim.split()
+                    document.xref_set_key(xref, name[1:], value)
+        [line] = read_lines(pymupdf.open("pdf", document.tobytes())[0])
+        boxes.append(line.box)
+    assert boxes[1] == pytest.approx(boxes[0], abs=0.3)

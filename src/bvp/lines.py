@@ -66,16 +66,14 @@ class Lines:
         return None if lines and all(i in self._read[0] for i in lines) else "there is no such line"
 
     def card(self, citation: str) -> dict:
-        """The citation as the review page shows it, with one box around its lines, as fractions of the page."""
+        """The citation as the review page shows it, with a box on each of its lines, as fractions of the page."""
         lines, sizes = self._read
         found = [lines[i] for i in cited(citation) if i in lines]
         page = page_of(citation)
         width, height = sizes.get(page, (1, 1))
-        x0, y0, x1, y1 = zip(*(i.box for i in found), strict=True) if found else ((0,), (0,), (0,), (0,))
-        box = [min(x0) / width, min(y0) / height, max(x1) / width, max(y1) / height]
         return {
             "id": citation, "kind": "lines", "page": page, "text": "\n".join(i.text for i in found),
-            "boxes": [[round(v, 4) for v in box]] if found else [],
+            "boxes": [[round(v / of, 4) for v, of in zip(i.box, (width, height) * 2, strict=True)] for i in found],
         }  # fmt: skip
 
     def cards(self, file: RequirementsFile) -> dict[str, dict]:
