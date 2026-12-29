@@ -43,8 +43,15 @@
   .sides { display: grid; gap: 0; align-items: start; }
   .sides > div { min-width: 0; }
   @media (min-width: 1100px) {
-    .sides.split { grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr); }
-    .pdf-pane { position: sticky; top: 38px; max-height: calc(100vh - 140px); overflow-y: auto; border-left: 1px solid var(--line); }
+    /* With the PDF open, each column scrolls by itself: the card's bar on the left, the PDF's on the right. */
+    body:has(.split) { display: flex; flex-direction: column; height: 100vh; overflow: hidden; }
+    body:has(.split) .dock { position: static; }
+    body:has(.split) main { flex: 1; width: 100%; min-height: 0; padding: 0; }
+    .sides.split { grid-template: minmax(0, 1fr) / minmax(0, 1fr) minmax(0, 1fr); height: 100%; align-items: stretch; }
+    .split > * { overflow-y: auto; }
+    .split > .item { direction: rtl; }
+    .split > .item > * { direction: ltr; }
+    .pdf-pane { border-left: 1px solid var(--line); }
   }
   .rule-body { font: 15px/1.65 system-ui, sans-serif; color: #1f2328; }
   .rule-p { margin: 0 0 10px; }
@@ -70,8 +77,11 @@
   .cites-filters { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
   .cites-filters button { font-size: 12.5px; padding: 3px 9px; border-radius: 999px; border: 1px solid var(--line); background: #fff; color: var(--muted); cursor: pointer; }
   .cites-filters button.on { background: var(--edit); color: #fff; border-color: var(--edit); font-weight: 500; }
-  .filterbar { position: sticky; top: 0; z-index: 3; display: block; background: #fff; border-bottom: 1px solid var(--line); font-size: 13px; }
+  .topbar { position: sticky; top: 0; z-index: 3; }
+  #toggle-pdf { position: absolute; top: 0; right: 0; height: 40px; padding: 0 24px 0 12px; border: 0; background: none; font: 600 13px/1 system-ui, sans-serif; }
+  .filterbar { display: block; background: #fff; border-bottom: 1px solid var(--line); font-size: 13px; }
   .filterbar-head { width: 100%; display: flex; flex-wrap: nowrap; align-items: center; gap: 8px; padding: 8px 24px; border: 0; background: #eaeef2; cursor: pointer; text-align: left; font: 600 13px/1.4 system-ui, sans-serif; color: #1f2328; white-space: nowrap; }
+  .filterbar .filterbar-head { height: 40px; padding-right: 112px; }
   .filterbar-head.open { background: #fff; }
   .filterbar-head:hover { background: #dfe5ec; }
   .filterbar-head.open:hover { background: #f6f8fa; }
@@ -99,15 +109,49 @@
   .gridwrap td.blank { background: #f6f8fa; }
   .gridwrap td.badmark { color: var(--bad); font-weight: 700; }
   .dock { position: fixed; bottom: 0; left: 0; right: 0; z-index: 3; background: #fff; border-top: 1px solid var(--line); }
-  .statusbar { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 5px 16px; font-size: 12.5px; color: var(--muted); background: #eaeef2; border-bottom: 1px solid var(--line); }
-  .statusbar.done-all { color: var(--ok); font-weight: 600; background: #dafbe1; }
-  footer { display: grid; grid-template-columns: 1fr 3fr 1fr; gap: 8px; padding: 10px 12px calc(10px + env(safe-area-inset-bottom)); }
-  footer.has-auto { grid-template-columns: 1fr 1.6fr 1.4fr 1fr; }
-  footer button { padding: 14px 8px; border-radius: 8px; border: 1px solid var(--line); background: #fff; font-size: 16px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  #wrong { background: var(--edit); color: #fff; border-color: var(--edit); }
-  #wrong.discussing, #auto-answer.discussing { background: #fff8c5; color: #5c3d00; border-color: var(--warn); font-weight: 600; }
-  #auto-answer { background: #fff; color: var(--edit); border-color: var(--edit); }
-  #msg { position: fixed; left: 12px; right: 12px; bottom: 112px; z-index: 4; padding: 10px; border-radius: 6px;
+  footer { display: flex; justify-content: center; gap: 8px; max-width: 720px; margin: 0 auto; padding: 10px 12px calc(10px + env(safe-area-inset-bottom)); }
+  #prev, #next { flex: 0 0 52px; }
+  #wrong { flex: 1; }
+  footer button { padding: 12px 8px; border-radius: 8px; border: 1px solid var(--line); background: #fff; font-size: 16px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #accept, #toggle-scope { font-weight: 600; flex: 0 0 136px; }
+  #accept[aria-checked="true"], #toggle-scope[aria-checked="true"] { border-color: var(--ok); }
+  .switch { display: inline-flex; align-items: center; justify-content: center; gap: 9px; color: #1f2328; cursor: pointer; }
+  .switch[hidden] { display: none; }
+  .switch .track { position: relative; flex: none; width: 36px; height: 20px; border-radius: 999px; background: #8c959f; transition: background .15s; }
+  .switch .track::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff; transition: left .15s; }
+  .switch[aria-checked="true"] .track { background: var(--ok); }
+  .switch[aria-checked="true"] .track::after { left: 18px; }
+  @media (max-width: 600px) {  /* the word under its switch, so that all fits in one row */
+    footer { gap: 6px; padding-left: 8px; padding-right: 8px; }
+    footer button { font-size: 14px; height: 54px; padding: 0 4px; white-space: normal; line-height: 1.2; }
+    #prev, #next { flex-basis: 40px; }
+    #accept, #toggle-scope { flex-basis: 72px; font-size: 13px; }
+    footer .switch { flex-direction: column; gap: 4px; }
+  }
+  #toggle-pdf .track { width: 28px; height: 16px; }
+  #toggle-pdf .track::after { width: 12px; height: 12px; }
+  #toggle-pdf[aria-checked="true"] .track { background: var(--edit); }
+  #toggle-pdf[aria-checked="true"] .track::after { left: 14px; }
+  #accept.waits { background: #fff; color: var(--warn); border-color: var(--warn); }
+  #wrong.discussing, #accept.discussing { background: #fff8c5; color: #5c3d00; border-color: var(--warn); font-weight: 600; }
+  /* A card: three sizes of text (18 heading, 16 text, 13 labels), and space in place of lines. */
+  body { background: #fff; }
+  .item { padding: 20px 0 24px; line-height: 1.5; }
+  .item > *:not(.drawer) { margin-left: 24px; margin-right: 24px; }
+  .item h2 { font-size: 18px; line-height: 1.35; margin-top: 0; margin-bottom: 12px; }
+  .item-id { color: var(--muted); margin-right: 4px; }
+  .notes { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+  .item .statement, .item .rule-body { font-size: 16px; line-height: 1.6; }
+  .item .rule-table, .item .hint, .item .tag-chip, .item .aff-mark, .item .perm-list { font-size: 13px; }
+  .item .perm-list { font-size: 16px; }
+  .fields { display: grid; gap: 18px; margin-top: 22px; padding-top: 20px; border-top: 1px solid var(--line); }
+  .fields.first { border-top: 0; padding-top: 0; margin-top: 0; }
+  .item > .field { margin-top: 18px; }
+  .how { font-size: 16px; color: inherit; margin: 0; text-transform: none; letter-spacing: 0; }
+  .field h3 { font-size: 13px; margin: 0 0 3px; text-transform: none; letter-spacing: 0; }
+  .field .aff-mark { margin-top: 6px; }
+  .item > .drawer { margin-top: 24px; border-top: 1px solid var(--line); }
+  #msg { position: fixed; left: 12px; right: 12px; bottom: 84px; z-index: 4; padding: 10px; border-radius: 6px;
          background: #1f2328; color: #fff; display: none; }
   .converted { white-space: pre-wrap; overflow-wrap: anywhere; background: #fff; border: 1px solid var(--line); padding: 8px; margin: 0; font: inherit; }
   .reasons { border: 0; padding: 0; margin: 0; display: grid; gap: 8px; }
@@ -123,7 +167,6 @@
   .gate-banner button { font-size: 13px; padding: 3px 8px; border-radius: 4px; border: 1px solid currentColor; background: transparent; color: inherit; cursor: pointer; }
   .pill.revision { color: var(--edit); border-color: var(--edit); background: #ddf4ff; }
   .pill.oos { color: var(--muted); border-color: var(--muted); background: #eaeef2; }
-  .spec-dl { margin: 0; background: #fff; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
   .drawer { background: #fff; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; margin: 0; overflow: hidden; }
   .drawer-head { width: 100%; display: flex; flex-wrap: nowrap; align-items: center; gap: 8px; padding: 8px 24px; border: 0; background: #eaeef2; cursor: pointer; text-align: left; font: 600 13px/1.4 system-ui, sans-serif; color: #1f2328; white-space: nowrap; }
   .drawer-head.open { background: #fff; }
@@ -134,21 +177,8 @@
   .drawer-right { margin-left: auto; display: inline-flex; align-items: center; gap: 8px; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 400; font-size: 12.5px; color: var(--muted); }
   .drawer-right .truncate { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .drawer-body { border-top: 1px solid #eaeef2; }
-  .drawer-body .spec-dl { border: 0; border-radius: 0; }
-  .spec-row { padding: 11px 24px; font-size: 14.5px; line-height: 1.55; }
-  .spec-row + .spec-row { border-top: 1px solid #eaeef2; }
-  .spec-row dt { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin-bottom: 4px; }
-  .spec-row dd { margin: 0; min-width: 0; color: #1f2328; }
   .aff-list { display: grid; gap: 6px; }
   .aff-mark { justify-self: start; font-size: 13px; padding: 3px 10px; border-radius: 6px; border: 1px solid var(--line); background: #f6f8fa; cursor: pointer; }
-  .status-switches { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
-  .toggle { display: inline-flex; align-items: center; gap: 7px; font-size: 13px; font-weight: 500; padding: 3px 10px 3px 6px; border-radius: 6px; border: 1px solid var(--line); background: #f6f8fa; color: var(--muted); cursor: pointer; }
-  .toggle:hover { border-color: #1f2328; color: #1f2328; }
-  .toggle .track { position: relative; width: 28px; height: 16px; border-radius: 999px; background: #8c959f; transition: background .15s; }
-  .toggle .track::after { content: ""; position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 50%; background: #fff; transition: left .15s; }
-  .toggle.on { color: #1f2328; background: #fff; }
-  .toggle.on .track { background: var(--ok); }
-  .toggle.on .track::after { left: 14px; }
   .tag-chip { font-size: 12px; font-weight: 500; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--line); background: #f6f8fa; color: #1f2328; }
   .spec-list { margin: 0; padding-left: 20px; }
   .spec-list li + li { margin-top: 3px; }
@@ -172,27 +202,33 @@
   .tools .verify { background: var(--ok); color: #fff; border-color: var(--ok); font-weight: 600; }
   .cite-no { font: 600 11px/1 system-ui, sans-serif; vertical-align: super; padding: 3px 5px; margin: -3px -4px -3px -3px; border: 0; border-radius: 4px; background: none; color: var(--edit); cursor: pointer; }
   .cite-no:hover { background: #ddf4ff; }
+  .card-link { font: inherit; text-align: left; padding: 3px 0; border: 0; background: none; color: var(--edit); cursor: pointer; }
+  .card-link:hover { text-decoration: underline; }
+  .card-link + .pill { white-space: nowrap; }
   .cite-no.decided { color: var(--warn); }
   .cite-no.accepted { color: var(--ok); }
   .cite-no.active { background: var(--edit); color: #fff; margin: -3px 0 -3px 1px; }
   @media (max-width: 1099px) {  /* the page stays in sight below the rule */
     .sides.cited-in-text { display: block; }
-    .cited-in-text .pdf-pane { position: sticky; bottom: 104px; max-height: 38vh; overflow-y: auto; background: #fff; border-top: 2px solid var(--edit); }
+    .cited-in-text .pdf-pane { position: sticky; bottom: calc(75px + env(safe-area-inset-bottom)); max-height: 38vh; overflow-y: auto; background: #fff; border-top: 2px solid var(--edit); }
   }
   .marks { position: absolute; inset: 0; opacity: .22; pointer-events: none; }  /* as one, so that an overlap is no darker */
   .box.cite { border: 0; border-radius: 2px; background: var(--edit); }
 </style>
 </head>
 <body>
-<div id="filterbar" class="filterbar" aria-label="Filter items"></div>
+<div class="topbar">
+  <div id="filterbar" class="filterbar" aria-label="Filter items"></div>
+  <button type="button" id="toggle-pdf" class="switch" role="switch" hidden><span class="track"></span>PDF</button>
+</div>
 <main id="card"></main>
 <div id="msg"></div>
 <div class="dock">
-  <div id="statusbar" class="statusbar" aria-live="polite"></div>
   <footer id="footer">
     <button id="prev" type="button" aria-label="Previous">◀</button>
-    <button id="wrong" type="button">💬 Discuss with agent</button>
-    <button id="auto-answer" type="button" hidden>✨ Auto-answer</button>
+    <button id="wrong" type="button">Discuss with agent</button>
+    <button id="toggle-scope" type="button" class="switch" role="switch"><span class="track"></span>In scope</button>
+    <button id="accept" type="button">Accept</button>
     <button id="next" type="button" aria-label="Next">▶</button>
   </footer>
 </div>
@@ -261,8 +297,6 @@ class Tab {
         if (reqFilters.status === "verified" && s !== "verified") return false;
         if (reqFilters.status === "wrong" && s !== "wrong") return false;
         if (reqFilters.status === "stale" && !(c.stale_sources || []).length) return false;
-        if (reqFilters.box === "bb" && !c.black_box) return false;
-        if (reqFilters.box === "wb" && c.black_box) return false;
         if (reqFilters.strength !== "all" && c.strength !== reqFilters.strength) return false;
         return true;
       });
@@ -1051,18 +1085,6 @@ function citesDrawerHtml(citations, staleSources = []) {
   </div>`;
 }
 
-function pdfDrawerBarHtml() {
-  const p = pdfState.page || 1;
-  const total = GATE.total_pages ? ` of ${GATE.total_pages}` : "";
-  return `<div class="drawer">
-    <button type="button" id="toggle-pdf" class="drawer-head" aria-expanded="false">
-      <span class="chev">▸</span>
-      <span>PDF</span>
-      <span class="drawer-right"><span class="truncate">Page ${p}${total}</span></span>
-    </button>
-  </div>`;
-}
-
 function pdfPaneHtml() {
   const p = pdfState.page || 1;
   const total = GATE.total_pages || "";
@@ -1070,12 +1092,7 @@ function pdfPaneHtml() {
   const boxesHtml = (pdfState.boxes || []).map(([x0, y0, x1, y1]) =>
     `<div class="box cite" style="left:${x0*100}%;top:${y0*100}%;width:${(x1-x0)*100}%;height:${(y1-y0)*100}%"></div>`
   ).join("");
-  return `<div class="pdf-pane"><div class="drawer">
-    <button type="button" id="toggle-pdf" class="drawer-head open" aria-expanded="true">
-      <span class="chev">▸</span>
-      <span>PDF</span>
-      <span class="drawer-right"><span class="truncate">Page ${p}${totalLbl}</span></span>
-    </button>
+  return `<div class="pdf-pane"><div>
     <div class="drawer-body" style="padding:8px 16px 14px">
       <div class="tools" style="margin-top:0">
         <button type="button" id="pdf-prev" title="Previous page" ${p <= 1 ? "disabled" : ""}>◀</button>
@@ -1101,12 +1118,7 @@ function rightPaneHtml(card) {
     ? found.map((f, i) => `<button type="button" data-source-key="${i}" class="${i === at ? "on" : ""}">${escapeHtml(String(f.t.kind.key(f.card)))}</button>`).join("")
     : "";
   const hint = TRUSTED.includes(s) ? "" : "Check it against the print, fix it if needed, then ✓ Verify source.";
-  return `<div class="pdf-pane"><div class="drawer">
-    <button type="button" id="toggle-pdf" class="drawer-head open" aria-expanded="true">
-      <span class="chev">▸</span>
-      <span>PDF · ${escapeHtml(t.kind.title)}</span>
-      <span class="drawer-right"><span class="truncate">Page ${source.page}${total ? ` of ${total}` : ""}</span></span>
-    </button>
+  return `<div class="pdf-pane"><div>
     <div class="drawer-body" style="padding:0 16px 14px">
       <div class="tools source-tools">
         <button type="button" id="src-prev" title="Previous page" ${source.page <= 1 ? "disabled" : ""}>◀</button>
@@ -1167,9 +1179,11 @@ function bindPdfPane(card, rerender) {
       rerender();
     };
   });
-  const togglePdf = $("toggle-pdf");
-  if (togglePdf) togglePdf.onclick = () => {
+  $("toggle-pdf").hidden = false;
+  $("toggle-pdf").setAttribute("aria-checked", pdfState.open);
+  $("toggle-pdf").onclick = () => {
     pdfState.open = !pdfState.open;
+    if (isWide()) pdfClosed = !pdfState.open;
     if (!pdfState.open) editing = false;
     if (pdfState.open && pdfState.activeCite < 0 && card.citations && card.citations[0]) {
       const c = card.citations[0];
@@ -1245,17 +1259,29 @@ function bindPdfPane(card, rerender) {
 }
 
 const FILTER_STORE_KEY = `bvp-filters:${location.pathname}`;
-const reqFilters = { kind: "all", scope: "all", status: "all", box: "all", strength: "all", q: "", open: false };
+const reqFilters = { kind: "all", scope: "all", status: "all", strength: "all", q: "", open: false };
 try { Object.assign(reqFilters, JSON.parse(sessionStorage.getItem(FILTER_STORE_KEY) || "{}")); } catch (_) {}
 function saveReqFilters() {
   try { sessionStorage.setItem(FILTER_STORE_KEY, JSON.stringify(reqFilters)); } catch (_) {}
 }
-const drawerState = { req: true, ver: true };
+const isWide = () => innerWidth >= 1100;
+let pdfClosed = false;  // on a wide screen the PDF stands beside the card until it is closed
+const sentence = (text) => text.charAt(0).toUpperCase() + text.slice(1) + (/[.!?]$/.test(text) ? "" : ".");
+const row = (label, html) => `<section class="field"><h3>${label}</h3><div>${html}</div></section>`;
+function cardHtml(card, id, title, notes, body) {
+  const pdf = pdfState.open;
+  return `<div class="sides ${pdf ? "split" : ""} ${citesLines(card) ? "cited-in-text" : ""}"><div class="item">
+    <h2><span class="item-id">${id}</span> ${title}</h2>
+    ${notes.length ? `<div class="notes">${notes.join("")}</div>` : ""}
+    ${body}
+    ${citesLines(card) ? "" : citesDrawerHtml(card.citations, card.stale_sources || [])}
+  </div>${pdf ? rightPaneHtml(card) : ""}</div>`;
+}
 function reqFiltersActive() {
-  return ["kind", "scope", "status", "box", "strength"].some((k) => reqFilters[k] !== "all") || Boolean(reqFilters.q.trim());
+  return ["kind", "scope", "status", "strength"].some((k) => reqFilters[k] !== "all") || Boolean(reqFilters.q.trim());
 }
 function resetReqFilters() {
-  reqFilters.kind = reqFilters.scope = reqFilters.status = reqFilters.box = reqFilters.strength = "all";
+  reqFilters.kind = reqFilters.scope = reqFilters.status = reqFilters.strength = "all";
   reqFilters.q = "";
   saveReqFilters();
 }
@@ -1285,10 +1311,10 @@ const REQUIREMENTS = {
   settled: ["verified", "wrong"],
   enter(card) {
     const first = card.citations[0];
-    pdfState.activeCite = -1;
+    pdfState.open = isWide() && !pdfClosed;
+    pdfState.activeCite = pdfState.open && first ? 0 : -1;
     pdfState.source = null;
     pdfState.activePermCite = null;
-    pdfState.open = false;
     pdfState.citesOpen = false;
     pdfState.citeFilter = "all";
     pdfState.page = (first && first.page) || (card.pages && card.pages[0]) || 1;
@@ -1296,42 +1322,23 @@ const REQUIREMENTS = {
     markHome();
   },
   html(card, verdict, status) {
-    const scope = (verdict && verdict.scope) || card.scope || "in_scope";
-    const isOut = scope === "out_of_scope";
     const scopeReasonText = (verdict && verdict.scope_reason !== undefined ? verdict.scope_reason : card.scope_reason) || "";
-    const row = (label, html) => `<div class="spec-row"><dt>${label}</dt><dd>${html}</dd></div>`;
     const listHtml = (items) => items.length === 1
       ? escapeHtml(items[0])
       : `<ul class="spec-list">${items.map((x) => `<li>${escapeHtml(x)}</li>`).join("")}</ul>`;
     const strength = { SHALL: "", SHOULD: "Recommended", MAY: "Optional" }[card.strength];
     const monitor = Array.isArray(card.monitor) ? card.monitor : [card.monitor];
-    const signals = [["Black-box signals", monitor], ["White-box signals", card.white_box_signals]];
-    const rows = [
-      ...signals.filter(([, names]) => names.length).map(([label, names]) => row(label, listHtml(names))),
-      row("Trigger", escapeHtml(card.trigger)),
-    ];
-    if (card.coverage.length) rows.push(row("Coverage", listHtml(card.coverage)));
+    const checks = [row("Check", escapeHtml(sentence(card.trigger))), row("Signals", listHtml([...monitor, ...card.white_box_signals]))];
+    if (card.coverage.length) checks.push(row("Cases to cover", listHtml(card.coverage)));
+    const rows = [];
     if (scopeReasonText) rows.push(row("Scope note", escapeHtml(scopeReasonText)));
     if (verdict && verdict.rejection_reason) rows.push(row("Rejected", escapeHtml(verdict.rejection_reason)));
-    const isAccepted = status === "verified";
-    const statusWarnings = [];
-    const waiting = (card.questions || []).filter((q) => !q.accepted);
-    if (waiting.length && !isAccepted) statusWarnings.push(`<span class="pill unreviewed">${waiting.length} question${waiting.length > 1 ? "s" : ""} first</span>`);
-    if (status === "wrong" || status === "revision") statusWarnings.push(`<span class="pill ${status}">${escapeHtml(REQUIREMENTS.words[status] || status)}</span>`);
-    if ((card.stale_sources || []).length) statusWarnings.push(`<span class="pill wrong">Source changed</span>`);
+    const notes = strength ? [`<span class="tag-chip">${strength}</span>`] : [];
+    if (status === "wrong" || status === "revision") notes.push(`<span class="pill ${status}">${escapeHtml(REQUIREMENTS.words[status] || status)}</span>`);
+    if ((card.stale_sources || []).length) notes.push(`<span class="pill wrong">Source changed</span>`);
     const unverifiedN = card.citations.filter((c) => !sourceVerified(c)).length;
-    if (unverifiedN) statusWarnings.push(`<span class="pill unreviewed">${unverifiedN} source${unverifiedN > 1 ? "s" : ""} to verify</span>`);
-    const statusHtml = `<div class="status-switches">
-      <button type="button" id="toggle-accept" class="toggle ${isAccepted ? "on" : ""}" role="switch" aria-checked="${isAccepted}"><span class="track"></span>Accept</button>
-      <button type="button" id="toggle-scope" class="toggle ${isOut ? "" : "on"}" role="switch" aria-checked="${!isOut}"><span class="track"></span>In scope</button>
-      ${strength ? `<span class="tag-chip">${strength}</span>` : ""}
-      ${statusWarnings.join("")}
-    </div>`;
-    const reqRows = [
-      row("Description", `<strong>${escapeHtml(card.name)}</strong>`),
-      row("Status", statusHtml),
-      row("Statement", decidedTextHtml(card.rule, card.citations, card.questions || [])),
-    ];
+    if (unverifiedN) notes.push(`<span class="pill unreviewed">${unverifiedN} source${unverifiedN > 1 ? "s" : ""} to verify</span>`);
+    const statement = [`<div class="statement">${decidedTextHtml(card.rule, card.citations, card.questions || [])}</div>`];
     if (card.permissions.length) {
       let first = card.citations.length + 1;
       const permsHtml = `<ul class="perm-list">${card.permissions.map((p, pi) => {
@@ -1346,49 +1353,19 @@ const REQUIREMENTS = {
         }).join("");
         return `<li><div>${escapeHtml(p.permission)} <span class="hint">(${escapeHtml(p.applies_to)})</span></div>${pCites ? `<div class="perm-cites">${pCites}</div>` : ""}</li>`;
       }).join("")}</ul>`;
-      reqRows.push(row("Allowed", permsHtml));
+      statement.push(row("Allowed", permsHtml));
     }
-    const reqRight = drawerState.req ? "" : `<span class="drawer-right"><span class="truncate">${escapeHtml(card.name)}</span></span>`;
-    const reqDrawer = `<div class="drawer">
-      <button type="button" id="toggle-req" class="drawer-head ${drawerState.req ? "open" : ""}" aria-expanded="${drawerState.req}">
-        <span class="chev">▸</span><span>Requirement ${escapeHtml(card.id)}</span>${reqRight}
-      </button>
-      ${drawerState.req ? `<div class="drawer-body"><dl class="spec-dl">${reqRows.join("")}</dl></div>` : ""}
-    </div>`;
-    const verDrawer = `<div class="drawer">
-      <button type="button" id="toggle-ver" class="drawer-head ${drawerState.ver ? "open" : ""}" aria-expanded="${drawerState.ver}">
-        <span class="chev">▸</span><span>Verification</span>
-      </button>
-      ${drawerState.ver ? `<div class="drawer-body"><dl class="spec-dl">${rows.join("")}</dl></div>` : ""}
-    </div>`;
-    const left = `<div>
-      ${(card.stale_sources || []).length ? `<div class="gate-banner">⚠ Cited source changed since this Requirement was derived: ${card.stale_sources.map(escapeHtml).join(", ")}. Check the cited passage and re-review.</div>` : ""}
-      ${reqDrawer}
-      ${verDrawer}
-      ${citesLines(card) ? "" : citesDrawerHtml(card.citations, card.stale_sources || [])}
-      ${pdfState.open ? "" : pdfDrawerBarHtml()}
-    </div>`;
-    return `<div class="sides ${pdfState.open ? "split" : ""} ${citesLines(card) ? "cited-in-text" : ""}">${left}${pdfState.open ? rightPaneHtml(card) : ""}</div>`;
+    const stale = (card.stale_sources || []).length ? `<div class="gate-banner">⚠ Cited source changed since this Requirement was derived: ${card.stale_sources.map(escapeHtml).join(", ")}. Check the cited passage and re-review.</div>` : "";
+    return cardHtml(card, escapeHtml(card.id), escapeHtml(card.name), notes, `${stale}${statement.join("")}${rows.join("")}<div class="fields"><div><h3 class="how">How to check it</h3><span class="hint">Suggested by the agent, not from the standard</span></div>${checks.join("")}</div>`);
   },
   bind(card) {
     bindPdfPane(card, () => render());
-    if ($("toggle-req")) $("toggle-req").onclick = () => { drawerState.req = !drawerState.req; render(); };
-    if ($("toggle-ver")) $("toggle-ver").onclick = () => { drawerState.ver = !drawerState.ver; render(); };
     for (const button of document.querySelectorAll("[data-question]")) {
       button.onclick = () => openCard("questions", (c) => c.index === Number(button.dataset.question));
     }
-    const acceptBtn = $("toggle-accept");
-    if (acceptBtn) acceptBtn.onclick = async () => {
-      const isAccepted = tab.status(card) === "verified";
-      const verdict = isAccepted ? REQUIREMENTS.unaccept(card) : REQUIREMENTS.accept(card);
-      if (!verdict) return;
-      if (await tab.store({ ...verdict, reviewed_at: new Date().toISOString() })) {
-        if (discussing && discussing.tab === "requirements" && String(discussing.key) === String(card.id)) discussing = null;
-        render();
-      }
-    };
     const btn = $("toggle-scope");
-    if (btn) btn.onclick = async () => {
+    btn.setAttribute("aria-checked", ((tab.verdict(card) || {}).scope || card.scope || "in_scope") !== "out_of_scope");
+    btn.onclick = async () => {
       const existing = tab.verdict(card) || {};
       const curScope = existing.scope || card.scope || "in_scope";
       const nextScope = curScope === "out_of_scope" ? "in_scope" : "out_of_scope";
@@ -1423,6 +1400,8 @@ const REQUIREMENTS = {
       scope_reason: (v && v.scope_reason !== undefined ? v.scope_reason : card.scope_reason) || "",
     };
   },
+  // The questions to accept before this card.
+  waits: (card) => (card.questions || []).filter((q) => !q.accepted),
   unaccept(card) {
     const v = tab.verdict(card);
     return {
@@ -1448,11 +1427,9 @@ function affectedHtml(card, answer) {
   const settled = card.as_decided && !left;
   const words = { updated: "updated", not_affected: "not affected", open: answer ? "not checked yet" : "may be affected" };
   const rows = ["updated", "open", "not_affected"].flatMap((o) => affected.filter((a) => a.outcome === o)).map((a) => {
-    const pill = { open: "unreviewed", updated: "verified" }[a.outcome] || "";
-    return `<button type="button" class="cite-item ${a.outcome === "open" ? "unverified" : ""}" data-req="${escapeHtml(a.id)}" title="Open this Requirement">
-      <div class="cite-head">${escapeHtml(a.id)} · ${escapeHtml(a.name)}${settled ? "" : `<span class="pill ${pill}">${words[a.outcome]}</span>`}</div>
-      ${a.reason ? `<div class="cite-text">${escapeHtml(a.reason)}</div>` : ""}
-    </button>`;
+    const word = settled ? "" : a.outcome === "open" ? ` <span class="pill unreviewed">${words.open}</span>`
+      : ` <span class="hint">${words[a.outcome]}${a.reason ? `: ${escapeHtml(a.reason)}` : ""}</span>`;
+    return `<li><button type="button" class="card-link" data-req="${escapeHtml(a.id)}">${escapeHtml(a.id)} · ${escapeHtml(a.name)}</button>${word}</li>`;
   }).join("");
   const busy = applying.includes(card.question);
   const searched = card.searched || [];
@@ -1466,7 +1443,7 @@ function affectedHtml(card, answer) {
   const run = answer && tab.served && (!card.as_decided || left)
     ? `<button type="button" id="apply-answer" class="aff-mark" ${busy ? "disabled" : ""}>${busy ? "Agent is checking…" : left || !searched.length ? "Have the agent check and update" : "Have the agent check again"}</button>`
     : "";
-  return `<div class="aff-list">${hint ? `<span class="hint">${hint}</span>` : ""}${run}${rows ? `<div class="cite-list">${rows}</div>` : ""}</div>`;
+  return `<div class="aff-list">${hint ? `<span class="hint">${hint}</span>` : ""}${run}${rows ? `<ul class="spec-list">${rows}</ul>` : ""}</div>`;
 }
 
 // Put a card on screen, also when the filters hide it.
@@ -1487,14 +1464,16 @@ function findCard(tabId, match) {
 // Each card the reviewer goes to is a step in the browser's history, so that Back returns to the
 // one before, with its filters and where it was scrolled to.
 let _going = false;
+// What the card scrolls in: its own column beside the PDF, else the page.
+const scroller = () => (isWide() && document.querySelector(".split > .item")) || document.scrollingElement;
 function leaveCard() {
-  history.replaceState({ filters: { ...reqFilters }, y: window.scrollY }, "");
+  history.replaceState({ filters: { ...reqFilters }, y: scroller().scrollTop }, "");
 }
 function goTo(position, y = 0) {
   deckPos = position;
   tab.entered = null;
   render();
-  window.scrollTo(0, y);
+  scroller().scrollTop = y;
 }
 function visit(position) {
   _going = true;
@@ -1519,9 +1498,9 @@ const QUESTIONS = {
   settled: ["verified"],
   enter(card) {
     const first = card.citations[0];
-    pdfState.activeCite = -1;
+    pdfState.open = isWide() && !pdfClosed;
+    pdfState.activeCite = pdfState.open && first ? 0 : -1;
     pdfState.source = null;
-    pdfState.open = false;
     pdfState.citesOpen = false;
     pdfState.citeFilter = "all";
     pdfState.page = (first && first.page) || 1;
@@ -1529,41 +1508,22 @@ const QUESTIONS = {
     markHome();
   },
   html(card, verdict, status) {
-    const row = (label, html) => `<div class="spec-row"><dt>${label}</dt><dd>${html}</dd></div>`;
-    const isAccepted = status === "verified";
     const answer = verdict && "answer" in verdict ? (verdict.answer || "") : (card.answer || "");
-    const canAcc = Boolean(answer.trim()) || isAccepted;
     const unverifiedN = card.citations.filter((c) => !sourceVerified(c)).length;
-    const statusHtml = `<div class="status-switches">
-      ${canAcc ? `<button type="button" id="toggle-q-accept" class="toggle ${isAccepted ? "on" : ""}" role="switch" aria-checked="${isAccepted}"><span class="track"></span>Accept</button>` : `<span class="hint">Discuss with agent to answer</span>`}
-      ${unverifiedN ? `<span class="pill unreviewed">${unverifiedN} source${unverifiedN > 1 ? "s" : ""} to verify</span>` : ""}
-      ${answer.trim() && openAffected(card).length ? `<span class="pill unreviewed">${openAffected(card).length} to check by agent</span>` : ""}
-    </div>`;
-    const qRows = [
-      row("Status", statusHtml),
-      row("Question", formatRuleHtml(card.question)),
-    ];
-    if (answer) qRows.push(row("Answer", formatRuleHtml(answer)));
+    const notes = [];
+    if (unverifiedN) notes.push(`<span class="pill unreviewed">${unverifiedN} source${unverifiedN > 1 ? "s" : ""} to verify</span>`);
+    if (answer.trim() && openAffected(card).length) notes.push(`<span class="pill unreviewed">${openAffected(card).length} to check by agent</span>`);
+    // The agent's own answer is changed or accepted, not cleared: its Requirements are written by it.
+    const qRows = [row("Answer", !answer ? '<span class="hint">None yet. Discuss it, or have the agent answer.</span>'
+      : formatRuleHtml(answer) + (card.as_decided ? "" : '<button type="button" id="clear-answer" class="aff-mark">Clear answer</button>'))];
     if (card.alternative) qRows.push(row("Other answer", `${formatRuleHtml(card.alternative)}${tab.served && answer
       ? '<button type="button" id="use-other" class="aff-mark">Use this answer instead</button>' : ""}`));
     if (card.context || citesLines(card)) qRows.push(row(card.as_decided ? "Why" : "Context", citedTextHtml(card.context || "", card.citations)));
     qRows.push(row("Affects", affectedHtml(card, answer.trim())));
-    const qDrawer = `<div class="drawer">
-      <button type="button" id="toggle-req" class="drawer-head ${drawerState.req ? "open" : ""}" aria-expanded="${drawerState.req}">
-        <span class="chev">▸</span><span>Question Q${card.index}</span>${drawerState.req ? "" : `<span class="drawer-right"><span class="truncate">${escapeHtml(card.question)}</span></span>`}
-      </button>
-      ${drawerState.req ? `<div class="drawer-body"><dl class="spec-dl">${qRows.join("")}</dl></div>` : ""}
-    </div>`;
-    const left = `<div>
-      ${qDrawer}
-      ${citesLines(card) ? "" : citesDrawerHtml(card.citations, card.stale_sources || [])}
-      ${pdfState.open ? "" : pdfDrawerBarHtml()}
-    </div>`;
-    return `<div class="sides ${pdfState.open ? "split" : ""} ${citesLines(card) ? "cited-in-text" : ""}">${left}${pdfState.open ? rightPaneHtml(card) : ""}</div>`;
+    return cardHtml(card, `Q${card.index}`, escapeHtml(card.question), notes, `<div class="fields first">${qRows.join("")}</div>`);
   },
   bind(card) {
     bindPdfPane(card, () => render());
-    if ($("toggle-req")) $("toggle-req").onclick = () => { drawerState.req = !drawerState.req; render(); };
     for (const button of document.querySelectorAll("[data-req]")) {
       button.onclick = () => openCard("requirements", (c) => c.id === button.dataset.req);
     }
@@ -1576,14 +1536,8 @@ const QUESTIONS = {
       if (now) await requestReject(now, "apply_answer");
       flash(`Answer changed. The agent updates ${affected}.`);
     };
-    const acc = $("toggle-q-accept");
-    if (acc) acc.onclick = async () => {
-      const isAccepted = tab.status(card) === "verified";
-      const verdict = isAccepted ? QUESTIONS.unaccept(card) : QUESTIONS.accept(card);
-      if (!verdict) return;
-      if (await tab.store({ ...verdict, reviewed_at: new Date().toISOString() })) {
-        if (tab.served) await refreshFromServer(); else render();
-      }
+    if ($("clear-answer")) $("clear-answer").onclick = async () => {
+      if (await tab.store({ question: card.question, answer: "", accepted: false, reviewed_at: new Date().toISOString() })) await refreshFromServer();
     };
   },
   accept(card) {
@@ -1638,7 +1592,7 @@ function activeDeck() {
   const reqTab = tabs.find((t) => t.kind.id === "requirements");
   const qTab = tabs.find((t) => t.kind.id === "questions");
   const textTab = tabs.find((t) => t.kind.id === "texts");
-  const reqOnly = reqFilters.scope !== "all" || reqFilters.box !== "all" || reqFilters.strength !== "all";
+  const reqOnly = reqFilters.scope !== "all" || reqFilters.strength !== "all";
   const items = [];
   // Questions first: a Requirement cannot be accepted before those it rests on.
   if (!reqOnly && (reqFilters.kind === "all" || reqFilters.kind === "questions")) {
@@ -1660,24 +1614,8 @@ function render() {
   const textTab = tabs.find((t) => t.kind.id === "texts");
   const deck = activeDeck();
   const totalAll = reqTab.cards.length + qTab.cards.length + (textTab ? textTab.cards.length : 0);
-  const leftParts = [];
-  let leftTotal = 0;
-  for (const t of navTabs()) {
-    const rem = t.cards.length - t.settled();
-    leftTotal += rem;
-    if (rem > 0) leftParts.push(`${rem} ${t.kind.nouns}`);
-  }
-  const sbar = $("statusbar");
-  if (totalAll === 0) {
-    sbar.textContent = "";
-    sbar.className = "statusbar";
-  } else if (leftTotal === 0) {
-    sbar.textContent = `All ${totalAll} items reviewed ✓`;
-    sbar.className = "statusbar done-all";
-  } else {
-    sbar.textContent = `${leftTotal} to review (${leftParts.join(" · ")})`;
-    sbar.className = "statusbar";
-  }
+  const leftTotal = navTabs().reduce((sum, t) => sum + t.cards.length - t.settled(), 0);
+  const leftLabel = !totalAll ? "" : leftTotal ? `${leftTotal} left` : "all reviewed ✓";
 
   const fbar = $("filterbar");
   const seg = (group, label, opts) => `<div class="fgroup"><span class="fgroup-lbl">${label}</span><div class="seg">${opts.map(([val, text]) =>
@@ -1703,7 +1641,6 @@ function render() {
   if (reqFilters.kind !== "all") activeLabels.push(reqFilters.kind === "requirements" ? "Requirements" : reqFilters.kind === "questions" ? "Questions" : "Text misses");
   if (reqFilters.scope !== "all") activeLabels.push(reqFilters.scope === "in_scope" ? "In scope" : "Out of scope");
   if (reqFilters.status !== "all") activeLabels.push(statusOpts.find(([v]) => v === reqFilters.status)?.[1] || reqFilters.status);
-  if (reqFilters.box !== "all") activeLabels.push(reqFilters.box === "bb" ? "Black box" : "White box");
   if (reqFilters.strength !== "all") activeLabels.push(strengthOpts.find(([v]) => v === reqFilters.strength)?.[1] || reqFilters.strength);
   if (reqFilters.q.trim()) activeLabels.push(`“${reqFilters.q.trim()}”`);
   const activeBadges = activeLabels.map((l) => `<span class="tag-chip">${escapeHtml(l)}</span>`).join("");
@@ -1715,7 +1652,6 @@ function render() {
         (kindOpts.length > 2 ? seg("kind", "Type", kindOpts) : "") +
         seg("status", "Status", statusOpts) +
         (showReqFilters ? seg("scope", "Scope", [["all", "All"], ["in_scope", "In scope"], ["out_of_scope", "Out of scope"]]) : "") +
-        (showReqFilters ? seg("box", "Box", [["all", "All"], ["bb", "Black box"], ["wb", "White box"]]) : "") +
         (showReqFilters && strengthOpts.length > 2 ? seg("strength", "Strength", strengthOpts) : "") +
         (reqFiltersActive() ? '<button type="button" id="freset" class="freset">Reset filters</button>' : "")
       }</div>`
@@ -1725,7 +1661,7 @@ function render() {
   fbar.innerHTML =
     `<button type="button" id="toggle-filters" class="filterbar-head ${reqFilters.open ? "open" : ""}" aria-expanded="${reqFilters.open}">` +
     `<span class="chev">▸</span><span>Filters</span>${activeBadges}` +
-    `<span class="fcount"><span>${posLabel}${totalNote}</span></span>` +
+    `<span class="fcount">${posLabel}${totalNote}${leftLabel && ` · ${leftLabel}`}</span>` +
     `</button>${panelHtml}`;
   $("toggle-filters").onclick = () => {
     reqFilters.open = !reqFilters.open;
@@ -1766,12 +1702,7 @@ function render() {
 
   const main = $("card");
   if (!deck.length) {
-    $("footer").classList.remove("has-auto");
-    $("wrong").className = "";
-    $("wrong").textContent = "💬 Discuss with agent";
-    $("auto-answer").hidden = true;
-    $("auto-answer").className = "";
-    $("auto-answer").textContent = "✨ Auto-answer";
+    $("wrong").hidden = $("toggle-scope").hidden = $("accept").hidden = $("toggle-pdf").hidden = true;
     main.className = "";
     main.innerHTML = totalAll
       ? `<div class="done"><h2>No items match these filters</h2><p><button type="button" id="empty-reset" class="freset" style="font-size:15px">Reset filters</button></p></div>`
@@ -1792,28 +1723,43 @@ function render() {
     tab.entered = cardKey;
   }
   main.className = kind.wide ? (pdfState.open ? "wide" : "full") : "";
-  const isDiscussing = Boolean(discussing && discussing.tab === kind.id && String(discussing.key) === cardKey);
-  const discussAction = isDiscussing ? (discussing.action || "discuss") : null;
-  const discussBtn = $("wrong");
-  const autoBtn = $("auto-answer");
-  const shortId = kind.id === "requirements" ? card.id : kind.id === "questions" ? `Q${card.index}` : "this item";
-  discussBtn.className = discussAction === "discuss" ? "discussing" : "";
-  discussBtn.textContent = discussAction === "discuss" ? `💬 Discussing ${shortId} in terminal…` : "💬 Discuss with agent";
-  const showAuto = kind.id === "questions";
-  const qVerdict = showAuto ? tab.verdict(card) : null;
-  const qAnswer = showAuto
-    ? String(qVerdict && "answer" in qVerdict ? (qVerdict.answer || "") : (card.answer || "")).trim()
-    : "";
-  // The agent's own answer is changed or accepted, not cleared: its Requirements are written by it.
-  const hideAuto = !showAuto || Boolean(card.as_decided);
-  $("footer").classList.toggle("has-auto", !hideAuto);
-  autoBtn.hidden = hideAuto;
-  autoBtn.className = discussAction === "auto_answer" ? "discussing" : "";
-  autoBtn.textContent = discussAction === "auto_answer"
-    ? `✨ Auto-answering ${shortId}…`
-    : qAnswer ? "↺ Clear answer" : "✨ Auto-answer";
+  const mine = discussing && discussing.tab === kind.id && String(discussing.key) === cardKey ? discussing.action || "discuss" : null;
+  $("wrong").hidden = false;
+  $("wrong").className = mine === "discuss" ? "discussing" : "";
+  $("wrong").textContent = mine === "discuss" ? "Discussing…" : "Discuss with agent";
+  $("toggle-scope").hidden = kind !== REQUIREMENTS;
+  drawAccept(kind, card, mine);
+  const y = scroller().scrollTop;
   main.innerHTML = kind.html(card, tab.verdict(card), tab.status(card), `${deckPos + 1} of ${deck.length} shown`);
+  scroller().scrollTop = y;
   kind.bind(card);
+}
+
+// The one decision on a card: accept it, or what has to be done first.
+function drawAccept(kind, card, mine) {
+  const button = $("accept");
+  button.hidden = !kind.unaccept;
+  if (button.hidden) return;
+  const accepted = tab.status(card) === "verified";
+  const waits = accepted || !kind.waits ? [] : kind.waits(card);
+  const verdict = tab.verdict(card);
+  const answer = verdict && "answer" in verdict ? verdict.answer : card.answer;
+  const unanswered = kind === QUESTIONS && !accepted && !String(answer || "").trim();
+  // A switch where it can be accepted; otherwise a button to what has to be done first.
+  const canSwitch = !waits.length && !unanswered;
+  button.className = canSwitch ? "switch" : waits.length ? "waits" : mine === "auto_answer" ? "discussing" : "";
+  button.innerHTML = canSwitch ? '<span class="track"></span>Accept'
+    : waits.length ? `Q${waits[0].index} first` : mine === "auto_answer" ? "Answering…" : "Auto-answer";
+  if (canSwitch) button.setAttribute("aria-checked", accepted); else button.removeAttribute("aria-checked");
+  button.setAttribute("role", canSwitch ? "switch" : "button");
+  button.onclick = async () => {
+    if (waits.length) return openCard("questions", (c) => c.index === waits[0].index);
+    if (unanswered) return requestReject(card, "auto_answer");
+    const next = accepted ? kind.unaccept(card) : kind.accept(card);
+    if (!next || !(await tab.store({ ...next, reviewed_at: new Date().toISOString() }))) return;
+    if (mine) discussing = null;
+    if (tab.served) await refreshFromServer(); else render();
+  };
 }
 
 async function requestReject(card, action = "discuss") {
@@ -1899,21 +1845,6 @@ function step(by) {
 }
 
 $("wrong").onclick = () => { const card = tab.card(); if (card) requestReject(card, "discuss"); };
-$("auto-answer").onclick = async () => {
-  const card = tab.card();
-  if (!card || tab.kind.id !== "questions") return;
-  const v = tab.verdict(card);
-  const ans = String(v && "answer" in v ? (v.answer || "") : (card.answer || "")).trim();
-  if (ans) {
-    if (await tab.store({ question: card.question, answer: "", accepted: false, reviewed_at: new Date().toISOString() })) {
-      card.answer = "";
-      card.accepted = false;
-      await refreshFromServer();
-    }
-    return;
-  }
-  requestReject(card, "auto_answer");
-};
 $("prev").onclick = () => step(-1);
 $("next").onclick = () => step(1);
 
