@@ -2,7 +2,7 @@
 
 **From a technical standard to a verification plan. Your coding agent does the legwork, and you make the decisions.**
 
-![Movie: the draft asks about a point the standard leaves open. In their own agent, the engineer asks why, then sets another limit. The agent changes the Requirement, and the engineer accepts it in the browser](docs/images/decide.gif)
+![Movie: in the browser, the engineer reads a Requirement beside the standard. In their own agent, they ask what a term means and whether two rules contradict each other, then overrule a decision of the draft. The agent changes the Requirement, and the engineer accepts it](docs/images/review.gif)
 
 <p align="center"><em>Above, the review page in your browser. Below, the coding agent you already use.</em></p>
 
@@ -36,22 +36,15 @@ Between the two of you stands `bvp`, plain code that checks the work. It refuses
 
 You work in two windows: the review page in your browser, and your own agent in its terminal. `bvp` connects them, so the agent knows what you are looking at, and the page shows what the agent changes at once.
 
-### Ask about anything on your screen
+This is what happens in the movie at the top:
 
-![Movie: the engineer asks what an RMW cycle is and whether two rules contradict each other. The agent answers from the standard, and one click shows the lines](docs/images/ask.gif)
+1. **You read a Requirement** beside the lines it cites, highlighted in the standard.
+2. **You ask about anything on your screen.** What is an RMW cycle? Do these two rules contradict each other? The agent answers from the text and names the lines, and one click shows them to you.
+3. **You find a decision.** The standard recommends that a bus signal is not held "indefinitely", but never says how long that is. The draft chose a limit, says so, and asks you about it in question Q12.
+4. **You overrule it.** "Too strict for us. Allow at most one extra clock cycle." The agent records your answer, rewrites the one Requirement that depends on it, and searches all the others for the same topic.
+5. **You accept.** First the answer, then the changed Requirement. The rule keeps its link to the question, so whoever reads it next can see that the limit was decided.
 
-You do not have to hunt through the standard to judge a Requirement. Ask what a term means, or whether two rules contradict each other. The agent answers from the text and names the lines, and one click shows them to you.
-
-### Decide what the standard leaves open
-
-This is the movie at the top:
-
-1. **The draft asks you something.** The standard recommends that a bus signal is not held "indefinitely", but never says how long that is. The draft proposes an answer, shows the other one, and highlights the text.
-2. **You ask why.** The agent names the pages its answer comes from, and says that it is "still a choice, not something the standard states as a rule".
-3. **You disagree.** "Too strict for us. Allow at most one extra clock cycle." The agent records your answer, rewrites the one Requirement that depends on it, and searches all the others for the same topic.
-4. **You accept.** First the answer, then the changed Requirement. Your decision stays marked in the rule for whoever reads it next.
-
-Both movies replay real exchanges with Claude Code about the Wishbone B4 standard, shortened and sped up.
+The movie joins two real sessions with Claude Code on the Wishbone B4 standard, shortened and sped up.
 
 ## What you get
 
