@@ -1,4 +1,0 @@
-- **The event or time a rule is judged at is not defined:** judge at the earliest event visible on an external interface that fits the text.
-- **It is unclear whether something is optional:** it is mandatory, unless the text explicitly makes it optional or exempts some designs.
-- **The reaction to an illegal request is not defined:** it has no effect on any external interface but the one it came in on. No error response is required, and none is checked.
-- **The reaction to an illegal configuration is not defined:** a legal configuration is the responsibility of whoever configures the design. Its reaction is not checked.

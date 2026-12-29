@@ -27,7 +27,6 @@ from pydantic import (
     Field,
     StringConstraints,
     ValidationError,
-    field_validator,
     model_validator,
 )
 
@@ -97,22 +96,13 @@ class DerivedRequirement(_Cites):
     rule: NonBlank
     """The whole rule, with everything that is fixed."""
     strength: Strength
-    monitor: list[NonBlank] = Field(min_length=1)
-    """External interfaces, signals, or transactions the testbench monitor observes."""
-    white_box_signals: list[NonBlank]
-    """Those of the watched things that no interface of the design shows."""
-    trigger: NonBlank
-    """The positive check condition on the monitored signals (event -> pass outcome)."""
+    signals: list[NonBlank] = Field(min_length=1)
+    """What the checker watches."""
+    check: NonBlank
+    """What must hold on the signals, and when."""
     coverage: list[NonBlank]
     """What a test varies, each with its values: the checker's coverage list. Full coverage is
     every combination the rule allows. Suggestions, not the Specification's words."""
-
-    @field_validator("monitor", mode="before")
-    @classmethod
-    def _coerce_monitor_list(cls, value: object) -> object:
-        if isinstance(value, str):
-            return [part.strip() for part in value.split(",") if part.strip()]
-        return value
 
 
 class DerivedPermission(_Cites):
@@ -174,10 +164,13 @@ class Requirement(DerivedRequirement):
 
     @model_validator(mode="before")
     @classmethod
-    def _without_old_fields(cls, data: object) -> object:
-        """Files written before 2027 hold fields that no longer mean anything."""
-        old = ("review_note", "source_fingerprints", "stale_sources")
-        return {k: v for k, v in data.items() if k not in old} if isinstance(data, dict) else data
+    def _from_old_fields(cls, data: object) -> object:
+        """Files written before 2027 name some fields otherwise, and hold some that are gone."""
+        if not isinstance(data, dict) or "trigger" not in data:
+            return data
+        old = ("monitor", "white_box_signals", "trigger", "review_note", "source_fingerprints", "stale_sources")
+        signals = [*data["monitor"], *data["white_box_signals"]]
+        return {k: v for k, v in data.items() if k not in old} | {"signals": signals, "check": data["trigger"]}
 
     @model_validator(mode="after")
     def _consistent(self) -> Requirement:

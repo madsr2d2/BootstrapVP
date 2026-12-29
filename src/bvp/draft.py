@@ -175,7 +175,8 @@ class Draft:
         else:
             asked += ["# Context: the other Requirements", *self.rules(but=ids)]
         reply = self.ask("compare", "\n\n".join(asked), pages, needs="requirements")
-        self.unchecked -= {verdict["id"] for verdict in reply["requirements"]}
+        # One that leaves a question blank is not compared: a next Comparison takes it again, and the report names it.
+        self.unchecked -= {v["id"] for v in reply["requirements"] if all((v.get(q) or {}).get("settled_by") for q in _ASKED)}
         findings = [{"id": v["id"], **f} for v in reply["requirements"] for f in v.get("findings", [])]
         return findings + [{"id": None, "kind": "uncited", **u} for u in reply.get("uncited", [])]
 
@@ -268,7 +269,7 @@ class Draft:
         parts = {
             "Still found by code": [found(f) for f in left],
             "Found by the last Comparison and not repaired": [found(f) for f in unsettled],
-            "Changed after the last Comparison": sorted(self.unchecked, key=lambda i: int(i[1:])),
+            "Changed after the last Comparison, or passed over by it": sorted(self.unchecked, key=lambda i: int(i[1:])),
             "Findings the repair rejected": [f"{found(f)} **Rejected:** {f['why_rejected']}" for f in self.rejected],
         }
         text = "\n\n".join(
@@ -278,9 +279,13 @@ class Draft:
         (out / "report.md").write_text(text + "\n")
         say(", ".join(f"{len(self.answer[name])} {name}" for name in _LISTS))
         say(f"{len(left)} findings left by code; {len(unsettled)} not repaired; {len(self.rejected)} rejected by the repair; "
-            f"{len(self.unchecked)} changed after the last Comparison; {self.model.used()} tokens.")  # fmt: skip
+            f"{len(self.unchecked)} not compared as they stand; {self.model.used()} tokens.")  # fmt: skip
         say(self.model.by_step())
         say(f"Wrote {out / 'report.md'}")
+
+
+_ASKED = ("by_when", "who")
+"""What a Comparison must answer for every Requirement."""
 
 
 def _as_json(item: dict) -> str:
@@ -399,10 +404,6 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--out", type=Path, default=ws.draft, help="where the model's replies and the report go")
     parser.add_argument("--requirements", type=Path, default=ws.requirements, help="the file to review; it must not exist yet")
     add_model_arguments(parser)
-    parser.add_argument(
-        "--policies", type=Path, default=ws.policies,
-        help="how to decide what the Specification leaves unclear (default: %(default)s, if it exists)",
-    )  # fmt: skip
     args = parse_model_arguments(parser, argv)
 
     taken = f"{args.requirements} exists and may hold a review: move it away, or give another --requirements."

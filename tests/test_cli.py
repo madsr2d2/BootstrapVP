@@ -19,7 +19,7 @@ def test_its_files_are_in_a_visible_folder(monkeypatch, tmp_path):
     ws = resolve_workspace()
     assert (ws.requirements, ws.draft) == (Path("bvp/local/requirements.toml"), Path("bvp/out/draft"))
     monkeypatch.setenv("BVP_WORKSPACE", str(tmp_path / "other"))
-    assert resolve_workspace().policies == tmp_path / "other/policies.md"
+    assert resolve_workspace().draft == tmp_path / "other/out/draft"
 
 
 def test_licensed_text_is_ignored_before_it_is_written(tmp_path):

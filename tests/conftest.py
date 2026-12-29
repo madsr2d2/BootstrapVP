@@ -37,8 +37,7 @@ class Drafting(FakeClaude):
         self.requirements = root / "requirements.toml"
 
     def run(self, *replies: dict, more: tuple[str, ...] = ("--cap", "900000")) -> subprocess.CompletedProcess[str]:
-        command = [str(self.root / "doors.pdf"), "--out", str(self.root / "out"), "--policies", str(self.root / "none"),
-                   "--requirements", str(self.requirements)]  # fmt: skip
+        command = [str(self.root / "doors.pdf"), "--out", str(self.root / "out"), "--requirements", str(self.requirements)]  # fmt: skip
         return self.run_module("bvp.draft", *command, *more, replies=replies)
 
     def answer(self, name: str = "answer.json") -> dict:
@@ -71,16 +70,16 @@ def path(doors) -> Path:
 @pytest.fixture
 def asked(doors) -> Path:
     """R1 to review and R2 accepted, and Q1, which is open and cites the line that R1 does."""
-    fields = {"strength": "SHALL", "white_box_signals": [], "coverage": []}
+    fields = {"strength": "SHALL", "coverage": []}
     file = RequirementsFile(source=source_of(doors, [1, 2]))
     file.requirement = [
         Requirement(
-            id="R1", name="Closing", rule="The door closes in 5 s.", monitor=["door position"],
-            trigger="A request arrives.", cites=["p1-2"], pages=[1], **fields,
+            id="R1", name="Closing", rule="The door closes in 5 s.", signals=["door position"],
+            check="A request arrives.", cites=["p1-2"], pages=[1], **fields,
         ),
         Requirement(
-            id="R2", name="Locking", rule="It locks.", monitor=["lock state"],
-            trigger="Door closed.", cites=["p1-3"], pages=[1], status="accepted", **fields,
+            id="R2", name="Locking", rule="It locks.", signals=["lock state"],
+            check="Door closed.", cites=["p1-3"], pages=[1], status="accepted", **fields,
         ),
     ]  # fmt: skip
     file.question = [KeptQuestion(question="Does it beep?", cites=["p1-2"])]

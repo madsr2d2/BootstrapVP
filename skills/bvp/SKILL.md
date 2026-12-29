@@ -45,12 +45,23 @@ A question is a point the text leaves open. A Requirement cannot be accepted bef
 4. Search the rest by topic, in the Specification's own words: `bvp review update question --index <N> --search "term" "other term"`. Edit those affected the same way.
 5. Say in a few lines what you changed. Until all is checked, the user cannot accept the answer.
 
-**Leave no decision of your own silent.** If a passage settles the point, cite it. Else look for a question that decides it already. Else add one:
+**Leave no decision of your own silent.** If a passage settles the point, cite it. Else look for a question that decides it already. Else decide by the Defaults that `bvp draft` uses too, name the one that decided in `context`, and add a question:
 
 ```sh
 bvp review update question --json '{"question": "...", "answer": "...", "alternative": "...", "context": "why [p12-7]", "requirements": ["R4"]}'
 ```
 
-`--index <N> --json` changes a question, and `--index <N> --remove` removes one the text settles after all. If you are asked to answer an open one, record the best answer the text supports.
+`--index <N> --json` changes a question, and `--index <N> --remove` removes one the text settles after all. If you are asked to answer an open one, record the best answer the text supports, and go by the Defaults where it supports two.
+
+**The Defaults**, only for what the text leaves open:
+
+- **When and where to judge:** at the earliest event visible at an external interface that fits the text. Judge internal state only where nothing outside shows it.
+- **Mandatory or optional:** mandatory, unless the text makes it optional or exempts some designs.
+- **How soon:** at the first opportunity the design has. Where that depends on something outside the design, check the order only, not the time.
+- **After an error or abort:** what was cut short is judged up to the moment the design detects the error or takes the abort. Its rules hold again from the next one.
+- **Whether a value matters:** only while the text says that it is valid. At other times any value passes.
+- **Illegal input:** the design never sends what is illegal or reserved. When it receives that, nothing shows at any interface but the one it came in on; an error response is neither required nor checked.
+- **Illegal configuration:** whoever configures the design is responsible. Its reaction is not checked.
+- **Anything else:** the stricter reading. A check that is too strict fails visibly, one that is too lenient hides a fault.
 
 **Keep questions independent:** any answer can change without changing or contradicting another. Where two decide the same, or one follows from the other, give one of them the joint answer and all the Requirements, and remove the other.

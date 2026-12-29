@@ -39,7 +39,7 @@ def _describe(card: dict) -> list[str]:
     """What a card holds, as lines for the agent."""
     lines = []
     for field in (
-        "index", "id", "name", "strength", "status", "scope", "rule", "monitor", "white_box_signals", "trigger",
+        "index", "id", "name", "strength", "status", "scope", "rule", "signals", "check",
         "coverage", "question", "answer", "alternative", "context", "questions",
     ):  # fmt: skip
         value = card.get(field)

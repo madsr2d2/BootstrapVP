@@ -29,7 +29,7 @@ from bvp.requirements import (
     write_requirements,
 )
 
-_FIELDS = frozenset({"name", "rule", "strength", "monitor", "white_box_signals", "trigger", "coverage", "from"})
+_FIELDS = frozenset({"name", "rule", "strength", "signals", "check", "coverage", "from"})
 _PROTECTED = frozenset({"id", "pages", "status", "rejection_reason", "scope", "scope_reason"})
 
 
@@ -103,7 +103,7 @@ def search_requirements(requirements: list[Requirement], terms: list[str]) -> di
     """The text around the first of ``terms`` found in each Requirement that holds one, by ID."""
     found = {}
     for r in requirements:
-        text = " ".join(" ".join([r.name, r.rule, r.trigger, *r.monitor, *r.coverage]).split())
+        text = " ".join(" ".join([r.name, r.rule, r.check, *r.signals, *r.coverage]).split())
         starts = [(at, term) for term in terms if (at := text.lower().find(term.lower())) >= 0]
         if starts:
             at, term = min(starts)
@@ -496,7 +496,7 @@ def _change_question(args: argparse.Namespace) -> None:
     )
     for r in requirements:
         if r.id in left:
-            print(f"  {r.id} {r.name} [{r.strength}]\n    rule: {r.rule}\n    trigger: {r.trigger}")
+            print(f"  {r.id} {r.name} [{r.strength}]\n    rule: {r.rule}\n    check: {r.check}")
             if r.coverage:
                 print(f"    coverage: {'; '.join(r.coverage)}")
     print(

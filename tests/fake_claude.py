@@ -26,13 +26,14 @@ print(json.dumps({{"type": "result", "is_error": False, "result": "Here it is: "
 def requirement(*cites: str, **fields) -> dict:
     return {
         "name": "Closing", "rule": "The door closes in 5 s.", "strength": "SHALL",
-        "monitor": ["door position"], "white_box_signals": [], "trigger": "A request arrives.",
+        "signals": ["door position"], "check": "A request arrives.",
         "coverage": [], "from": list(cites), **fields,
     }  # fmt: skip
 
 
 def faithful(*ids: str) -> dict:
-    return {"requirements": [{"id": i, "faithful": True, "findings": []} for i in ids]}
+    settled = {"answer": "the door", "settled_by": "p1-1"}
+    return {"requirements": [{"id": i, "by_when": settled, "who": settled, "faithful": True, "findings": []} for i in ids]}
 
 
 def repair(*changed: dict, accept: bool = True, **fields) -> dict:

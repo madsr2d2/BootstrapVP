@@ -77,8 +77,6 @@ class Model:
     model: str
     harness: str = HARNESS
     step_models: dict[str, str] = field(default_factory=dict)
-    policies: str = ""
-    """How the project decides what a Specification leaves unclear, as its user wrote it."""
 
     def model_for(self, step: str) -> str:
         """The model used for ``step``."""
@@ -107,8 +105,6 @@ class Model:
         """The model's answer to ``step``. ``needs`` names a list the answer must hold: a reply
         that is not whole JSON can still hold an object, which is then not the answer."""
         prompt = f"{(PROMPTS / f'{step.upper()}.md').read_text().rstrip()}\n\n{(PROMPTS / 'RULES.md').read_text()}"
-        if self.policies:
-            prompt = f"{prompt.rstrip()}\n\n## Project policies\n\n{self.policies}\n"
         chosen = self.model_for(step)
         parts = [chosen, prompt, text]
         if self.harness != "claude":
@@ -427,9 +423,5 @@ def parse_model_arguments(parser: argparse.ArgumentParser, argv: Sequence[str] |
 
 def model_from(args: argparse.Namespace, out: Path) -> Model:
     """The model the flags ask for, its replies kept in ``out``."""
-    path: Path = args.policies
-    policies = path.read_text(encoding="utf-8").strip() if path.exists() else ""
-    if not policies:
-        say(f"No project policies in {path}: unclear points are decided by the text alone.")
     model = args.model or default_model(args.harness)
-    return Model(out, args.cap, model, harness=args.harness, step_models=args.step_models, policies=policies)
+    return Model(out, args.cap, model, harness=args.harness, step_models=args.step_models)

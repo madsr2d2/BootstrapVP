@@ -11,10 +11,10 @@ from bvp.requirements import Permission, read_requirements, write_requirements
 def test_any_text_survives_the_file(path):
     text = 'A "q" \\ \\n back\ttab\n"""three"""\n\nline \x7f − t<sub>q</sub> é\\'
     file = read_requirements(path)
-    file.requirement[0].rule, file.requirement[0].white_box_signals = text, [text]
+    file.requirement[0].rule, file.requirement[0].signals = text, [text]
     write_requirements(path, file)
     kept = read_requirements(path).requirement[0]
-    assert kept.rule == text and kept.white_box_signals == [text]
+    assert kept.rule == text and kept.signals == [text]
     assert '\n"""' not in path.read_text()  # no line is added at the end
 
 
@@ -39,10 +39,13 @@ def test_a_broken_edit_of_the_file_is_refused(path, old, new, named):
         read_requirements(path)
 
 
-def test_a_file_from_before_the_clean_up_is_read(path):
+def test_a_file_from_before_2027_is_read(path):
     file = read_requirements(path)
-    old = 'review_note = ""\nstale_sources = []\nscope = '
-    path.write_text(path.read_text().replace("scope = ", old))
+    old = path.read_text().replace("scope = ", 'review_note = ""\nstale_sources = []\nscope = ')
+    old = old.replace("signals = ", 'white_box_signals = ["the lock"]\nmonitor = ').replace("check = ", "trigger = ")
+    path.write_text(old)
+    for requirement in file.requirement:
+        requirement.signals.append("the lock")
     assert read_requirements(path) == file
 
 

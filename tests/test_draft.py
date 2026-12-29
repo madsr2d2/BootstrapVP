@@ -40,7 +40,7 @@ def test_a_good_set_takes_two_calls_that_see_every_page(drafting):
     assert "[p1-1] 4.2 Doors\n[p1-2]* The door shall close in 5 s." in drafting.text(1)
     assert [r["id"] for r in drafting.answer()["requirements"]] == ["R1", "R2"]
     assert drafting.answer()["source"]["pages"] == [1, 2]
-    assert "0 findings left by code; 0 not repaired; 0 rejected by the repair; 0 changed" in done.stdout
+    assert "0 findings left by code; 0 not repaired; 0 rejected by the repair; 0 not compared" in done.stdout
     assert "door" not in done.stdout.lower().replace(str(drafting.root).lower(), "")  # counts only
 
 
@@ -53,6 +53,24 @@ def test_a_binding_line_that_nothing_cites_is_repaired_and_the_change_compared(d
     assert '"id": "R1"' in drafting.text(3)  # whole, to be extended
     assert drafting.images(3) == drafting.images(4) == ["Page 1"]
     assert "0 findings left by code" in done.stdout
+
+
+def test_a_requirement_whose_questions_were_left_blank_is_not_compared(drafting):
+    blank = faithful("R1", "R2")
+    blank["requirements"][1]["who"] = {"answer": "the door", "settled_by": ""}
+    done = drafting.run(GOOD, blank)
+    assert "1 not compared as they stand" in done.stdout, done.stderr
+    assert "passed over by it\n\n- R2" in (drafting.root / "out/report.md").read_text()
+
+
+def test_what_was_not_compared_goes_into_the_next_comparison(drafting):
+    given = {"requirements": [CLOSE], "permissions": [RED]}
+    blank = faithful("R1")
+    del blank["requirements"][0]["by_when"]
+    explained = repair(uncited=[{"lines": "p1-3", "why": "out of scope"}])
+    done = drafting.run(given, blank, explained, faithful("R1"))
+    assert "0 not compared as they stand" in done.stdout, done.stderr
+    assert drafting.steps() == ["Derive", "Compare", "Repair", "Compare"]
 
 
 def test_a_reason_accounts_for_a_line_and_can_come_from_the_repair(drafting):
@@ -204,21 +222,25 @@ def test_a_pdf_without_text_is_refused(drafting):
 
 
 def test_prompts_and_skills_name_no_protocol():
-    """They serve every Specification: what belongs to one goes into its project's policies."""
+    """They serve every Specification: none may be fitted to one."""
     root = Path(__file__).resolve().parents[1]
-    files = [*PROMPTS.glob("*.md"), *(root / "skills").glob("*/SKILL.md"), root / "bvp/policies.md"]
-    assert len(files) == 7
+    files = [*PROMPTS.glob("*.md"), *(root / "skills").glob("*/SKILL.md")]
+    assert len(files) == 6
     of_one = re.compile(r"\bCAN\b|\b(?:11898|MQTT|Wishbone|SOF|EOF|bus|buses|arbitration|dominant|recessive|bit[- ]stuffing)\b")
     assert {f.name: found for f in files if (found := of_one.findall(f.read_text()))} == {}
 
 
-def test_project_policies_reach_every_step_and_their_absence_is_said(drafting):
-    policies = drafting.root / "policies.md"
-    policies.write_text("- Doors are mandatory.\n")
-    done = drafting.run(GOOD, faithful("R1", "R2"), more=("--cap", "900000", "--policies", str(policies)))
+def test_every_step_knows_the_defaults_for_what_the_text_leaves_open(drafting):
+    done = drafting.run({"requirements": [CLOSE], "permissions": [RED]}, faithful("R1"), repair(accept=False), repair(accept=False))
     assert done.returncode == 0, done.stderr
-    assert all("## Project policies\n\n- Doors are mandatory." in call["prompt"] for call in drafting.asked())
-    assert "No project policies" in drafting.run(more=("--cap", "1", "--requirements", str(drafting.root / "other.toml"))).stdout
+    assert all("- **How soon:** at the first opportunity" in call["prompt"] for call in drafting.asked())
+
+
+def test_the_agent_that_reviews_goes_by_the_same_defaults():
+    defaults = (PROMPTS / "RULES.md").read_text().split("## Defaults")[1]
+    skill = (Path(__file__).resolve().parents[1] / "skills/bvp/SKILL.md").read_text()
+    listed = [line for line in defaults.splitlines() if line.startswith("- ")]
+    assert len(listed) == 8 and "\n".join(listed) in skill
 
 
 def test_a_reply_cut_at_the_output_limit_is_put_together_again(drafting):

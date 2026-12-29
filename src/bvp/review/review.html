@@ -582,7 +582,7 @@ const REQUIREMENTS = {
     }
     if (card.scope_reason) rows.push(row("Scope note", escapeHtml(card.scope_reason)));
     if (card.rejection_reason) rows.push(row("Rejected", escapeHtml(card.rejection_reason)));
-    const checks = [row("Check", escapeHtml(sentence(card.trigger))), row("Signals", listHtml([...card.monitor, ...card.white_box_signals]))];
+    const checks = [row("Check", escapeHtml(sentence(card.check))), row("Signals", listHtml(card.signals))];
     if (card.coverage.length) checks.push(row("Cases to cover", listHtml(card.coverage)));
     return cardHtml(card.id, card.name, notes, `<div class="statement">${decidedTextHtml(card.rule, card.citations, card.questions)}</div>${rows.join("")}
     <div class="fields"><h3 class="how">How to check it</h3>${checks.join("")}</div>`);

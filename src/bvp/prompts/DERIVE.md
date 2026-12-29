@@ -2,7 +2,7 @@
 
 You get the pages of a technical standard and what of it is in scope. Pages may hold text outside the scope: use it to understand the rest, and derive nothing from it. Write the Requirements a verification engineer would put in the test plan for a design that claims to conform.
 
-Read everything first. Find the verification objectives the authors are specifying: each is one observable judged by one pass/fail predicate. Name the observable with the standard's own defined terms, glossary, Clause titles and `monitor` names so that the same thing has one name across Clauses. Several sentences, often in different Clauses, usually describe the same observable and predicate: they are evidence for one Requirement, not one each, even when they cite no sentence in common.
+Read everything first. Find the verification objectives the authors are specifying: each is one observable judged by one pass/fail predicate. Name the observable with the standard's own defined terms, glossary, Clause titles and `signals` names so that the same thing has one name across Clauses. Several sentences, often in different Clauses, usually describe the same observable and predicate: they are evidence for one Requirement, not one each, even when they cite no sentence in common.
 
 ## A Requirement
 
@@ -41,13 +41,12 @@ For a lift:
 
 ## The fields
 
-- **rule**: the whole rule, in the fewest words that keep every condition, exception, limit and direction. Format for readability with light Markdown: short paragraphs separated by blank lines, numbered steps (`1. `) or a fenced block for multi-step procedures, `- ` bullets for multi-item enumerations (not single-item bullets), and a Markdown pipe table with a header row (`| col | ... |` and `|---|---|`) for any fixed coding, mapping, or multi-case table. Reserve backticks for literal formulas or exact expressions—not ordinary field names or prose terms. Each claim carries its citation (see Reading and citing). Only what the trigger judges: where a cited sentence also states something another checker judges, ("closes, and the lamp lights"), leave that part to that checker's rule.
-- **monitor**: JSON list of the external interfaces, signals, or transactions the testbench monitor taps (one short noun phrase per item — no comparisons or prose).
-- **white_box_signals**: only internal state that has **no** observable effect at any external interface when the rule triggers (such as an internal counter or hidden state that has not changed an output yet). Leave empty (black box) whenever a testbench watching only the design's external interfaces can directly see pass/fail — even if the text phrases the rule as "detects X", as long as that detection produces an observable interface reaction (an error signal, status output, transmitted message, or timing change).
-- **trigger**: one concise positive check statement on the monitored signals (when the firing event occurs, what must hold for the testbench to pass — no double negatives).
+- **rule**: the whole rule, in the fewest words that keep every condition, exception, limit and direction. Format for readability with light Markdown: short paragraphs separated by blank lines, numbered steps (`1. `) or a fenced block for multi-step procedures, `- ` bullets for multi-item enumerations (not single-item bullets), and a Markdown pipe table with a header row (`| col | ... |` and `|---|---|`) for any fixed coding, mapping, or multi-case table. Reserve backticks for literal formulas or exact expressions—not ordinary field names or prose terms. Each claim carries its citation (see Reading and citing). Only what the check judges: where a cited sentence also states something another checker judges, ("closes, and the lamp lights"), leave that part to that checker's rule.
+- **signals**: JSON list of the interfaces, signals or transactions the checker watches (one short noun phrase per item — no comparisons or prose). Name internal state only where the rule has no effect at any external interface: a rule phrased as "detects X" is judged by the reaction that shows it, such as an error signal, a status output, a transmitted message or a change in timing.
+- **check**: one concise positive statement on those signals (when the firing event occurs, what must hold to pass — no double negatives).
 - **coverage**: what a test varies, each with its values. This is the coverage list of the checker: full coverage is every combination of values that the rule allows. So give each parameter a short, closed list of values that could fail differently, such as each case of the rule, the limits of a range and one value between them. Say where a value goes only with some values of another parameter. Leave out what cannot change the outcome. What is fixed belongs in the rule.
 
-For the door: rule "The door is closed within 5 s of a door-close request [p12-7:8], also when the supply dips [p14-3]."; monitor ["door position sensor", "door-close request input", "elapsed time"]; white_box_signals []; trigger "on a door-close request while stationary, the door reaches closed within 5 s"; coverage ["floor (lowest, one between, highest)", "supply (steady, dipping)"].
+For the door: rule "The door is closed within 5 s of a door-close request [p12-7:8], also when the supply dips [p14-3]."; signals ["door position sensor", "door-close request input", "elapsed time"]; check "on a door-close request while stationary, the door reaches closed within 5 s"; coverage ["floor (lowest, one between, highest)", "supply (steady, dipping)"].
 
 ## Plan before you write
 
@@ -61,10 +60,10 @@ Settle the Requirement set in your thinking before writing the JSON:
 
 ## Assumptions
 
-Where the text does not settle a point, decide, write the Requirement by your decision, and record it in `assumptions` (see Shared rules). Typical cases: the event or time a rule is judged at is not defined; it is unclear whether something is optional; the reaction to illegal input or configuration is not given; a rule covers one case and the text is silent on the case beside it; two passages conflict and neither is the more specific. Writing that a case has no limit, or leaving it out of the rule, is a decision too.
+Where the text does not settle a point, decide, write the Requirement by your decision, and record it in `assumptions` (see Shared rules). Typical cases: those the Defaults name; a rule covers one case and the text is silent on the case beside it; two passages conflict and neither is the more specific. Writing that a case has no limit, or leaving it out of the rule, is a decision too.
 
 - **One decision per assumption**, marked in the rule of every Requirement that rests on it. The same decision for several Requirements is one assumption, not several.
-- `question`: the open point as one short question that both readings answer, such as "When does the door count as closed?". Never ask whether your reading is right, and do not hint at the answer. `assumption`: the reading as a statement the checker can be built from, in one or two sentences. `alternative`: the best other reading, stated just as concretely, not "the text could be read otherwise". `why`: what in the text or which project policy decides it, in one to three sentences, each citing the text it speaks of: the text that leaves the point open and the text on both sides of the decision.
+- `question`: the open point as one short question that both readings answer, such as "When does the door count as closed?". Never ask whether your reading is right, and do not hint at the answer. `assumption`: the reading as a statement the checker can be built from, in one or two sentences. `alternative`: the best other reading, stated just as concretely, not "the text could be read otherwise". `why`: what in the text or which default decides it, in one to three sentences, each citing the text it speaks of: the text that leaves the point open and the text on both sides of the decision.
 - If your reading leaves nothing to check, say so in the rule of the Requirement whose checker a reader would expect to check it, and mark it there.
 - An ordinary reading of clear text is no assumption, and neither is how two passages fit together when one of them settles it. If your `why` would only point to the passage that decides, leave the assumption out and cite that passage in the Requirement.
 
@@ -87,7 +86,7 @@ Only this JSON, in this order:
 
 Requirements count from R1 and assumptions from A1, each in the order of its list.
 
-{"requirements": [{"name": "...", "rule": "... [p12-3:5], ... [p14-20]. ... [decided A1].", "strength": "...", "monitor": ["..."], "white_box_signals": ["..."], "trigger": "...", "coverage": ["..."]}],
+{"requirements": [{"name": "...", "rule": "... [p12-3:5], ... [p14-20]. ... [decided A1].", "strength": "...", "signals": ["..."], "check": "...", "coverage": ["..."]}],
  "permissions": [{"permission": "...", "applies_to": "...", "requirements": ["R2"], "from": ["p12-9"]}],
  "assumptions": [{"question": "...", "assumption": "...", "alternative": "...", "why": "... [p12-3], ... [p13-8:9]."}],
  "uncited": [{"lines": "p12-20:21", "why": "..."}],

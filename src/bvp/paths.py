@@ -2,7 +2,6 @@
 
     bvp/
     ├── .gitignore              # written by bvp: ignores local/ and out/ (ADR 0001)
-    ├── policies.md             # to commit: how to decide what the Specification leaves unclear
     ├── local/requirements.toml # the Requirements and their review
     └── out/draft/              # what the model replied, and the report
 """
@@ -23,10 +22,6 @@ out/
 @dataclass(frozen=True)
 class Workspace:
     root: Path
-
-    @property
-    def policies(self) -> Path:
-        return self.root / "policies.md"
 
     @property
     def requirements(self) -> Path:

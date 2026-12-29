@@ -21,7 +21,7 @@ from bvp.review.verdicts import QuestionVerdict, Refused, RequirementVerdict, ju
 
 EARLY = {
     "name": "Early check", "rule": "The door closes in 5 s.", "strength": "SHALL",
-    "monitor": ["door"], "white_box_signals": [], "trigger": "Request.",
+    "signals": ["door"], "check": "Request.",
     "coverage": [], "from": ["p1-2"],
 }  # fmt: skip
 ASKED = "When does the door count as closed?"
