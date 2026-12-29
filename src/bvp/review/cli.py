@@ -7,10 +7,13 @@ Requirements; both are for the agent.
 from __future__ import annotations
 
 import argparse
+import errno
+import http.client
 import json
 import socket
 import sys
 import urllib.request
+from http.server import ThreadingHTTPServer
 from pathlib import Path
 
 from bvp.lines import Lines
@@ -18,6 +21,9 @@ from bvp.paths import resolve_workspace
 from bvp.requirements import read_requirements
 from bvp.review import update
 from bvp.review.server import LOCAL_NAME, make_server
+
+_PORTS = 10
+"""How many ports to try, from the one asked for."""
 
 
 def addresses(host: str) -> list[str]:
@@ -35,6 +41,38 @@ def addresses(host: str) -> list[str]:
                 continue
             found.append(probe.getsockname()[0])
     return list(dict.fromkeys(found))
+
+
+def _print_addresses(host: str, port: int) -> None:
+    for address in addresses(host):
+        print(f"  http://{address}{'' if port == 80 else f':{port}'}/", flush=True)
+
+
+def _served_at(host: str, port: int) -> tuple[str, str] | None:
+    """The file whose review is served there, and the address that server listens on; None if it is none of ours."""
+    at = "127.0.0.1" if host == "0.0.0.0" else host
+    try:
+        with urllib.request.urlopen(f"http://{at}:{port}/api/serves", timeout=3) as resp:
+            serves = json.loads(resp.read())
+            return serves["requirements"], serves["host"]
+    except (OSError, ValueError, KeyError, TypeError, http.client.HTTPException):
+        return None
+
+
+def _serve_near(requirements: Path, lines: Lines, host: str, port: int) -> ThreadingHTTPServer | tuple[str, int]:
+    """A server at ``port``, or at one of the next ones if others have it. Where a review of the same
+    file is served already, that server's address and port."""
+    last = min(port + _PORTS - 1, 65535)
+    for at in range(port, last + 1):
+        try:
+            return make_server(requirements, lines, host, at)
+        except OSError as error:
+            if error.errno != errno.EADDRINUSE or at == last:
+                raise
+            if (found := _served_at(host, at)) and found[0] == str(requirements.resolve()):
+                return found[1], at
+            print(f"Port {at} is taken by {f'the review of {found[0]}' if found else 'another program'}.", flush=True)
+    raise OSError(errno.EINVAL, "there is no such port")
 
 
 def _describe(card: dict) -> list[str]:
@@ -132,13 +170,23 @@ def main(argv: list[str]) -> int:
         print(error, file=sys.stderr)
         return 2
     try:
-        server = make_server(args.requirements, lines, args.host, args.port)
+        server = _serve_near(args.requirements, lines, args.host, args.port)
+    except PermissionError:
+        print(f"Cannot serve on port {args.port}: this machine keeps the low ports, such as 80, for programs with "
+              "special rights. Leave out --port.", file=sys.stderr)  # fmt: skip
+        return 2
     except OSError as error:
         print(f"Cannot serve on {args.host}, port {args.port}: {error.strerror}. Give another --port or --host.", file=sys.stderr)
         return 2
+    if isinstance(server, tuple):
+        print(f"The review of {args.requirements} is open already, at:")
+        _print_addresses(*server)
+        return 0
+    port = server.server_address[1]
     print(f"{len(file.requirement)} Requirements and {len(file.question)} questions from {args.requirements}. Open one of:")
-    for address in addresses(args.host):
-        print(f"  http://{address}:{args.port}/")
+    _print_addresses(args.host, port)
+    if port != args.port:
+        print(f"Give --port {port} to bvp review show.")
     print("There is no login: whoever can reach the port can read the text and change the review. Ctrl-C stops it.", flush=True)
     try:
         server.serve_forever()

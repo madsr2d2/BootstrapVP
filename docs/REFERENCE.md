@@ -49,6 +49,10 @@ On the machine that runs it, open `http://bootstrapvp.localhost:8765/`. From a p
 
 Other names are refused, so that another web site cannot read the page through your browser. If your network knows the machine as `bootstrapvp`, that works too; for any other name, start the page with `--host <name>`.
 
+If the port is taken, `bvp review` looks at who has it. If it is the review of the same file, it prints that page's addresses and ends. Otherwise it takes the next free port and says so.
+
+The address has a port number because the one browsers leave out, port 80, needs special rights on most machines, and only one review can have it. Where yours allows it, `--port 80` gives `http://bootstrapvp.localhost/`.
+
 ## Installer
 
 `install.sh` reads these variables:

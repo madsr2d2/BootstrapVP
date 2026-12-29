@@ -12,7 +12,7 @@ from conftest import ask_elsewhere
 
 from bvp.lines import Lines
 from bvp.requirements import read_requirements
-from bvp.review.cli import addresses
+from bvp.review.cli import _print_addresses, _serve_near, addresses
 from bvp.review.cli import main as review_main
 from bvp.review.server import make_server
 from bvp.review.update import update_question, update_requirement
@@ -56,8 +56,9 @@ def page(asked):
 
 
 def test_it_serves_the_page_the_cards_the_pdf_and_the_finder(page):
-    assert b"<title>Review</title>" in page.get("")
+    assert b"<title>BootstrapVP</title>" in page.get("")
     assert json.loads(page.get("api/cards"))["pages"] == 2
+    assert json.loads(page.get("api/cards"))["pdf"] == "doors.pdf"  # named in the tab
     first = page.cards()["requirements"][0]
     assert first["citations"][0]["text"] == "The door shall close in 5 s." and first["citations"][0]["boxes"]
     assert [q["index"] for q in first["questions"]] == [1]
@@ -189,9 +190,26 @@ def test_a_review_needs_a_drafted_set_and_its_pdf(path, tmp_path, capsys):
     assert "is not the PDF" in capsys.readouterr().err
 
 
-def test_a_port_in_use_is_named(page, asked, capsys):
-    assert review_main(["--requirements", str(asked), "--host", "127.0.0.1", "--port", str(page.port)]) == 2
-    assert f"port {page.port}: Address already in use" in capsys.readouterr().err
+def test_a_review_that_is_open_already_is_named_and_not_served_twice(page, asked, capsys):
+    assert review_main(["--requirements", str(asked), "--host", "127.0.0.1", "--port", str(page.port)]) == 0
+    said = capsys.readouterr().out
+    assert "is open already" in said and f"http://bootstrapvp.localhost:{page.port}/" in said
+
+
+def test_a_port_that_another_has_is_passed_over(page, asked, tmp_path, capsys):
+    (tmp_path / "other.toml").write_text(asked.read_text())
+    source = read_requirements(asked).source
+    assert source
+    server = _serve_near(tmp_path / "other.toml", Lines(source), "127.0.0.1", page.port)
+    assert not isinstance(server, tuple)
+    server.server_close()
+    assert page.port < server.server_address[1] < page.port + 10
+    assert f"Port {page.port} is taken by the review of {asked.resolve()}." in capsys.readouterr().out
+
+
+def test_port_80_is_left_out_of_the_address(capsys):
+    _print_addresses("127.0.0.1", 80)
+    assert "http://bootstrapvp.localhost/\n" in capsys.readouterr().out
 
 
 def test_a_file_broken_by_hand_is_named_on_the_page(page, asked):

@@ -3,7 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Review</title>
+<title>BootstrapVP</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%230b57d0'/><path d='M7 9h18' stroke='%23ffc233' stroke-width='5' stroke-linecap='round'/><path d='M8 20l6 6 11-11' fill='none' stroke='%23fff' stroke-width='4.5' stroke-linecap='round' stroke-linejoin='round'/></svg>">
 <style>
   :root { --ok: #1a7f37; --bad: #cf222e; --warn: #9a6700; --edit: #0969da; --muted: #57606a; --line: #d0d7de; }
   * { box-sizing: border-box; }
@@ -781,8 +782,9 @@ $("next").onclick = () => step(1);
 async function load() {
   const response = await fetch("api/cards").catch(() => null);
   if (!response || !response.ok) return flash(response ? await response.text() : "The review server does not answer.");
-  const { cards, pages } = await response.json();
+  const { cards, pages, pdf } = await response.json();
   pageCount = pages;
+  document.title = `BootstrapVP · ${pdf}`;
   for (const kind of KINDS) kind.cards = cards[kind.id];
 }
 

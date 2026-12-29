@@ -46,8 +46,8 @@ def _is_known(host: str, names: frozenset[str]) -> bool:
 
 
 class _Handler(BaseHTTPRequestHandler):
-    def __init__(self, *args, requirements: Path, lines: Lines, view: dict[str, str], names: frozenset[str], **kwargs) -> None:
-        self.requirements, self.lines, self.view, self.names = requirements, lines, view, names
+    def __init__(self, *args, requirements: Path, lines: Lines, view: dict[str, str], names: frozenset[str], host: str, **kwargs) -> None:
+        self.requirements, self.lines, self.view, self.names, self.host = requirements, lines, view, names, host
         super().__init__(*args, **kwargs)
 
     def parse_request(self) -> bool:
@@ -100,7 +100,9 @@ class _Handler(BaseHTTPRequestHandler):
             except ValueError as error:  # an edit by hand broke the file
                 self._reply(500, str(error))
                 return
-            self._reply_json({"cards": cards, "pages": self.lines.page_count})
+            self._reply_json({"cards": cards, "pages": self.lines.page_count, "pdf": self.lines.pdf.name})
+        elif url.path == "/api/serves":
+            self._reply_json({"requirements": str(self.requirements.resolve()), "host": self.host})
         elif url.path == "/api/events":
             self._serve_events()
         elif url.path == "/api/view":
@@ -145,5 +147,5 @@ class _Handler(BaseHTTPRequestHandler):
 def make_server(requirements: Path, lines: Lines, host: str, port: int) -> ThreadingHTTPServer:
     """A server for the review of ``requirements``, whose citations are ``lines``."""
     view: dict[str, str] = {}  # the card last looked at, the citation beside it, and what was searched for
-    handler = partial(_Handler, requirements=requirements, lines=lines, view=view, names=_NAMES | {host.lower()})
+    handler = partial(_Handler, requirements=requirements, lines=lines, view=view, names=_NAMES | {host.lower()}, host=host)
     return ThreadingHTTPServer((host, port), handler)
