@@ -15,6 +15,7 @@ from bvp.lines import Lines, source_of
 from bvp.mining.requirements import read_requirements, write_requirements
 from bvp.review import cli as review
 from bvp.review.server import make_server
+from bvp.review.tabs import question_tab, requirement_tab
 from bvp.review.update import (
     add_requirement,
     delete_requirement,
@@ -111,6 +112,22 @@ def test_the_marks_in_the_rules_say_what_rests_on_a_question(path):
     _, warnings = update_requirement(path, "R2", patch={"rule": "It locks [p1-3]."})
     assert "R2 no longer rests on Q1" in warnings[0]
     assert read_requirements(path).question[0].updated == ["R1"]
+
+
+def test_a_requirement_does_not_stay_accepted_when_its_question_does_not(path):
+    data = {"question": "Which?", "answer": "This.", "alternative": "That.", "context": "Open [p2-1].", "requirements": ["R1"]}
+    set_question(path, data=data)
+    questions, requirements = question_tab(path), requirement_tab(path)
+
+    def take(accepted):
+        questions.record(questions.parse(json.dumps({"question": "Which?", "answer": "This.", "accepted": accepted})))
+
+    take(True)
+    for card in read_requirements(path).requirement:
+        requirements.record(requirements.parse(json.dumps({"id": card.id, "fingerprint": card.fingerprint, "status": "accepted"})))
+    assert [r.status for r in read_requirements(path).requirement] == ["accepted", "accepted"]
+    take(False)
+    assert [r.status for r in read_requirements(path).requirement] == ["needs_review", "accepted"]
 
 
 def test_requirements_are_added_merged_rejected_and_deleted(path):

@@ -698,7 +698,11 @@ def read_requirements(path: Path) -> RequirementsFile:
 
 
 def write_requirements(path: Path, requirements: RequirementsFile) -> None:
-    """Write them in the order of their numbers, one field per line."""
+    """Write them in the order of their numbers, one field per line. None stays accepted while a
+    question it rests on is not."""
+    for requirement in requirements.requirement:
+        if requirement.status == "accepted" and requirements.waits_for(requirement.id):
+            requirement.status = "needs_review"
     parts = [
         _HEADER
         + f"frozen = {_value(requirements.frozen)}\n"

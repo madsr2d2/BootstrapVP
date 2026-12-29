@@ -244,7 +244,7 @@ def test_grounding_again_keeps_what_the_human_answered_or_accepted(workspace):
             GroundedSet(requirements=[again], assumptions=[new]), {"6.2"}, lambda i: i.startswith("6.2"), lambda _: "6.2"
         )
 
-    file.question[0].accepted = True
+    file.question[0].accepted, file.requirement[1].status = True, "accepted"
     ground_again()
     assert file.requirement[0].status == "accepted" and file.question[0].accepted
     assert file.question[0].question == ASKED

@@ -245,6 +245,7 @@ def test_accepting_without_current_fingerprints_or_with_a_missing_source_keeps_s
 
 def test_toggling_scope_keeps_a_stale_mark_and_rejecting_without_fingerprints_clears_it(tmp_path):
     req_path = _sample_requirements(tmp_path / "requirements.toml")
+    ask_elsewhere(req_path)
     file = read_requirements(req_path)
     file.requirement[0] = file.requirement[0].model_copy(
         update={
