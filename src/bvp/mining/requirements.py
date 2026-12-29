@@ -22,7 +22,7 @@ from contextlib import contextmanager
 from difflib import SequenceMatcher
 from itertools import product
 from pathlib import Path
-from typing import Annotated, Literal
+from typing import Annotated, ClassVar, Literal
 
 from pydantic import (
     AliasChoices,
@@ -57,30 +57,43 @@ _HEADER = """\
 """
 
 
+CITE_MARK = re.compile(r"\[(p\d+-[^\[\]]*)\]")
+"""A citation in a text, beside the claim it carries: ``[p12-7:9]``."""
+
+
+def cites_in(text: str) -> list[str]:
+    """What ``text`` cites, each once, in the order it is read."""
+    found = [i.strip() for mark in CITE_MARK.findall(text) for i in re.split("[,;]", mark)]
+    return list(dict.fromkeys(filter(None, found)))
+
+
+def mark_each(text: str) -> str:
+    """``text`` with a mark of its own for each citation: ``[p1-2, p1-4]`` is two."""
+    return CITE_MARK.sub(lambda mark: " ".join(f"[{i}]" for i in cites_in(mark[0])), text)
+
+
 class _Cites(BaseModel):
     cites: list[str] = Field(
         validation_alias=AliasChoices("from", "cites"), serialization_alias="from"
     )
     """IDs of sentences, Tables and Figures, or ``Clause <ID>`` for a Clause given as context."""
+    citing: ClassVar[str] = ""
+    """The field whose text may cite, beside each claim."""
 
-
-CITE_MARK = re.compile(r"\[(p\d+-[^\[\]]*)\]")
-"""A citation in the text of a rule, beside the claim it carries: ``[p12-7:9]``."""
-
-
-def cites_in(rule: str) -> list[str]:
-    """What ``rule`` cites, each once, in the order it is read."""
-    found = [i.strip() for mark in CITE_MARK.findall(rule) for i in re.split("[,;]", mark)]
-    return list(dict.fromkeys(filter(None, found)))
-
-
-def mark_each(rule: str) -> str:
-    """``rule`` with a mark of its own for each citation: ``[p1-2, p1-4]`` is two."""
-    return CITE_MARK.sub(lambda mark: " ".join(f"[{i}]" for i in cites_in(mark[0])), rule)
+    @model_validator(mode="before")
+    @classmethod
+    def _cited_in_text(cls, data: object) -> object:
+        """Where its text cites, that is all it cites: a second list could disagree."""
+        text = data.get(cls.citing) if isinstance(data, dict) else None
+        if not isinstance(data, dict) or not isinstance(text, str) or not (cites := cites_in(text)):
+            return data
+        return {k: v for k, v in data.items() if k != "cites"} | {cls.citing: mark_each(text), "from": cites}
 
 
 class DerivedRequirement(_Cites):
     """A Requirement as a model hands it in: one behaviour that one checker can judge."""
+
+    citing = "rule"
 
     name: NonBlank
     rule: NonBlank
@@ -97,14 +110,6 @@ class DerivedRequirement(_Cites):
     coverage: list[NonBlank] = Field(validation_alias=AliasChoices("coverage", "parameters"))
     """What a test varies, each with its values: the checker's coverage list. Full coverage is
     every combination the rule allows. Suggestions, not the Specification's words."""
-
-    @model_validator(mode="before")
-    @classmethod
-    def _cited_in_rule(cls, data: object) -> object:
-        """Where the rule cites, that is all the Requirement cites: a second list could disagree."""
-        if not isinstance(data, dict) or not isinstance(data.get("rule"), str) or not (cites := cites_in(data["rule"])):
-            return data
-        return {k: v for k, v in data.items() if k != "cites"} | {"rule": mark_each(data["rule"]), "from": cites}
 
     @field_validator("monitor", mode="before")
     @classmethod
@@ -131,6 +136,8 @@ class DerivedAssumption(_Cites):
     """An open point of the Specification that the deriving model decided: the reading chosen, and
     why. ``requirements.toml`` keeps it as a question that is answered (``KeptQuestion.decide``)."""
 
+    citing = "why"
+
     question: str = ""
     """What was decided, as a question; made from the reading if it is not given."""
     assumption: NonBlank
@@ -144,6 +151,8 @@ class DerivedAssumption(_Cites):
 
 class OpenQuestion(_Cites):
     """A point the Specification does not answer, so that a human has to."""
+
+    citing = "context"
 
     question: NonBlank
     context: str = ""

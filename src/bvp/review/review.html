@@ -952,15 +952,19 @@ function stepPage(to) {
 
 // "[p12-7:9]" in a rule becomes a small number to click, counted as they are read.
 const CITE_MARK = /\s*\[(p\d+-\d+(?::\d+)?)\]/g;
-const citedInText = (card) => String(card.rule || "").search(CITE_MARK) >= 0;
-function withCiteNumbers(html, citations) {
+const citesLines = (card) => (card.citations || []).length > 0 && card.citations.every((c) => c.kind === "lines");
+// What the text does not cite beside a claim follows at its end. perm: which permission of the card it is.
+function citedTextHtml(text, citations, perm = -1, first = 1) {
+  const cited = [...String(text).matchAll(CITE_MARK)].map((m) => m[1]);
+  const rest = citations.filter((c) => c.kind === "lines" && !cited.includes(c.id)).map((c) => ` [${c.id}]`).join("");
   const seen = [];
-  return html.replace(CITE_MARK, (mark, id) => {
+  return formatRuleHtml(text + (rest && /\|\s*$/.test(text) ? "\n\n" : "") + rest).replace(CITE_MARK, (mark, id) => {
     const at = citations.findIndex((c) => c.id === id);
     if (at < 0) return mark;
     if (!seen.includes(id)) seen.push(id);
-    const active = pdfState.open && at === pdfState.activeCite ? "active" : "";
-    return `<button type="button" class="cite-no ${active}" data-cite="${at}" title="${escapeHtml(citeLabel(id))} · p. ${citations[at].page}">${seen.indexOf(id) + 1}</button>`;
+    const key = perm < 0 ? at : `${perm}:${at}`;
+    const active = pdfState.open && key === (perm < 0 ? pdfState.activeCite : pdfState.activePermCite) ? "active" : "";
+    return `<button type="button" class="cite-no ${active}" data-${perm < 0 ? "" : "perm-"}cite="${key}" title="${escapeHtml(citeLabel(id))} · p. ${citations[at].page}">${first + seen.indexOf(id)}</button>`;
   });
 }
 
@@ -1002,7 +1006,6 @@ function citeListHtml(citations, staleSources = [], filter = "all") {
     }
     const unverified = c.source && !sourceVerified(c) ? "unverified" : "";
     const active = pdfState.open && i === pdfState.activeCite ? "active" : "";
-    if (c.kind === "lines") return `<button type="button" class="perm-cite ${active}" data-cite="${i}">${head}</button>`;  // the page shows the text
     return `<button type="button" class="cite-item ${active} ${isStale ? "stale" : ""} ${unverified}" data-cite="${i}" title="${escapeHtml(c.id)}">
       <div class="cite-head">${head}${stale}${checked}</div>
       ${body}
@@ -1033,7 +1036,7 @@ function citesDrawerHtml(citations, staleSources = []) {
       </div>`
     : "";
   const panel = pdfState.citesOpen
-    ? `<div class="cites-panel">${filters}<div class="${citations.every((c) => c.kind === "lines") ? "perm-cites" : "cite-list"}">${citeListHtml(citations, staleSources, filter)}</div></div>`
+    ? `<div class="cites-panel">${filters}<div class="cite-list">${citeListHtml(citations, staleSources, filter)}</div></div>`
     : "";
   return `<div class="drawer">
     <button type="button" id="toggle-cites" class="drawer-head ${pdfState.citesOpen ? "open" : ""}" aria-expanded="${pdfState.citesOpen}">
@@ -1224,6 +1227,18 @@ function bindPdfPane(card, rerender) {
     pageInput.onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); jump(); } };
   }
   if (pdfState.open) bindSourcePanel(card, rerender);
+  const pane = document.querySelector(".cited-in-text .pdf-pane"), mark = pane && pane.querySelector(".box.cite");
+  if (mark) {
+    const image = $("pdf-img"), tapped = document.querySelector(".cite-no.active");
+    const show = () => {
+      if (tapped && innerWidth < 1100) {  // bring the number out from behind the page
+        const hidden = tapped.getBoundingClientRect().bottom + 60 - (innerHeight * 0.62 - 104);
+        if (hidden > 0) window.scrollBy(0, hidden);
+      }
+      pane.scrollTop += mark.getBoundingClientRect().top - pane.getBoundingClientRect().top - pane.clientHeight / 4;
+    };
+    if (image.complete) show(); else image.addEventListener("load", show, { once: true });
+  }
 }
 
 const FILTER_STORE_KEY = `bvp-filters:${location.pathname}`;
@@ -1320,7 +1335,7 @@ const REQUIREMENTS = {
       row("Description", `<strong>${escapeHtml(card.name)}</strong>`),
       row("Status", statusHtml),
       row("Tags", `<div class="spec-tags">${tagChips.join("")}</div>`),
-      row("Statement", withCiteNumbers(formatRuleHtml(card.rule), card.citations)),
+      row("Statement", citedTextHtml(card.rule, card.citations)),
     ];
     if ((card.questions || []).length) reqRows.push(row("Rests on", `<div class="cite-list">${card.questions.map((q) => {
       const [pill, word] = q.accepted ? ["verified", "accepted"] : q.outcome === "open" && q.answer ? ["wrong", "not updated yet"] : ["unreviewed", q.answer ? "to accept" : "open"];
@@ -1330,7 +1345,12 @@ const REQUIREMENTS = {
       </button>`;
     }).join("")}</div>`));
     if (card.permissions.length) {
+      let first = card.citations.length + 1;
       const permsHtml = `<ul class="perm-list">${card.permissions.map((p, pi) => {
+        if (citesLines(p)) {
+          first += p.citations.length;
+          return `<li>${citedTextHtml(`${p.permission} (${p.applies_to})`, p.citations, pi, first - p.citations.length)}</li>`;
+        }
         const pCites = (p.citations || []).map((c, ci) => {
           const key = `${pi}:${ci}`;
           const label = String(c.id).startsWith("Clause ") ? `See ${c.id}` : citeLabel(c.id);
@@ -1357,24 +1377,13 @@ const REQUIREMENTS = {
       ${(card.stale_sources || []).length ? `<div class="gate-banner">⚠ Cited source changed since this Requirement was derived: ${card.stale_sources.map(escapeHtml).join(", ")}. Check the cited passage and re-review.</div>` : ""}
       ${reqDrawer}
       ${verDrawer}
-      ${citedInText(card) ? "" : citesDrawerHtml(card.citations, card.stale_sources || [])}
+      ${citesLines(card) ? "" : citesDrawerHtml(card.citations, card.stale_sources || [])}
       ${pdfState.open ? "" : pdfDrawerBarHtml()}
     </div>`;
-    return `<div class="sides ${pdfState.open ? "split" : ""} ${citedInText(card) ? "cited-in-text" : ""}">${left}${pdfState.open ? rightPaneHtml(card) : ""}</div>`;
+    return `<div class="sides ${pdfState.open ? "split" : ""} ${citesLines(card) ? "cited-in-text" : ""}">${left}${pdfState.open ? rightPaneHtml(card) : ""}</div>`;
   },
   bind(card) {
     bindPdfPane(card, () => render());
-    const pane = document.querySelector(".cited-in-text .pdf-pane"), mark = pane && pane.querySelector(".box.cite");
-    if (mark) {
-      const show = () => { pane.scrollTop += mark.getBoundingClientRect().top - pane.getBoundingClientRect().top - pane.clientHeight / 4; };
-      const image = $("pdf-img");
-      if (image.complete) show(); else image.addEventListener("load", show, { once: true });
-      const tapped = document.querySelector(".cite-no.active");
-      if (tapped && innerWidth < 1100) {  // not behind the page
-        const hidden = tapped.getBoundingClientRect().bottom + 60 - (innerHeight * 0.62 - 104);
-        if (hidden > 0) window.scrollBy(0, hidden);
-      }
-    }
     if ($("toggle-req")) $("toggle-req").onclick = () => { drawerState.req = !drawerState.req; render(); };
     if ($("toggle-ver")) $("toggle-ver").onclick = () => { drawerState.ver = !drawerState.ver; render(); };
     for (const button of document.querySelectorAll("[data-question]")) {
@@ -1523,7 +1532,7 @@ const QUESTIONS = {
     if (answer) qRows.push(row("Answer", formatRuleHtml(answer)));
     if (card.alternative) qRows.push(row("Other answer", `${formatRuleHtml(card.alternative)}${tab.served && answer
       ? '<button type="button" id="use-other" class="aff-mark">Use this answer instead</button>' : ""}`));
-    if (card.context) qRows.push(row(card.as_decided ? "Why" : "Context", formatRuleHtml(card.context)));
+    if (card.context || citesLines(card)) qRows.push(row(card.as_decided ? "Why" : "Context", citedTextHtml(card.context || "", card.citations)));
     qRows.push(row("Affects", affectedHtml(card, answer.trim())));
     const qDrawer = `<div class="drawer">
       <button type="button" id="toggle-req" class="drawer-head ${drawerState.req ? "open" : ""}" aria-expanded="${drawerState.req}">
@@ -1533,10 +1542,10 @@ const QUESTIONS = {
     </div>`;
     const left = `<div>
       ${qDrawer}
-      ${citesDrawerHtml(card.citations, card.stale_sources || [])}
+      ${citesLines(card) ? "" : citesDrawerHtml(card.citations, card.stale_sources || [])}
       ${pdfState.open ? "" : pdfDrawerBarHtml()}
     </div>`;
-    return `<div class="sides ${pdfState.open ? "split" : ""}">${left}${pdfState.open ? rightPaneHtml(card) : ""}</div>`;
+    return `<div class="sides ${pdfState.open ? "split" : ""} ${citesLines(card) ? "cited-in-text" : ""}">${left}${pdfState.open ? rightPaneHtml(card) : ""}</div>`;
   },
   bind(card) {
     bindPdfPane(card, () => render());

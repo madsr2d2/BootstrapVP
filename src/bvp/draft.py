@@ -63,6 +63,8 @@ BINDING = (
 and "will" are left out, as they seldom bind and would mark hundreds of lines."""
 IMAGE_BYTES = 22_000_000
 """What fits in a request of 32 MB, in base64 and with the text beside it."""
+_CITING = {"requirements": "rule", "assumptions": "why", "questions": "context"}
+"""The field of each in which the model cites, beside the claims."""
 _LISTS = ("requirements", "permissions", "assumptions", "uncited", "questions")
 
 
@@ -97,7 +99,8 @@ class Draft:
         self.answer = {name: reply.get(name) or [] for name in _LISTS}
         for number, requirement in enumerate(self.answer["requirements"], start=1):
             requirement["id"] = f"R{number}"
-            _cite_in_rule(requirement)
+        for name in _CITING:
+            _cite_in_text(name, self.answer[name])
         self.number_assumptions()
         self.unchecked = {r["id"] for r in self.answer["requirements"]}
         for turn in range(ROUNDS):
@@ -140,6 +143,9 @@ class Draft:
                 found.append({"id": requirement["id"], "kind": "refused", "fix": wrong})
             for part in _uncited_parts(str(requirement.get("rule", ""))):
                 found.append({"id": requirement["id"], "kind": "unsourced", "fix": f"No citation stands in: {part}"})
+        for assumption in self.answer["assumptions"]:
+            if not _citations("assumptions", assumption):
+                found.append({"id": assumption["id"], "kind": "unsourced", "fix": "No citation stands in its `why`."})
         accounted: set[str] = set()
         for name in _LISTS:
             for item in self.answer[name]:
@@ -215,7 +221,9 @@ class Draft:
         for decision in reply.get("decisions", []):
             if not decision["accept"] and decision["finding"] in findings:
                 self.rejected.append(findings[decision["finding"]] | {"why_rejected": decision.get("reason", "")})
-        changed = {r["id"]: _cite_in_rule(r) for r in reply["changed"]}
+        for name, given in (("requirements", "changed"), ("assumptions", "assumptions"), ("questions", "new_questions")):
+            _cite_in_text(name, reply.get(given) or [])
+        changed = {r["id"]: r for r in reply["changed"]}
         gone = set(reply.get("removed") or []) - set(changed)
         assumed = {a["id"]: a for a in self.answer["assumptions"]}
         for item in reply.get("assumptions") or []:
@@ -280,17 +288,17 @@ class Draft:
 
 
 def _citations(name: str, item: dict) -> list[str]:
-    if name == "requirements":
-        return cites_in(str(item.get("rule", "")))
+    if name in _CITING:
+        return cites_in(str(item.get(_CITING[name], "")))
     return [item.get("lines", "")] if name == "uncited" else item.get("from") or []
 
 
-def _cite_in_rule(requirement: dict) -> dict:
-    """``requirement`` with its citations in its rule only, each in a mark of its own."""
-    requirement.pop("from", None)
-    if isinstance(requirement.get("rule"), str):
-        requirement["rule"] = mark_each(requirement["rule"])
-    return requirement
+def _cite_in_text(name: str, items: list[dict]) -> None:
+    """Leave each of ``items`` its citations in its text only, each in a mark of its own."""
+    for item in items:
+        item.pop("from", None)
+        if isinstance(text := item.get(_CITING[name]), str):
+            item[_CITING[name]] = mark_each(text)
 
 
 def _uncited_parts(rule: str) -> list[str]:
@@ -310,16 +318,19 @@ def to_review(answer: dict, source: Source) -> tuple[RequirementsFile, list[str]
     and the ID in the file of each Requirement of ``answer``."""
     lines, file, left_out = Lines(source), RequirementsFile(source=source), []
 
-    def cites(item: dict) -> list[str]:
-        good = [i for i in item.get("from") or [] if not lines.why_not(i)]
-        return list(dict.fromkeys(good))
+    def cleaned(name: str, item: dict) -> dict:
+        """``item`` without the citations of lines that are not there."""
+        good = [i for i in dict.fromkeys(item.get("from") or []) if not lines.why_not(i)]
+        field = _CITING.get(name, "")
+        text = str(item.get(field, ""))
+        if bad := [i for i in cites_in(text) if lines.why_not(i)]:
+            item = item | {field: re.sub("|".join(rf" ?\[{re.escape(i)}\]" for i in bad), "", text)}
+        return item | {"from": good}
 
     ids: dict[str, str] = {}
     for item in answer["requirements"]:
         try:
-            bad = [i for i in cites_in(str(item.get("rule", ""))) if lines.why_not(i)]
-            text = {"rule": re.sub("|".join(rf" ?\[{re.escape(i)}\]" for i in bad), "", item["rule"])} if bad else {}
-            made = lines.ground(item["id"], item | {"from": cites(item)} | text)
+            made = lines.ground(item["id"], cleaned("requirements", item))
         except ValueError as error:
             left_out.append(str(error))
             continue
@@ -331,7 +342,7 @@ def to_review(answer: dict, source: Source) -> tuple[RequirementsFile, list[str]
             file.uncited.append(KeptUncited(sentence=item["lines"], why=item["why"]))
             return
         named = [ids[i] for i in dict.fromkeys(item.get("requirements") or []) if i in ids]
-        item = item | {"from": cites(item), "requirements": named}
+        item = cleaned(what, item) | {"requirements": named}
         if what == "permissions":
             file.permission.append(Permission.model_validate(item))
         elif what == "questions":

@@ -583,6 +583,11 @@ def set_question(
         base = old.model_dump(by_alias=True, include={"question", "context", "answer", "alternative", "cites"}) if old else {}
         said = base | {"requirements": old.updated if old else []} | data
         rest_on_it = said.pop("requirements")
+        if old and cites_in(old.context):
+            if not cites_in(str(said["context"])):
+                raise ValueError("The context has lost its citations: put each, as [p12-7:9], right after what it carries.")
+            if "from" in data:
+                raise ValueError("What it cites stands in its context, as [p12-7:9]: change it there, and leave out 'from'.")
         try:
             new = KeptQuestion.model_validate(
                 said | {"decided": said.get("answer", ""), "updated": rest_on_it if said.get("answer") else []}

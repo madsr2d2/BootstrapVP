@@ -81,6 +81,15 @@ def test_a_rule_that_cites_keeps_its_citations_with_its_claims(path):
         merge_requirements(path, "R1", ["R2"], patch={"name": "Door"})
 
 
+def test_a_question_cites_in_its_context(path):
+    made = set_question(path, data={"question": "Which red?", "context": "It says red [p2-1]."})
+    assert made.cites == ["p2-1"]
+    assert set_question(path, index=1, data={"context": "Red [p2-1], as the door [p1-2]."}).cites == ["p2-1", "p1-2"]
+    for data, why in (({"context": "Red."}, "lost its citations"), ({"from": ["p1-2"]}, "change it there")):
+        with pytest.raises(ValueError, match=why):
+            set_question(path, index=1, data=dict(data))
+
+
 def test_requirements_are_added_merged_rejected_and_deleted(path):
     fields = {k: v for k, v in requirement("p1-3", name="Lock", rule="It locks.").items() if k != "passes"}
     added, _ = add_requirement(path, data=fields)

@@ -64,8 +64,7 @@ Settle the Requirement set in your thinking before writing the JSON:
 Where the text does not settle a point, decide, write the Requirement by your decision, and record it in `assumptions` (see Shared rules). Typical cases: the event or time a rule is judged at is not defined; it is unclear whether something is optional; the reaction to illegal input or configuration is not given; a rule covers one case and the text is silent on the case beside it; two passages conflict and neither is the more specific. Writing that a case has no limit, or leaving it out of the rule, is a decision too.
 
 - **One decision per assumption**, linked to every Requirement that rests on it. The same decision for several Requirements is one assumption, not several.
-- `assumption`: the reading as a statement the checker can be built from, in one or two sentences. `alternative`: the best other reading, stated just as concretely, not "the text could be read otherwise". `why`: what in the text or which project policy decides it, in one or two sentences.
-- `from`: the sentences, Tables and Figures on both sides of the decision.
+- `assumption`: the reading as a statement the checker can be built from, in one or two sentences. `alternative`: the best other reading, stated just as concretely, not "the text could be read otherwise". `why`: what in the text or which project policy decides it, in one to three sentences, each citing the text it speaks of: the text that leaves the point open and the text on both sides of the decision.
 - If your reading leaves nothing to check, link the Requirement whose checker a reader would expect to check it.
 - An ordinary reading of clear text is no assumption, and neither is how two passages fit together when one of them settles it. If your `why` would only point to the passage that decides, leave the assumption out and cite that passage in the Requirement.
 
@@ -77,10 +76,10 @@ Write an entry in `questions` only where the rule itself cannot be written from 
 
 Do not ask what a design supports, which limits it chose, how it is configured, or what the testbench can see inside it: you write for every conforming design. "The lift may have a rear door" gives no question whether it has one, but a Requirement that holds where it has one.
 
-- **One decision per question**, with every sentence that raises it in `from`. Ask for the decision needed, never only observe that something is missing.
+- **One decision per question**, with every sentence that raises it cited in `context`. Ask for the decision needed, never only observe that something is missing.
 - `question`: one short question naming the decision and its options (e.g. *"Which edition of the fire code sets the closing force: the national or the regional one?"*). `context`: 1–2 plain sentences.
 
-**Write assumptions and questions for a human engineer:** do **not** put raw line IDs (like `p12-3`) or Requirement IDs in their text — those go in `from` and `requirements`. Refer to Clauses, Tables, and Figures by readable name (e.g. "Clause 4.2 vs Figure 3").
+**Write assumptions and questions for a human engineer:** outside the brackets of a citation, do **not** put line IDs in their text, and never Requirement IDs — those go in `requirements`. Refer to Clauses, Tables, and Figures by readable name (e.g. "Clause 4.2 vs Figure 3").
 
 ## Answer
 
@@ -90,6 +89,6 @@ Requirements count from R1, in the order of the list.
 
 {"requirements": [{"name": "...", "rule": "... [p12-3:5], ... [p14-20].", "strength": "...", "monitor": ["..."], "white_box_signals": ["..."], "trigger": "...", "coverage": ["..."]}],
  "permissions": [{"permission": "...", "applies_to": "...", "requirements": ["R2"], "from": ["p12-9"]}],
- "assumptions": [{"assumption": "...", "alternative": "...", "why": "...", "requirements": ["R1"], "from": ["p12-3", "p13-8:9"]}],
+ "assumptions": [{"assumption": "...", "alternative": "...", "why": "... [p12-3], ... [p13-8:9].", "requirements": ["R1"]}],
  "uncited": [{"lines": "p12-20:21", "why": "..."}],
- "questions": [{"question": "...", "context": "...", "from": ["p12-6"]}]}
+ "questions": [{"question": "...", "context": "... [p12-6]."}]}
