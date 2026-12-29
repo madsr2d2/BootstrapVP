@@ -180,8 +180,8 @@
   .cite-item .pill { font-size: 11px; padding: 0 6px; margin-left: 4px; font-weight: 500; }
   .source-tools { position: sticky; top: 0; z-index: 2; background: #fff; padding: 8px 0; border-bottom: 1px solid var(--line); margin: 0 0 8px; }
   .tools .verify { background: var(--ok); color: #fff; border-color: var(--ok); font-weight: 600; }
-  .box.cite { border: 0; border-radius: 2px; background: rgba(9, 105, 218, .24); }
-  .box.cite.other { background: rgba(9, 105, 218, .09); }
+  .marks { position: absolute; inset: 0; opacity: .22; pointer-events: none; }  /* as one, so that an overlap is no darker */
+  .box.cite { border: 0; border-radius: 2px; background: var(--edit); }
 </style>
 </head>
 <body>
@@ -1036,14 +1036,12 @@ function pdfDrawerBarHtml() {
   </div>`;
 }
 
-function pdfPaneHtml(citations) {
+function pdfPaneHtml() {
   const p = pdfState.page || 1;
   const total = GATE.total_pages || "";
   const totalLbl = total ? ` of ${total}` : "";
-  const open = pdfState.boxes || [];
-  const others = citations.filter((c) => c.page === p && c.boxes !== open).flatMap((c) => c.boxes || []);
-  const boxesHtml = [...others, ...open].map(([x0, y0, x1, y1], i) =>
-    `<div class="box cite${i < others.length ? " other" : ""}" style="left:${x0*100}%;top:${y0*100}%;width:${(x1-x0)*100}%;height:${(y1-y0)*100}%"></div>`
+  const boxesHtml = (pdfState.boxes || []).map(([x0, y0, x1, y1]) =>
+    `<div class="box cite" style="left:${x0*100}%;top:${y0*100}%;width:${(x1-x0)*100}%;height:${(y1-y0)*100}%"></div>`
   ).join("");
   return `<div class="pdf-pane"><div class="drawer">
     <button type="button" id="toggle-pdf" class="drawer-head open" aria-expanded="true">
@@ -1057,7 +1055,7 @@ function pdfPaneHtml(citations) {
         <span class="pdf-jump">Page <input id="pdf-page-input" type="number" min="1"${total ? ` max="${total}"` : ""} value="${p}" aria-label="Page number">${totalLbl}</span>
         <button type="button" id="pdf-next" title="Next page" ${total && p >= total ? "disabled" : ""}>▶</button>
       </div>
-      <div class="pagewrap"><img id="pdf-img" src="api/page/${p}.png" alt="Page ${p}" onerror="this.onerror=null;this.src='pages/page-${p}.png'">${boxesHtml}</div>
+      <div class="pagewrap"><img id="pdf-img" src="api/page/${p}.png" alt="Page ${p}" onerror="this.onerror=null;this.src='pages/page-${p}.png'"><div class="marks">${boxesHtml}</div></div>
     </div>
   </div></div>`;
 }
@@ -1067,7 +1065,7 @@ function pdfPaneHtml(citations) {
 function rightPaneHtml(card) {
   const c = pdfState.source !== null ? card.citations[pdfState.source] : null;
   const found = c ? sourceCardsOf(c) : [];
-  if (!found.length) return pdfPaneHtml(card.citations);
+  if (!found.length) return pdfPaneHtml();
   const at = Math.min(pdfState.sourceKey, found.length - 1);
   const { t, card: source } = found[at];
   const s = t.status(source);
