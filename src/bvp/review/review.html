@@ -981,6 +981,7 @@ function citeListHtml(citations, staleSources = [], filter = "all") {
     }
     const unverified = c.source && !sourceVerified(c) ? "unverified" : "";
     const active = pdfState.open && i === pdfState.activeCite ? "active" : "";
+    if (c.kind === "lines") return `<button type="button" class="perm-cite ${active}" data-cite="${i}">${head}</button>`;  // the page shows the text
     return `<button type="button" class="cite-item ${active} ${isStale ? "stale" : ""} ${unverified}" data-cite="${i}" title="${escapeHtml(c.id)}">
       <div class="cite-head">${head}${stale}${checked}</div>
       ${body}
@@ -1011,7 +1012,7 @@ function citesDrawerHtml(citations, staleSources = []) {
       </div>`
     : "";
   const panel = pdfState.citesOpen
-    ? `<div class="cites-panel">${filters}<div class="cite-list">${citeListHtml(citations, staleSources, filter)}</div></div>`
+    ? `<div class="cites-panel">${filters}<div class="${citations.every((c) => c.kind === "lines") ? "perm-cites" : "cite-list"}">${citeListHtml(citations, staleSources, filter)}</div></div>`
     : "";
   return `<div class="drawer">
     <button type="button" id="toggle-cites" class="drawer-head ${pdfState.citesOpen ? "open" : ""}" aria-expanded="${pdfState.citesOpen}">
