@@ -1,5 +1,7 @@
 # Unclear points are decided by the model, and every decision is shown
 
+> **The decision holds, parts of how it works are replaced** ([ADR 0021](0021-draft-from-pages-in-one-go.md), 2026-12-29): the eight Defaults in the prompts replace `bvp/policies.md`, and there is no join. Questions, their order in the review and how an answer is carried through are as described under *One list of questions*.
+
 Where a Specification is unclear, the deriving model decides, writes the Requirement by its decision, and records it as an **Assumption** on the Requirement. It asks only what no reading of the text can settle. This amends ADR 0012, which said "Where the Specification is unclear, the model asks instead of deciding". Decided on 2026-12-27 (#35).
 
 ## Why

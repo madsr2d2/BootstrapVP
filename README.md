@@ -2,9 +2,9 @@
 
 **Bootstrap audited Verification Plans from technical specification PDFs — directly from your coding agent.**
 
-`BootstrapVP` (`bvp`) bridges the gap between 100+ page hardware/protocol standards (ISO 11898-1 CAN XL, Wishbone B4, OASIS MQTT 5.0, IETF RFCs) and real verification testbenches. Deterministic Python handles PDF conversion, table/formula rebuilding, character-level traceability, and citation grounding; your preferred coding agent (**Claude Code**, **Antigravity `agy`**, **Gemini CLI**, **OpenCode**, or any custom harness) handles requirement derivation, cross-checking, and revision — with **zero LLM API keys inside `bvp` itself**.
+`bvp` turns a long hardware or protocol standard into a reviewed list of Requirements, each one something a single testbench checker can judge. A model reads the pages and writes the Requirements, plain Python checks that every citation points at a printed line, and you accept each one beside the highlighted PDF. The model runs in the coding agent you already use (**Claude Code**, **Antigravity `agy`**, **Gemini CLI**, **OpenCode**, or a command of your own), so `bvp` itself needs no API key.
 
-> **Status:** Active development. PDF conversion, multi-standard profiling, unified browser review UI, and harness-agnostic derivation/join/revision are working end-to-end. StrictDoc/ReqIF export ([#28](https://github.com/madsr2d2/BootstrapVP/issues/28)) and testbench auditing ([ADR 0013](docs/adr/0013-testbench-auditing-is-skill-driven-and-tag-based.md), [#29](https://github.com/madsr2d2/BootstrapVP/issues/29)) are up next.
+> **Status:** Active development. Drafting, checking and reviewing work end to end. StrictDoc/ReqIF export ([#28](https://github.com/madsr2d2/BootstrapVP/issues/28)) and testbench auditing ([ADR 0013](docs/adr/0013-testbench-auditing-is-skill-driven-and-tag-based.md), [#29](https://github.com/madsr2d2/BootstrapVP/issues/29)) are up next.
 
 ---
 
@@ -14,7 +14,7 @@
 curl -fsSL https://raw.githubusercontent.com/madsr2d2/BootstrapVP/main/install.sh | sh
 ```
 
-This installs `uv` (if needed), installs the `bvp` CLI on your `PATH` with Python 3.12, and links the `bootstrap-pv`, `bvp`, and `bvp-derive` skills into `~/.agents/skills`, `~/.claude/skills`, and `~/.gemini/config/skills` so you can run `/bootstrap-pv @my-standard.pdf` directly from your coding agent in any RTL/project repo.
+This installs `uv` (if needed), puts the `bvp` command on your `PATH` with Python 3.12, and links the `bootstrap-pv` and `bvp` skills into `~/.agents/skills`, `~/.claude/skills` and `~/.gemini/config/skills`. It works on macOS and Linux.
 
 <details>
 <summary>Manual / contributor setup from a local clone</summary>
@@ -30,117 +30,83 @@ uv run pytest
 
 ---
 
-## Why BootstrapVP?
+## Walkthrough
 
-| Approach | What goes wrong | How BootstrapVP fixes it |
-| :--- | :--- | :--- |
-| **Hand-written test plans** | Slow, drifts from the spec, easy to miss exceptions buried in footnotes or tables. | Reads whole neighbouring clauses with tables, figures, and cross-references, citing exact sentence/table/figure IDs. |
-| **Raw PDF → LLM** | Parsers silently drop table cells, mangle subscripts/polynomials, and hallucinate quotes. | Deterministic PDF-level table/formula rebuilds + character-level text traceability + a human verifies every figure, table and formula a Requirement cites, beside that Requirement, before it can be accepted. |
-| **Sentence-by-sentence mining** | Produces 1,000+ unusable fragments instead of checker-sized obligations. | Derives checker-sized Requirements (`rule`, `monitor`, `trigger`, `coverage`, `white_box_signals`), checked by a fresh-context Comparison pass. |
-| **Traditional requirements tools** | Track tags (StrictDoc, Doorstop, ReqIF), but can't judge whether a checker actually enforces the spec. | Git-native `requirements.toml` designed for agent-driven testbench auditing ([ADR 0013](docs/adr/0013-testbench-auditing-is-skill-driven-and-tag-based.md)). |
+Ask your agent, in your project's folder:
 
----
-
-## Architecture: Agent-First, Browser-Assisted
-
-BootstrapVP splits responsibilities cleanly into three layers:
-
-```mermaid
-flowchart LR
-    A["Agent Harness<br/>(agy / claude / opencode)<br/>Control plane & skills"] -->|runs bvp CLI| B["bvp CLI (Python)<br/>Profile, Convert, Derive,<br/>Join, Ground, Status"]
-    B -->|writes single source of truth| C["Local Files (bvp/)<br/>bvp/local/requirements.toml<br/>bvp/local/reviews/*.json"]
-    A -->|opens on demand| D["Unified Browser UI<br/>bvp review --serve<br/>PDF + Crops + Model Notes"]
-    D -->|saves verdicts & notes directly| C
-    D -->|what is on screen| A
+```
+/bootstrap-pv @my-standard.pdf
 ```
 
-1. **Control surface (Your Agent Harness + Skills)** — Talk to your agent in the terminal (`/bootstrap-pv @my-standard.pdf`, `skills/bvp/SKILL.md`, `skills/bvp-derive/SKILL.md`). The agent runs `bvp status`, orchestrates conversion/derivation/revision, and edits testbenches.
-2. **Deterministic Engine (`bvp` CLI)** — Pure Python, CPU-only, no machine-learning models, zero LLM keys ([ADR 0018](docs/adr/0018-conversion-uses-pymupdf-alone.md)). Handles profiling, PDF conversion, traceability, chunking, citation grounding, and stable IDs.
-3. **Visual Gate (`bvp review --serve`)** — A local, private-network-only browser UI for the things terminals can't do well: reviewing Requirements side-by-side with the **highlighted PDF**, and verifying the figure crops, wide tables and KaTeX formulas each one cites right on its card (plus a one-click **Raw PDF** toggle). Tap a citation, or a word such as a signal name, to see where the Specification has it. Ask your agent in the terminal about what you see: `bvp review show` tells it what is on your screen.
-
----
-
-## End-to-End Walkthrough
-
-You can drive every step through your agent (`/bootstrap-pv @my-standard.pdf`) **or** run the CLI directly in agent-free mode (all artifacts are kept inside a visible `bvp/` folder with an auto-generated `bvp/.gitignore`):
+It agrees with you on the pages, the scope and a cap on tokens, then runs the steps below. You can also run them yourself:
 
 ```sh
-# 0. Inspect all commands or check where a workspace stands
-bvp --help
+# 1. Derive Requirements from the pages you name
+bvp draft my-standard.pdf --pages 14-85 --scope "Clauses 5 to 8 and Annex A" --cap 1000000
+
+# 2. Review them in the browser, beside the PDF
+bvp review   # open http://bootstrapvp.localhost:8765/
+
+# 3. Make the IDs final once all are reviewed, so that testbenches can name them
+bvp review update freeze
+
+# At any time: how far the review is, and what comes next
 bvp status
-
-# 1. Draft a house-style Specification profile from any PDF (zero LLM calls)
-bvp profile draft path/to/spec.pdf --out bvp/profiles/my-spec.toml
-bvp profile check path/to/spec.pdf bvp/profiles/my-spec.toml
-
-# 2. Convert the PDF with deterministic table/formula rebuilds & traceability
-bvp convert --pdf path/to/spec.pdf --specification-profile bvp/profiles/my-spec.toml
-
-# 3. Stage 1 text check, only if convert or bundle report text misses or numbering faults
-bvp review --serve   # open http://127.0.0.1:8765/#texts
-
-# 4. Let a model propose which clauses to leave out, correct bvp/out/select/selection.toml, approve it
-bvp select --cap 60000 --harness agy
-bvp select --approve
-
-# 5. Bundle clauses (unverified tables and figures marked as such) and cut them into chunks
-bvp bundle
-bvp chunks
-
-# 6. Derive & join Requirements using your preferred harness & model
-#    How to decide what the Specification leaves unclear: bvp/policies.md (ADR 0020)
-#    Supported harnesses: claude | agy | gemini | opencode | "<custom command>"
-bvp derive 001 --cap 150000 --harness agy --model gemini-4-neon-medium
-bvp derive 002 003 --jobs 2 --cap 150000 --harness agy --model gemini-4-neon-medium
-bvp join all --cap 900000 --harness agy --step-model write=gemini-4-neon-low
-
-# 7. Ground into bvp/local/requirements.toml (single source of truth)
-bvp ground bvp/out/join/answer.json --of all
-
-# 8. Stage 2 Visual Gate: accept the answers to open points, then the Requirements, beside the
-#    highlighted PDF, checking each cited figure, table and formula on the Requirement's card (ADR 0017, 0018)
-bvp review --serve   # open http://127.0.0.1:8765/#questions, or an address it prints for a phone or another computer
-
-# 9. Revise only Requirements you marked "Needs revision" with a note for the model
-bvp revise --cap 120000 --harness agy
 ```
 
----
-
-## Multi-Standard & Harness-Agnostic
-
-- **Standard-neutral by design**: House style (caption regexes, list glyphs, informative openers, and `shall`/`MUST`/`RULE` vocabularies) lives in ~25-line TOML files under [specs/profiles/](specs/profiles/) — verified across **ISO 11898-1**, **Wishbone B4**, **OASIS MQTT 5.0**, and **IETF RFC 9110**.
-- **Harness-agnostic**: Every LLM command (`bvp select`, `bvp derive`, `bvp join`, `bvp revise`) accepts `--harness` (`claude`, `agy`, `gemini`, `opencode`, or a custom shell command speaking JSON over stdin/stdout), `--model`, and `--step-model STEP=MODEL` (or `BVP_HARNESS` / `BVP_MODEL` / `BVP_STEP_MODELS` env vars).
-- **Local-first privacy ([ADR 0001](docs/adr/0001-licensed-specifications-stay-local.md))**: Licensed PDFs and all derived text stay in gitignored paths (`bvp/local/`, `bvp/out/` via auto-generated `bvp/.gitignore`, or `specs/local/`, `out/` in this repo). The review server has no login: whoever can reach its port can read the text and change the review, so use `--host 127.0.0.1` on a network you do not trust.
+About 65 dense pages take 700,000 tokens. Before each call, `bvp draft` stops if the call might go over the cap. Every reply is kept, so the same command with a higher cap goes on from there.
 
 ---
 
-## CLI Reference
+## How it works
+
+1. **Derive.** The model gets the pages as images and as numbered lines. It writes Requirements that cite those lines, such as `[p12-7:9]` for page 12, lines 7 to 9.
+2. **Check.** Code finds citations of lines that do not exist, rules without a citation, and lines with a binding word (`shall`, `must`, ...) that nothing cites or explains.
+3. **Compare and repair.** A fresh model compares each Requirement with the text, and a repair settles the findings. What is still open goes into a report.
+4. **Review.** You accept each Requirement on a page that shows its lines highlighted in the PDF. Only you can accept.
+
+Where the text leaves something open, the model decides, and records its decision as a question with the other answer and the reason ([ADR 0020](docs/adr/0020-unclear-points-are-decided-and-shown.md)). A Requirement cannot be accepted before the questions it rests on.
+
+To change something, tell your agent. It sees what is on your screen with `bvp review show`, and edits only through `bvp review update`, which checks each change. An edited Requirement is to be reviewed again.
+
+Everything is kept in a visible `bvp/` folder:
+
+| File | What it holds |
+| :--- | :--- |
+| `bvp/local/requirements.toml` | The Requirements, the questions and their review |
+| `bvp/out/draft/` | The model's replies, and `report.md` with what the checks left open |
+
+---
+
+## Commands
 
 | Command | Purpose |
 | :--- | :--- |
-| `bvp --help` | Print the full pipeline map and subcommands |
-| `bvp status` | Show conversion, chunk, and requirement review progress + next step |
-| `bvp draft` | Short path: derive checked Requirements straight from a PDF's pages into a file for `bvp review`, with no profile, conversion or Chunks |
-| `bvp profile` | `draft` or `check` a Specification profile TOML against a PDF |
-| `bvp convert` | Convert a Specification PDF with deterministic rebuilds & traceability |
-| `bvp review` | Build or `--serve` the unified two-stage browser review UI |
-| `bvp select` | Propose and approve which Clauses Requirements are derived from ([ADR 0019](docs/adr/0019-a-model-proposes-the-clauses-to-derive-from.md)) |
-| `bvp bundle` | Write Clause bundles for Clauses that pass the Conversion gate |
-| `bvp chunks` | Assemble Clause bundles into Chunks for Requirement derivation |
-| `bvp derive` | Derive, compare, and repair Requirements for one Chunk |
-| `bvp join` | Join derived Chunk Requirements into one deduplicated set |
-| `bvp ground` | Ground derived/joined Requirements into `bvp/local/requirements.toml` |
-| `bvp revise` | Revise Requirements marked `needs_revision` using human review notes |
-| `bvp bench` | Benchmark Table & formula rebuild rules against PyMuPDF's own Table finder |
+| `bvp draft` | Derive Requirements from a Specification PDF, checked and repaired |
+| `bvp review` | Serve the page to review them on |
+| `bvp review show` | For the agent: print what is on your screen |
+| `bvp review update` | For the agent: change, add, merge, delete or answer, checked; `freeze` makes the IDs final |
+| `bvp status` | Show how far the review is, and what comes next |
 
-*(Each command except `status` is also installed under its own name, such as `bvp-convert`.)*
+`bvp <command> --help` lists the options.
+
+**Choosing a model.** `bvp draft` takes `--harness` (`claude`, `agy`, `gemini`, `opencode`), `--model`, and `--step-model STEP=MODEL` for one of the steps `derive`, `compare` and `repair`. The variables `BVP_HARNESS`, `BVP_MODEL` and `BVP_STEP_MODELS` set the same.
+
+**A harness of your own.** `--harness` also takes a shell command, in which `{model}` stands for the model. It gets JSON with `model`, `system`, `text` and `images` (each with a `caption` and a `path`) on stdin, and prints `{"result": "...", "usage": {"input_tokens": 0, "output_tokens": 0}}`.
+
+---
+
+## Privacy
+
+- **Licensed text stays local** ([ADR 0001](docs/adr/0001-licensed-specifications-stay-local.md)). `bvp` writes a `.gitignore` that keeps `bvp/local/` and `bvp/out/` out of git. The pages you draft from do go to the model of the harness you choose.
+- **The review page has no login.** By default it listens on all addresses, so that you can review on a phone. Whoever can reach its port can read the text and change the review. Use `--host 127.0.0.1` on a network you do not trust.
+- **The page's name is `BootstrapVP`.** On the machine that runs it, open `http://bootstrapvp.localhost:8765/`. From a phone or another computer, use an IP address it prints. Other names are refused, so that another web site cannot read the page through your browser. If your network knows the machine as `bootstrapvp`, that works too; for any other name, start the page with `--host <name>`.
 
 ---
 
 ## Documentation
 
-- [docs/CHARTER.md](docs/CHARTER.md) — Living project charter, positioning, architectural constitution, and proof points.
-- [GLOSSARY.md](GLOSSARY.md) — Shared domain terminology across code, skills, and issues.
-- [docs/adr/](docs/adr/) — Architecture Decision Records ([ADR 0012](docs/adr/0012-requirements-are-derived-from-chunks.md) chunk derivation, [ADR 0017](docs/adr/0017-sources-are-verified-on-requirement-cards.md) source checks, [ADR 0018](docs/adr/0018-conversion-uses-pymupdf-alone.md) PyMuPDF-only conversion, [ADR 0013](docs/adr/0013-testbench-auditing-is-skill-driven-and-tag-based.md) testbench auditing).
-- [skills/bootstrap-pv/SKILL.md](skills/bootstrap-pv/SKILL.md), [skills/bvp/SKILL.md](skills/bvp/SKILL.md), & [skills/bvp-derive/SKILL.md](skills/bvp-derive/SKILL.md) — Agent skill definitions.
+- [docs/CHARTER.md](docs/CHARTER.md) — Project charter and positioning
+- [GLOSSARY.md](GLOSSARY.md) — Shared terms across code, skills and issues
+- [docs/adr/](docs/adr/) — Architecture Decision Records. [ADR 0021](docs/adr/0021-draft-from-pages-in-one-go.md) describes the present path. Many older ones describe the earlier pipeline, which the git tag `old-pipeline` holds.
+- [skills/bootstrap-pv/SKILL.md](skills/bootstrap-pv/SKILL.md) and [skills/bvp/SKILL.md](skills/bvp/SKILL.md) — The agent skills

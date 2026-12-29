@@ -1,5 +1,7 @@
 # Tables are verified by a human, like Figures
 
+> **Built, then removed** ([ADR 0021](0021-draft-from-pages-in-one-go.md), 2026-12-29): there are no converted Tables to verify. The reviewer reads the Table on the page.
+
 > Revised by [ADR 0017](0017-sources-are-verified-on-requirement-cards.md): a Table goes into Chunks marked unverified and is checked on the cards of the Requirements citing it, which cannot be accepted before.
 >
 > Since [ADR 0018](0018-conversion-uses-pymupdf-alone.md) docling and its table engines are gone, and grids come from our own rules. `bvp-score`, `load_mining_clauses` and the choice of engine below are history.

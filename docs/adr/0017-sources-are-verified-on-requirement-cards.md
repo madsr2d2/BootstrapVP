@@ -1,5 +1,7 @@
 # Sources are checked only where they are cited, and only when two readings disagree
 
+> **Built, then removed** ([ADR 0021](0021-draft-from-pages-in-one-go.md), 2026-12-29): there are no converted sources to verify. The card shows the cited lines on the page.
+
 > **Changed by [ADR 0018](0018-conversion-uses-pymupdf-alone.md)** (2026-12-24): docling was the second reading, and it is gone. In a new conversion no source is trusted by agreement, so every source a Requirement or question **cites** is checked by a human, on its card. Everything else here still holds. Where the text says "docling's crop", "grid" or "LaTeX", it means conversions made before that date.
 
 Stage 1 asked a reviewer to verify every Figure, Table and formula before any Requirement

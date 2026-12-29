@@ -1,5 +1,7 @@
 # Figure crops are cut from Verified Figures with PyMuPDF, not taken from docling
 
+> **Built, then removed** ([ADR 0021](0021-draft-from-pages-in-one-go.md), 2026-12-29): there are no Figure crops. The model and the reviewer both see the whole page.
+
 > Revised by [ADR 0017](0017-sources-are-verified-on-requirement-cards.md): a Figure not verified yet gets a provisional crop for derivation, never pinned into the clause records; it is checked on the cards of the Requirements citing it.
 >
 > Since [ADR 0018](0018-conversion-uses-pymupdf-alone.md) there is no docling: PyMuPDF makes both the clause records and the crops, and every crop still comes from the region found from the caption or drawn by the reviewer.

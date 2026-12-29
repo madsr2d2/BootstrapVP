@@ -1,5 +1,7 @@
 # Conversion uses PyMuPDF alone; docling is gone
 
+> **Conversion is gone** ([ADR 0021](0021-draft-from-pages-in-one-go.md), 2026-12-29): what still holds is that PyMuPDF is the only PDF library, and that no local model runs.
+
 `bvp convert` reads a Specification with PyMuPDF and our own fixed rules, with no machine-learning model. docling, PyTorch and RapidOCR are no longer dependencies. Decided and built on 2026-12-24. This replaces ADRs 0002 and 0003, and the parts of later ADRs that rely on docling; each of them says so at its top.
 
 ## Why

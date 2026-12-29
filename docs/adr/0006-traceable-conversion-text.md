@@ -1,5 +1,7 @@
 # Conversion text is traced to the PDF text layer: nothing invented, nothing lost
 
+> **Built, then removed** ([ADR 0021](0021-draft-from-pages-in-one-go.md), 2026-12-29): there is no converted text to trace. Requirements cite the lines of the PDF itself.
+
 > **The checks still hold; docling does not** ([ADR 0018](0018-conversion-uses-pymupdf-alone.md)). Every number below was measured on docling's output. `load_mining_clauses` is gone: `bvp bundle` applies the gate through `open_gate`. `bvp-score` and the bake-off are gone too. Today's converter leaves 3 misses on ISO 11898-1 and needs no repair there.
 
 Every converted block now carries all of docling's `(page, box)` spans, and two checks trace the text back to the Specification's own text layer (`bvp.conversion.traceability`). The whole-document word ratio (0.965 in ADR 0003) could hide a lost paragraph offset by a duplicated one; these checks cannot.

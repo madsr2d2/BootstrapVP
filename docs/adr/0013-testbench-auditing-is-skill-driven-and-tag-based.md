@@ -1,5 +1,7 @@
 # Testbench auditing is tag-based and skill-driven
 
+> **The decision holds** ([ADR 0021](0021-draft-from-pages-in-one-go.md), 2026-12-29): of its first half, only the path has changed: Requirements come from `bvp draft`. The fields `monitor` and `trigger` are now `signals` and `check`.
+
 `bvp` focuses on two composable halves: (1) semi-automatic, auditable deriving of Requirements from a Specification PDF, and (2) an associated agent skill that locates Requirement tags in a testbench and judges whether each tagged checker or scoreboard actually verifies what the Requirement calls for. It does not require a PyUVM runtime tracker or a VHDL mutation runner to deliver value. Decided on 2026-12-13, replacing the original project charter.
 
 ## Why

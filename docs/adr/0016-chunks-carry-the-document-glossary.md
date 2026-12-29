@@ -1,5 +1,7 @@
 # Chunks carry the document's glossary as context only
 
+> **Built, then removed** ([ADR 0021](0021-draft-from-pages-in-one-go.md), 2026-12-29): there are no Chunks. Include the pages that define the terms in `--pages`.
+
 > **Changed since:** a Chunk's Markdown now carries only the glossary entries and abbreviations whose terms appear in it, not the whole glossary, to save tokens. `out/chunks/glossary.md` still holds all of it, and each Chunk's `glossary_fingerprint` is still that of the whole.
 
 Terms and abbreviations are used across many Clauses, while their defining Clauses are

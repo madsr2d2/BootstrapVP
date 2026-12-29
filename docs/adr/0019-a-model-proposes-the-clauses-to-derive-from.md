@@ -1,5 +1,7 @@
 # A model proposes once which Clauses to derive from, and a human approves
 
+> **Built, then removed** ([ADR 0021](0021-draft-from-pages-in-one-go.md), 2026-12-29): `bvp select` and Clause roles are gone. The user names the pages and the scope (`--pages`, `--scope`).
+
 `bvp select` runs after `bvp convert` and before `bvp bundle`. A model reads an outline of the converted Specification and proposes which Clauses to leave out. Code checks the proposal, a human corrects it, and `bvp select --approve` writes the Clause IDs into the Specification profile. After that no model decides what is left out. Decided and built on 2026-12-26.
 
 ## Why

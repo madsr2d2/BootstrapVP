@@ -1,5 +1,7 @@
 # Requirements remember the fingerprints of the sources they cite
 
+> **Built, then removed** ([ADR 0021](0021-draft-from-pages-in-one-go.md), 2026-12-29): a citation is a line of one PDF, whose SHA-256 `requirements.toml` keeps. Another PDF is refused.
+
 When source verification moves to Stage 2, a reviewer may correct a Figure, Table, formula
 or sentence after Requirements have already been derived from it. Re-deriving the whole
 specification would be expensive, and keeping an old acceptance after the source changed
