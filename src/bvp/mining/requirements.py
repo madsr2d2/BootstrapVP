@@ -72,6 +72,20 @@ def mark_each(text: str) -> str:
     return CITE_MARK.sub(lambda mark: " ".join(f"[{i}]" for i in cites_in(mark[0])), text)
 
 
+DECIDED_MARK = re.compile(r"\s*\[decided ([AQ]\d+)\]")
+"""After a claim the text leaves open: the question that decides it, ``[decided Q5]``. While a
+model works on the set it names the assumption, ``[decided A2]``."""
+
+
+def decided_in(text: str) -> list[str]:
+    return list(dict.fromkeys(DECIDED_MARK.findall(text)))
+
+
+def rename_decided(text: str, names: dict[str, str]) -> str:
+    """``text`` with each mark by its new name in ``names``, and without those not in it."""
+    return DECIDED_MARK.sub(lambda m: f" [decided {names[m[1]]}]" if m[1] in names else "", text)
+
+
 class _Cites(BaseModel):
     cites: list[str] = Field(
         validation_alias=AliasChoices("from", "cites"), serialization_alias="from"
@@ -455,7 +469,19 @@ class RequirementsFile(BaseModel):
             question.rename(names)
             if question.updated or question.to_check or question.accepted or not question.as_decided:
                 kept.append(question)
+        self.keep_questions(kept)
+
+    def keep_questions(self, kept: list[KeptQuestion]) -> None:
+        """Keep only these questions, and have the rules call each by its new number."""
+        places = {id(q): place for place, q in enumerate(kept, start=1)}
+        names = {f"Q{n}": f"Q{places[id(q)]}" for n, q in enumerate(self.question, start=1) if id(q) in places}
+        for requirement in self.requirement:
+            requirement.rule = rename_decided(requirement.rule, names)
         self.question = kept
+
+    def linked(self, index: int) -> set[str]:
+        """The Requirements whose rule marks a claim as decided by question ``index``."""
+        return {r.id for r in self.requirement if f"Q{index}" in decided_in(r.rule)}
 
     def replace(
         self,

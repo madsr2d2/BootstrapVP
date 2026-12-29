@@ -53,6 +53,7 @@ from bvp.mining.requirements import (
     describe,
     read_requirements,
     cites_in,
+    decided_in,
     requirements_lock,
     write_requirements,
     _derived,
@@ -240,6 +241,17 @@ def _keep_marks(before: list[Requirement], after: dict[str, object], patch: dict
         raise ValueError("Give the merged 'rule', with the citations of both in it.")
 
 
+def _link(req_file: RequirementsFile, before: set[str], requirement: Requirement) -> list[str]:
+    """Have the questions follow what the edited rule marks as decided; ``before`` is what it marked."""
+    now = set(decided_in(requirement.rule))
+    for name in now - before:
+        _question_at(req_file, int(name[1:])).follow([requirement.id])
+    for name in (lost := sorted(before - now)):
+        question = _question_at(req_file, int(name[1:]))
+        question.updated = [i for i in question.updated if i != requirement.id]
+    return [f"{requirement.id} no longer rests on {name}: its rule has lost [decided {name}]" for name in lost]
+
+
 def update_requirement(
     req_path: Path,
     req_id: str,
@@ -321,6 +333,7 @@ def update_requirement(
         )
         _must_change(for_question, existing, updated)
         req_file.requirement[idx] = updated
+        warnings += _link(req_file, set(decided_in(existing.rule)), updated)
         _follows(req_file, for_question, [req_id])
         _commit_requirements(req_path, req_file)
         return updated, warnings
@@ -354,6 +367,7 @@ def add_requirement(
             **gr.requirement.model_dump(),
         )
         req_file.requirement.append(added)
+        _link(req_file, set(), added)
         _follows(req_file, for_question, [temp_id])
         renamed = _commit_requirements(req_path, req_file, clause_of=_clause_of(citable), renumber=True)
         final_id = renamed.get(temp_id, temp_id)
@@ -424,6 +438,7 @@ def merge_requirements(
         ]
         into = {r.id: r.id for r in req_file.requirement} | dict.fromkeys(unique_drops, keep_id)
         req_file.rename_in_questions(into)
+        warnings += _link(req_file, {n for i in (keep_id, *unique_drops) for n in decided_in(by_id[i].rule)}, merged)
         for question in req_file.question:
             question.reopen({keep_id})
         _follows(req_file, for_question, [keep_id])
@@ -532,6 +547,8 @@ def update_question(
             kept.give(answer)
         if bare := [i for i, why in (not_affected or {}).items() if not why.strip()]:
             raise ValueError(f"Say why the answer does not affect {bare[0]}.")
+        if linked := sorted(req_file.linked(req_file.question.index(kept) + 1) & set(not_affected or {})):
+            raise ValueError(f"The rule of {linked[0]} marks a claim as decided by this question: edit the rule first.")
         terms = [" ".join(term.split()) for term in search or []]
         if any(len(term) < 3 for term in terms):
             raise ValueError("Search for terms of at least 3 characters.")
@@ -574,7 +591,7 @@ def set_question(
         if data is None:
             if old is None:
                 raise ValueError("Say which one to remove with --index (1-based).")
-            req_file.question = [q for q in req_file.question if q is not old]
+            req_file.keep_questions([q for q in req_file.question if q is not old])
             _commit_requirements(req_path, req_file)
             return old
         fields = {"question", "context", "answer", "alternative", "requirements", "from"}
@@ -594,6 +611,8 @@ def set_question(
             )
         except ValidationError as error:
             raise ValueError(f"Invalid question: {describe(error)}") from error
+        if index and (linked := sorted(req_file.linked(index) - set(new.updated))):
+            raise ValueError(f"The rule of {linked[0]} marks a claim as decided by this question: edit the rule first.")
         if new.answer and not (new.alternative.strip() and new.context.strip() and new.updated):
             raise ValueError("An answer needs an alternative, the reason in 'context', and the 'requirements' written by it.")
         citable = _load_citable(req_file, chunks_dir, conversion_dir)

@@ -107,17 +107,30 @@ def test_a_requirement_without_a_field_is_refused_and_named_in_the_report(drafti
 
 
 def test_a_repair_removes_merges_and_links(drafting):
-    told = {"assumption": "Locked means bolted.", "alternative": "Shut.", "why": "Policy [p1-3].", "requirements": ["R2"]}
+    told = {"assumption": "Locked means bolted.", "alternative": "Shut.", "why": "Policy [p1-3]."}
     found = faithful("R1") | {"uncited": [{"lines": "p2-2", "text": "is lit", "fix": "Say it."}]}
-    merged = says("p1-2:3", id="R1")
-    new = told | {"assumption": "Lit means above 5 lux.", "requirements": ["R1", "R2"]}
+    merged = says("p1-2:3", id="R1") | {"rule": "It closes [p1-2:3]. Lit is lit [decided A2]."}
+    locked = LOCK | {"rule": "It locks [p1-3]. Bolted [decided A1]."}
+    new = told | {"id": "A2", "assumption": "Lit means above 5 lux."}
     done = drafting.run(
-        GOOD | {"assumptions": [told]}, found, repair(merged, removed=["R2"], assumptions=[new]), faithful("R1")
+        GOOD | {"requirements": [CLOSE, locked], "assumptions": [told]}, found, repair(merged, removed=["R2"], removed_assumptions=["A1"], assumptions=[new]), faithful("R1")
     )
     assert done.returncode == 0, done.stderr
     answer = drafting.answer()
     assert [r["id"] for r in answer["requirements"]] == ["R1"]
-    assert [(a["id"], a["requirements"]) for a in answer["assumptions"]] == [("A1", []), ("A2", ["R1"])]
+    assert [(a["id"], a["requirements"]) for a in answer["assumptions"]] == [("A2", ["R1"])]
+    assert "The next free ID is A2." in drafting.text(3)
+
+
+def test_a_decision_no_rule_marks_is_found_and_so_is_a_mark_of_none(drafting):
+    told = {"assumption": "Shut means bolted.", "alternative": "Closed.", "why": "Open [p1-2]."}
+    stray = CLOSE | {"rule": "It closes [p1-2]. Bolted [decided A7]."}
+    right = stray | {"id": "R1", "rule": "It closes [p1-2]. Bolted [decided A1]."}
+    done = drafting.run(GOOD | {"requirements": [stray, LOCK], "assumptions": [told]}, faithful("R1", "R2"), repair(right), faithful("R1"))
+    assert "There is no assumption A7." in drafting.text(3) and "No rule holds [decided A1]." in drafting.text(3)
+    assert "0 findings left by code" in done.stdout, done.stderr
+    file = read_requirements(drafting.requirements)
+    assert file.question[0].updated == ["R1"] and file.requirement[0].rule == "It closes [p1-2]. Bolted [decided Q1]."
 
 
 def test_a_part_of_a_rule_that_cites_nothing_is_found(drafting):
@@ -134,9 +147,10 @@ def test_a_part_of_a_rule_that_cites_nothing_is_found(drafting):
 
 
 def test_an_assumption_that_cites_nothing_is_found(drafting):
-    bare = {"assumption": "Red is pure red.", "alternative": "Any red.", "why": "Policy.", "requirements": ["R2"], "from": ["p2-1"]}
+    bare = {"assumption": "Red is pure red.", "alternative": "Any red.", "why": "Policy.", "from": ["p2-1"]}
+    locked = LOCK | {"rule": "It locks [p1-3]. Pure red [decided A1]."}
     done = drafting.run(
-        GOOD | {"assumptions": [bare]}, faithful("R1", "R2"), repair(assumptions=[bare | {"id": "A1", "why": "Open [p2-1]."}]), faithful("R2")
+        GOOD | {"requirements": [CLOSE, locked], "assumptions": [bare]}, faithful("R1", "R2"), repair(assumptions=[bare | {"id": "A1", "why": "Open [p2-1]."}]), faithful("R2")
     )
     assert '"id": "A1", "kind": "unsourced"' in drafting.text(3)
     assert "0 findings left by code" in done.stdout, done.stderr
@@ -241,9 +255,9 @@ def test_the_set_is_written_to_be_reviewed_in_printed_order(drafting):
     assumed = {"question": "Which red counts?", "assumption": "Red is pure red.", "alternative": "Any red.", "why": "No colour is given [p2-1]."}
     done = drafting.run(
         GOOD | {
-            "requirements": [LOCK, CLOSE],
+            "requirements": [LOCK, CLOSE | {"rule": "It closes [p1-2]. Pure red [decided A1]."}],
             "permissions": [RED | {"requirements": ["R1"]}],
-            "assumptions": [assumed | {"requirements": ["R2"]}, assumed | {"assumption": "It glows.", "requirements": []}],
+            "assumptions": [assumed, assumed | {"assumption": "It glows."}],
             "questions": [{"question": "Which lamp?", "context": "Two are drawn [p2-1, p2-9]."}],
             "uncited": [{"lines": "p2-2", "why": "an overview"}],
         },
@@ -258,6 +272,7 @@ def test_the_set_is_written_to_be_reviewed_in_printed_order(drafting):
     assert [(q.answer, q.updated) for q in file.question] == [("", []), ("Red is pure red.", ["R1"]), ("", [])]
     assert [q.cites for q in file.question] == [["p2-1"]] * 3
     assert file.question[1].question == "Which red counts?"
+    assert file.requirement[0].rule.endswith("Pure red [decided Q2].")  # after the open question
     assert file.question[0].context == "Two are drawn [p2-1]."  # there is no p2-9
     assert file.uncited[0].sentence == "p2-2"
     assert file.source and file.source.pages == [1, 2]

@@ -11,7 +11,6 @@ Everything written is licensed text and stays local (ADR 0001); only counts are 
 from __future__ import annotations
 
 import argparse
-import itertools
 import json
 import re
 from collections.abc import Iterable
@@ -37,6 +36,7 @@ from bvp.derive.steps import (
 from bvp.lines import Lines, cited, source_of
 from bvp.mining.requirements import (
     CITE_MARK,
+    DECIDED_MARK,
     DerivedAssumption,
     DerivedRequirement,
     KeptQuestion,
@@ -47,7 +47,9 @@ from bvp.mining.requirements import (
     RequirementsFile,
     Source,
     cites_in,
+    decided_in,
     mark_each,
+    rename_decided,
     requirements_lock,
     write_requirements,
 )
@@ -97,11 +99,12 @@ class Draft:
         asked = f"# In scope\n\n{self.scope}\n\n{self.text(self.pages)}"
         reply = self.ask("derive", asked, self.pages, needs="requirements")
         self.answer = {name: reply.get(name) or [] for name in _LISTS}
-        for number, requirement in enumerate(self.answer["requirements"], start=1):
-            requirement["id"] = f"R{number}"
+        for name, letter in (("requirements", "R"), ("assumptions", "A")):
+            for number, item in enumerate(self.answer[name], start=1):
+                item["id"] = f"{letter}{number}"
         for name in _CITING:
             _cite_in_text(name, self.answer[name])
-        self.number_assumptions()
+        self.link()
         self.unchecked = {r["id"] for r in self.answer["requirements"]}
         for turn in range(ROUNDS):
             self.open = self.compare(everything=turn == 0)
@@ -141,18 +144,23 @@ class Draft:
             except ValidationError as error:
                 wrong = "; ".join(f"{'.'.join(map(str, e['loc']))}: {e['msg']}" for e in error.errors())
                 found.append({"id": requirement["id"], "kind": "refused", "fix": wrong})
-            for part in _uncited_parts(str(requirement.get("rule", ""))):
+            rule_text = str(requirement.get("rule", ""))
+            for part in _uncited_parts(rule_text) or ([] if cites_in(rule_text) else ["the whole rule"]):
                 found.append({"id": requirement["id"], "kind": "unsourced", "fix": f"No citation stands in: {part}"})
+            for unknown in set(decided_in(rule_text)) - {a["id"] for a in self.answer["assumptions"]}:
+                found.append({"id": requirement["id"], "kind": "unlinked", "fix": f"There is no assumption {unknown}."})
         for assumption in self.answer["assumptions"]:
             if not _citations("assumptions", assumption):
                 found.append({"id": assumption["id"], "kind": "unsourced", "fix": "No citation stands in its `why`."})
+            if not assumption["requirements"]:
+                found.append({"id": assumption["id"], "kind": "unlinked", "fix": f"No rule holds [decided {assumption['id']}]."})
         accounted: set[str] = set()
         for name in _LISTS:
             for item in self.answer[name]:
                 for citation in _citations(name, item):
                     lines = cited(citation)
                     if lines and all(i in self.lines for i in lines):
-                        if name in ("requirements", "permissions", "uncited"):
+                        if name in ("requirements", "permissions", "uncited") or name == "assumptions" and item["requirements"]:
                             accounted |= set(lines)
                     else:
                         about = item.get("id") or f"in {name}"
@@ -190,7 +198,7 @@ class Draft:
 
     def rules(self, but: set[str]) -> list[str]:
         others = [r for r in self.answer["requirements"] if r["id"] not in but]
-        return [CITE_MARK.sub("", rule(r["id"], r)) for r in others if {"name", "strength", "rule"} <= set(r)]
+        return [DECIDED_MARK.sub("", CITE_MARK.sub("", rule(r["id"], r))) for r in others if {"name", "strength", "rule"} <= set(r)]
 
     # -- Repair ------------------------------------------------------------------------------
 
@@ -211,7 +219,7 @@ class Draft:
             "# Requirements", *map(as_json, wrong),
             "# The other Requirements", *self.rules(but=about),
             "# Permissions", *map(as_json, self.answer["permissions"]),
-            "# Assumptions", *map(as_json, assumed),
+            "# Assumptions", *map(as_json, assumed), f"The next free ID is {self.free_id()}.",
             "# Findings", *map(as_json, findings),
         ]  # fmt: skip
         reply = self.ask("repair", "\n\n".join(asked), pages, needs="changed")
@@ -227,8 +235,8 @@ class Draft:
         gone = set(reply.get("removed") or []) - set(changed)
         assumed = {a["id"]: a for a in self.answer["assumptions"]}
         for item in reply.get("assumptions") or []:
-            assumed[item.get("id") or f"new {len(assumed)}"] = item
-            self.unchecked |= set(item.get("requirements", []))
+            item.setdefault("id", self.free_id())
+            assumed[item["id"]] = item
         dropped = set(reply.get("removed_assumptions") or [])
         requirements = {r["id"]: r for r in self.answer["requirements"]} | changed
         self.answer |= {
@@ -239,18 +247,23 @@ class Draft:
             "questions": self.answer["questions"] + (reply.get("new_questions") or []),
         }
         left = set(requirements) - gone
-        for item in [*self.answer["assumptions"], *self.answer["permissions"]]:
+        for item in self.answer["permissions"]:
             item["requirements"] = [i for i in item.get("requirements", []) if i in left]
-        self.number_assumptions()
+        self.link()
+        for item in reply.get("assumptions") or []:
+            self.unchecked |= set(item["requirements"])
         self.unchecked = (self.unchecked | set(changed)) & left
 
-    def number_assumptions(self) -> None:
-        """Give each Assumption an ID of its own, for a repair to name."""
-        taken = {a.get("id") for a in self.answer["assumptions"]}
-        free = (name for n in itertools.count(1) if (name := f"A{n}") not in taken)
+    def link(self) -> None:
+        """Note on each assumption the Requirements whose rule marks a claim as decided by it."""
         for assumption in self.answer["assumptions"]:
-            if not assumption.get("id"):
-                assumption["id"] = next(free)
+            assumption["requirements"] = [
+                r["id"] for r in self.answer["requirements"] if assumption["id"] in decided_in(str(r.get("rule", "")))
+            ]
+
+    def free_id(self) -> str:
+        """For a new assumption."""
+        return f"A{max((int(a['id'][1:]) for a in self.answer['assumptions']), default=0) + 1}"
 
     # -- What is left ------------------------------------------------------------------------
 
@@ -310,7 +323,7 @@ def _uncited_parts(rule: str) -> list[str]:
             parts[-1] += "\n" + block
         else:
             parts.append(block.strip())
-    return [" ".join(part.split())[:80] for part in parts if not CITE_MARK.search(part)]
+    return [" ".join(part.split())[:80] for part in parts if not CITE_MARK.search(part) and not DECIDED_MARK.search(part)]
 
 
 def to_review(answer: dict, source: Source) -> tuple[RequirementsFile, list[str], dict[str, str]]:
@@ -337,6 +350,8 @@ def to_review(answer: dict, source: Source) -> tuple[RequirementsFile, list[str]
         ids[item["id"]] = f"R{len(ids) + 1}"
         file.requirement.append(Requirement(id=ids[item["id"]], pages=made.pages, **made.requirement.model_dump()))
 
+    decided: dict[str, str] = {}
+
     def keep(what: str, item: dict) -> None:
         if what == "uncited":
             file.uncited.append(KeptUncited(sentence=item["lines"], why=item["why"]))
@@ -348,6 +363,7 @@ def to_review(answer: dict, source: Source) -> tuple[RequirementsFile, list[str]
         elif what == "questions":
             file.question.append(KeptQuestion(**OpenQuestion.model_validate(item).model_dump()))
         elif named:
+            decided[item["id"]] = f"Q{len(file.question) + 1}"
             file.question.append(KeptQuestion.decide(DerivedAssumption.model_validate(item), named))
         else:
             made = DerivedAssumption.model_validate(item)
@@ -362,6 +378,8 @@ def to_review(answer: dict, source: Source) -> tuple[RequirementsFile, list[str]
                 keep(what, item)
             except (KeyError, ValidationError) as error:
                 left_out.append(f"in {what}: {error}")
+    for requirement in file.requirement:
+        requirement.rule = rename_decided(requirement.rule, decided)
     renamed = file._number_in_order(lambda _: None)
     return file, left_out, {old: renamed[new] for old, new in ids.items()}
 

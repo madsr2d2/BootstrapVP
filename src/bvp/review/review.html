@@ -172,6 +172,8 @@
   .tools .verify { background: var(--ok); color: #fff; border-color: var(--ok); font-weight: 600; }
   .cite-no { font: 600 11px/1 system-ui, sans-serif; vertical-align: super; padding: 3px 5px; margin: -3px -4px -3px -3px; border: 0; border-radius: 4px; background: none; color: var(--edit); cursor: pointer; }
   .cite-no:hover { background: #ddf4ff; }
+  .cite-no.decided { color: var(--warn); }
+  .cite-no.accepted { color: var(--ok); }
   .cite-no.active { background: var(--edit); color: #fff; margin: -3px 0 -3px 1px; }
   @media (max-width: 1099px) {  /* the page stays in sight below the rule */
     .sides.cited-in-text { display: block; }
@@ -942,8 +944,19 @@ function stepPage(to) {
 
 // "[p12-7:9]" in a rule becomes a small number to click, counted as they are read.
 const CITE_MARK = /\s*\[(p\d+-\d+(?::\d+)?)\]/g;
+const QUESTION_MARK = /\s*\[decided Q(\d+)\]/g;
 const citesLines = (card) => (card.citations || []).length > 0 && card.citations.every((c) => c.kind === "lines");
 // What the text does not cite beside a claim follows at its end. perm: which permission of the card it is.
+// A claim the text leaves open links to the question that decided it, not to lines that do not say it.
+function decidedTextHtml(text, citations, questions) {
+  const marked = [...text.matchAll(QUESTION_MARK)].map((m) => m[1]);
+  const rest = questions.filter((q) => !marked.includes(String(q.index))).map((q) => ` [decided Q${q.index}]`).join("");
+  return citedTextHtml(text + (rest && /\|\s*$/.test(text) ? "\n\n" : "") + rest, citations).replace(QUESTION_MARK, (mark, n) => {
+    const q = questions.find((q) => String(q.index) === n);
+    return q ? `<button type="button" class="cite-no decided ${q.accepted ? "accepted" : ""}" data-question="${n}" title="Decided: ${escapeHtml(q.question)}">Q${n}</button>` : "";
+  });
+}
+
 function citedTextHtml(text, citations, perm = -1, first = 1) {
   const cited = [...String(text).matchAll(CITE_MARK)].map((m) => m[1]);
   const rest = citations.filter((c) => c.kind === "lines" && !cited.includes(c.id)).map((c) => ` [${c.id}]`).join("");
@@ -1317,15 +1330,8 @@ const REQUIREMENTS = {
     const reqRows = [
       row("Description", `<strong>${escapeHtml(card.name)}</strong>`),
       row("Status", statusHtml),
-      row("Statement", citedTextHtml(card.rule, card.citations)),
+      row("Statement", decidedTextHtml(card.rule, card.citations, card.questions || [])),
     ];
-    if ((card.questions || []).length) reqRows.push(row("Rests on", `<div class="cite-list">${card.questions.map((q) => {
-      const [pill, word] = q.accepted ? ["verified", "accepted"] : q.outcome === "open" && q.answer ? ["wrong", "not updated yet"] : ["unreviewed", q.answer ? "to accept" : "open"];
-      return `<button type="button" class="cite-item ${q.accepted ? "" : "unverified"}" data-question="${q.index}" title="Open this question">
-        <div class="cite-head">Q${q.index} · ${escapeHtml(q.question)}<span class="pill ${pill}">${word}</span></div>
-        ${q.answer ? `<div class="cite-text">${escapeHtml(q.answer)}</div>` : ""}
-      </button>`;
-    }).join("")}</div>`));
     if (card.permissions.length) {
       let first = card.citations.length + 1;
       const permsHtml = `<ul class="perm-list">${card.permissions.map((p, pi) => {

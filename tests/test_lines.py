@@ -20,6 +20,7 @@ from bvp.review.update import (
     delete_requirement,
     merge_requirements,
     set_question,
+    update_question,
     update_requirement,
 )
 
@@ -88,6 +89,28 @@ def test_a_question_cites_in_its_context(path):
     for data, why in (({"context": "Red."}, "lost its citations"), ({"from": ["p1-2"]}, "change it there")):
         with pytest.raises(ValueError, match=why):
             set_question(path, index=1, data=dict(data))
+
+
+def test_the_marks_in_the_rules_say_what_rests_on_a_question(path):
+    def answered(name):
+        return {"question": f"{name}?", "answer": name, "alternative": "Not.", "context": "Open [p2-1].", "requirements": ["R1"]}
+
+    for name in ("First", "Second"):
+        set_question(path, data=answered(name))
+    update_requirement(path, "R2", patch={"rule": "It locks [p1-3]. So it is [decided Q2]."})
+    file = read_requirements(path)
+    assert [q.updated for q in file.question] == [["R1"], ["R1", "R2"]]
+    with pytest.raises(ValueError, match="edit the rule first"):
+        update_question(path, index=2, not_affected={"R2": "It is not."})
+    with pytest.raises(ValueError, match="edit the rule first"):
+        set_question(path, index=2, data={"requirements": ["R1"]})
+    with pytest.raises(ValueError, match="out of range"):
+        update_requirement(path, "R1", patch={"rule": "It closes [p1-2]. So it is [decided Q9]."})
+    set_question(path, index=1)  # removes it, and the other is now the first
+    assert read_requirements(path).requirement[1].rule == "It locks [p1-3]. So it is [decided Q1]."
+    _, warnings = update_requirement(path, "R2", patch={"rule": "It locks [p1-3]."})
+    assert "R2 no longer rests on Q1" in warnings[0]
+    assert read_requirements(path).question[0].updated == ["R1"]
 
 
 def test_requirements_are_added_merged_rejected_and_deleted(path):

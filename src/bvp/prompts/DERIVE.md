@@ -63,12 +63,12 @@ Settle the Requirement set in your thinking before writing the JSON:
 
 Where the text does not settle a point, decide, write the Requirement by your decision, and record it in `assumptions` (see Shared rules). Typical cases: the event or time a rule is judged at is not defined; it is unclear whether something is optional; the reaction to illegal input or configuration is not given; a rule covers one case and the text is silent on the case beside it; two passages conflict and neither is the more specific. Writing that a case has no limit, or leaving it out of the rule, is a decision too.
 
-- **One decision per assumption**, linked to every Requirement that rests on it. The same decision for several Requirements is one assumption, not several.
+- **One decision per assumption**, marked in the rule of every Requirement that rests on it. The same decision for several Requirements is one assumption, not several.
 - `question`: the open point as one short question that both readings answer, such as "When does the door count as closed?". Never ask whether your reading is right, and do not hint at the answer. `assumption`: the reading as a statement the checker can be built from, in one or two sentences. `alternative`: the best other reading, stated just as concretely, not "the text could be read otherwise". `why`: what in the text or which project policy decides it, in one to three sentences, each citing the text it speaks of: the text that leaves the point open and the text on both sides of the decision.
-- If your reading leaves nothing to check, link the Requirement whose checker a reader would expect to check it.
+- If your reading leaves nothing to check, say so in the rule of the Requirement whose checker a reader would expect to check it, and mark it there.
 - An ordinary reading of clear text is no assumption, and neither is how two passages fit together when one of them settles it. If your `why` would only point to the passage that decides, leave the assumption out and cite that passage in the Requirement.
 
-For the door: the text says it closes "within 5 s of a request" and does not say what counts as closed. Question: "When does the door count as closed?" Assumption: "The door counts as closed when the position sensor reports closed." Alternative: "It counts as closed when the lock engages." No assumption: one Clause says every door closes on request, another that a fire door stays open during an alarm. The second limits the first, so the rule has that condition and cites both.
+For the door: the text says it closes "within 5 s of a request" and does not say what counts as closed. Question: "When does the door count as closed?" Assumption: "The door counts as closed when the position sensor reports closed." Alternative: "It counts as closed when the lock engages." The rule: "The door closes within 5 s of a request [p12-7:8]. It counts as closed when the position sensor reports closed [decided A1]." No assumption: one Clause says every door closes on request, another that a fire door stays open during an alarm. The second limits the first, so the rule has that condition and cites both.
 
 ## Open questions
 
@@ -79,16 +79,16 @@ Do not ask what a design supports, which limits it chose, how it is configured, 
 - **One decision per question**, with every sentence that raises it cited in `context`. Ask for the decision needed, never only observe that something is missing.
 - `question`: one short question naming the decision and its options (e.g. *"Which edition of the fire code sets the closing force: the national or the regional one?"*). `context`: 1–2 plain sentences.
 
-**Write assumptions and questions for a human engineer:** outside the brackets of a citation, do **not** put line IDs in their text, and never Requirement IDs — those go in `requirements`. Refer to Clauses, Tables, and Figures by readable name (e.g. "Clause 4.2 vs Figure 3").
+**Write assumptions and questions for a human engineer:** outside the brackets of a citation, do **not** put line IDs in their text, and never Requirement IDs. Refer to Clauses, Tables, and Figures by readable name (e.g. "Clause 4.2 vs Figure 3").
 
 ## Answer
 
 Only this JSON, in this order:
 
-Requirements count from R1, in the order of the list.
+Requirements count from R1 and assumptions from A1, each in the order of its list.
 
-{"requirements": [{"name": "...", "rule": "... [p12-3:5], ... [p14-20].", "strength": "...", "monitor": ["..."], "white_box_signals": ["..."], "trigger": "...", "coverage": ["..."]}],
+{"requirements": [{"name": "...", "rule": "... [p12-3:5], ... [p14-20]. ... [decided A1].", "strength": "...", "monitor": ["..."], "white_box_signals": ["..."], "trigger": "...", "coverage": ["..."]}],
  "permissions": [{"permission": "...", "applies_to": "...", "requirements": ["R2"], "from": ["p12-9"]}],
- "assumptions": [{"question": "...", "assumption": "...", "alternative": "...", "why": "... [p12-3], ... [p13-8:9].", "requirements": ["R1"]}],
+ "assumptions": [{"question": "...", "assumption": "...", "alternative": "...", "why": "... [p12-3], ... [p13-8:9]."}],
  "uncited": [{"lines": "p12-20:21", "why": "..."}],
  "questions": [{"question": "...", "context": "... [p12-6]."}]}
