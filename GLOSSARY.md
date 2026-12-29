@@ -1,6 +1,6 @@
-# Verification Traceability
+# BootstrapVP
 
-An open-source pipeline that turns protocol specifications into traceable, provably-checked requirements for cocotb / PyUVM testbenches of VHDL designs.
+The terms of BootstrapVP (`bvp`), which turns technical Specifications into reviewed Requirements that cite the lines they rest on, for testbenches in any language or framework.
 
 ## Specification structure
 

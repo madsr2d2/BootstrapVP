@@ -20,9 +20,9 @@ Verification teams today face three incomplete options:
 | **Git-native requirements tools** | StrictDoc, Doorstop, TRLC, Sphinx-Needs, OpenFastTrace | Clean text formats, Git diffs, CI traceability | Zero PDF extraction; zero semantic auditing of whether a tagged checker actually enforces the spec. |
 | **Generic PDF → LLM wrappers** | Chat-with-PDF / ad-hoc prompts | Fast initial demo | Silently drops table cells, mangles subscripts/formulas, hallucinates quotes, and produces 1,000+ unusable sentence fragments with no audit trail. |
 
-**Our wedge:** Combine **citations that code checks** (every claim names printed lines of the PDF, and every line that may bind is cited or explained) with **checker-sized LLM synthesis** (plan before writing, a fresh-context Comparison and repair, `signals`/`check`/`coverage` for each checker) and a **human review beside the highlighted PDF**, in a **Git-native, harness-agnostic** workflow.
+**Our wedge:** Combine **citations that code checks** (rules name the printed lines of the PDF they rest on, and every line that may bind is cited or explained) with **checker-sized LLM synthesis** (plan before writing, a fresh-context Comparison and repair, `signals`/`check`/`coverage` for each checker) and a **human review beside the highlighted PDF**, in a **plain-text, harness-agnostic** workflow.
 
-The *"bootstrap"* framing is intentional and honest: senior DV engineers rightly distrust claims of fully autonomous AI verification. Bootstrapping 85–90% of a traceable, checker-sized verification plan in an hour — with visual PDF-linked review where the engineer stays in charge — is immediately credible and saves weeks of manual work.
+The *"bootstrap"* framing is intentional and honest: senior DV engineers rightly distrust claims of fully autonomous AI verification. A traceable, checker-sized first draft in minutes (10½ for Wishbone B4), which the engineer then reviews beside the PDF, is a claim they can check for themselves. How complete that draft is has not been measured yet (section 6).
 
 ---
 
@@ -52,7 +52,7 @@ The *"bootstrap"* framing is intentional and honest: senior DV engineers rightly
    `bvp draft`, the one command that calls a model, accepts `--harness` (`claude`, `agy`, `gemini`, `opencode`, or any custom command speaking JSON over stdin/stdout), `--model`, and `--step-model STEP=MODEL`.
 
 7. **Local-first privacy ([ADR 0001](adr/0001-licensed-specifications-stay-local.md)).**
-   Licensed PDFs and everything derived from them stay in gitignored paths (`bvp/local/`, `bvp/out/` via `bvp/.gitignore`, or `specs/local/`, `out/` here). The review page has no login and listens on all addresses by default: what can reach its port is up to the network. It answers only to IP addresses, `localhost`, `BootstrapVP` and the name given with `--host`, so that no other web site can read it through the browser. All public demos, test fixtures, and examples use public-domain or open standards.
+   Licensed PDFs and everything derived from them stay in gitignored paths (`bvp/local/`, `bvp/out/` via `bvp/.gitignore`, or `specs/local/`, `out/` here). The review page has no login and listens on all addresses by default: what can reach its port is up to the network. It answers only to IP addresses, `localhost`, its own name (`bootstrapvp.localhost`, or `bootstrapvp` on a network that knows it) and the name given with `--host`, so that no other web site can read it through the browser. All public demos, test fixtures, and examples use public-domain or open standards.
 
 ---
 
@@ -60,7 +60,7 @@ The *"bootstrap"* framing is intentional and honest: senior DV engineers rightly
 
 - **Not a "zero-human" autonomous verifier** — human visual sign-off on every Requirement is a feature, not a temporary crutch.
 - **Not a manual requirements editor** — the browser UI is intentionally a review and sign-off lens, not a form editor; edits flow through human/agent collaboration and the guarded CLI so citation grounding, PDF page numbers, and frozen IDs never silently drift.
-- **Not a hosted SaaS or ALM database** — `requirements.toml` stays plain text in Git; teams needing enterprise ALM export to StrictDoc/ReqIF ([#28](https://github.com/madsr2d2/BootstrapVP/issues/28)).
+- **Not a hosted SaaS or ALM database** — `requirements.toml` stays a plain text file, which can be committed where the Specification's licence allows it. Teams that need an ALM get an export to StrictDoc/ReqIF, not built yet ([#28](https://github.com/madsr2d2/BootstrapVP/issues/28)).
 - **Not an LLM SDK/API wrapper** — rely on the agent harnesses engineers already authenticate and work in.
 
 ---
@@ -71,7 +71,7 @@ The *"bootstrap"* framing is intentional and honest: senior DV engineers rightly
 
 | Specification | Measured Result |
 | :--- | :--- |
-| **Wishbone B4** *(public domain, 66 pages read)* | **44** Requirements and **21** answered Questions in 5 model calls, **698,200** tokens. |
+| **Wishbone B4** *(public domain, 66 pages read)* | **44** Requirements and **21** answered Questions in 5 model calls, **698,200** tokens and 10½ minutes. |
 | **ISO 11898-1 (CAN XL)** *(local, 72 pages read)* | **88 to 91** Requirements and **9 to 11** answered Questions in 5 model calls, **793,068 to 831,973** tokens, over three drafts. |
 
 **The earlier pipeline** (git tag `old-pipeline`). These were not measured again on the present path, so do not quote them for it:

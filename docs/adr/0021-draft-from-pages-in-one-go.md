@@ -26,6 +26,6 @@ The ISO runs did not have the same scope, so the table does not show how much is
 
 ## Consequences
 
-- ADRs 0005 to 0012 and 0014 to 0019 describe parts that are gone, and 0013 and 0020 are changed in part. Each says so at its top.
+- ADRs 0005 to 0012 and 0014 to 0019 describe parts that are gone, and 0013 and 0020 are changed in part. Each says so at its top. ADRs 0002 and 0003 were superseded before, by ADR 0018.
 - A Specification must fit in one request, images included (22 MB). A longer one is drafted in parts by `--pages`, and nothing joins the parts.
 - A PDF without a text layer is refused. It needs text recognition first.

@@ -54,7 +54,7 @@ bvp review update freeze
 bvp status
 ```
 
-About 65 dense pages take 700,000 tokens. Before each call, `bvp draft` stops if the call might go over the cap. Every reply is kept, so the same command with a higher cap goes on from there.
+About 65 dense pages take 700,000 tokens; the 66 pages of Wishbone B4 took 10½ minutes. Before each call, `bvp draft` stops if the call might go over the cap. Every reply is kept, so the same command with a higher cap goes on from there. If it had already written Requirements to review, give that second run another `--requirements`, as it never overwrites a file.
 
 ---
 
@@ -75,6 +75,8 @@ Everything is kept in a visible `bvp/` folder:
 | :--- | :--- |
 | `bvp/local/requirements.toml` | The Requirements, the questions and their review |
 | `bvp/out/draft/` | The model's replies, and `report.md` with what the checks left open |
+
+Git ignores both. `BVP_WORKSPACE` names another folder than `bvp/`, and `--requirements` another file, for example one to commit when the standard's licence allows it.
 
 ---
 
