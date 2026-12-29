@@ -3,6 +3,9 @@ name = "bootstrap-vp"
 version = "0.1.0"
 description = "Bootstrap audited Verification Plans from technical specification PDFs"
 authors = [{ name = "madsr2d2" }]
+license = "MIT"
+license-files = ["LICENSE"]
+readme = "README.md"
 requires-python = ">=3.12,<3.13"
 dependencies = [
     "pydantic>=2.7",

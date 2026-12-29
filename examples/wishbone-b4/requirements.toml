@@ -1,0 +1,1336 @@
+# Requirements, written by bvp. Review them with `bvp review`; comments are not kept.
+# Until frozen is true, the IDs are numbered anew in printed order when one is added or removed.
+frozen = false
+last_number = 44  # the highest ever given out: never lower it
+
+[source]
+pdf = "wbspec_b4.pdf"
+sha256 = "d712d61fe7f363b671e6b821b7b0259f43ec0b4ce8f3b2072172b2878f347a5a"
+pages = [12, 13, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85, 86, 87, 88]
+
+[[requirement]]
+id = "R1"
+name = "WISHBONE DATASHEET content"
+strength = "SHALL"
+rule = """
+Each WISHBONE compatible IP core includes a WISHBONE DATASHEET as part of its documentation [p25-15:16]. For MASTER and SLAVE interfaces it states every item below that applies [p25-18:19].
+
+| Item | Content |
+|---|---|
+| Revision | Revision level of the WISHBONE specification designed to [p25-20] |
+| Interface type | MASTER or SLAVE [p25-21] |
+| Signal names | The names defined for the interface; a name that differs from the specification is cross-referenced to the specification's name [p25-22:24] |
+| ERR_I, if supported by a MASTER | How the MASTER reacts to it [p25-25:26] |
+| ERR_O, if supported by a SLAVE | Conditions under which it is generated [p25-26:28] |
+| RTY_I, if supported by a MASTER | How the MASTER reacts to it [p25-29:30] |
+| RTY_O, if supported by a SLAVE | Conditions under which it is generated [p25-30:32] |
+| Tag signals, if supported | Name, TAG TYPE and operation of each tag [p25-33:34] [p38-14:15], for data tags [p27-47:48] [p28-8:9], address tags [p29-13:14] [p30-30:31] and cycle tags [p29-21:22] [p30-38:39]. Every user defined tag is assigned a TAG TYPE [p38-32] from Table 3-1: TGA_O/TGA_I, TGD_I, TGD_O or TGC_O/TGC_I [p38-11:13] [p38-16:22] |
+| Port size | 8-bit, 16-bit, 32-bit or 64-bit [p25-35:36] |
+| Port granularity | 8-bit, 16-bit, 32-bit or 64-bit [p25-37:38] |
+| Maximum operand size | 8-bit, 16-bit, 32-bit or 64-bit; if unknown, the same as the granularity [p25-39:42] |
+| Data transfer ordering | BIG ENDIAN or LITTLE ENDIAN [p25-43:44]; BIG/LITTLE ENDIAN when port size equals granularity [p25-44] [p26-2:3] |
+| Sequence of data transfer | The sequence, or UNDEFINED if not known [p26-5:7] |
+| CLK_I constraints | Whether there are any, including clock frequency, application specific timing, gated clocks or variable clock generators [p26-8:11] |"""
+signals = ["WISHBONE DATASHEET", "interface port list"]
+check = "on review of the IP core documentation, a WISHBONE DATASHEET is present and every applicable item is stated with an allowed value"
+coverage = ["interface type (MASTER, SLAVE)", "signal names (as specified, different)", "optional ERR signal (supported, not supported)", "optional RTY signal (supported, not supported)", "tags (none, address, data input, data output, cycle)", "port size versus granularity (equal, larger)", "maximum operand size (known, unknown)", "transfer sequence (known, unknown)", "CLK_I constraints (none, present)"]
+from = ["p25-15:16", "p25-18:19", "p25-20", "p25-21", "p25-22:24", "p25-25:26", "p25-26:28", "p25-29:30", "p25-30:32", "p25-33:34", "p38-14:15", "p27-47:48", "p28-8:9", "p29-13:14", "p30-30:31", "p29-21:22", "p30-38:39", "p38-32", "p38-11:13", "p38-16:22", "p25-35:36", "p25-37:38", "p25-39:42", "p25-43:44", "p25-44", "p26-2:3", "p26-5:7", "p26-8:11"]
+pages = [25, 26, 27, 28, 29, 30, 38]
+status = "needs_review"
+rejection_reason = ""
+scope = "in_scope"
+scope_reason = ""
+
+[[requirement]]
+id = "R2"
+name = "Signal names legal in the native tool"
+strength = "SHALL"
+rule = "Signal names adhere to the rules of the native tool in which the IP core is designed [p26-14]. Within that limit any signal name may be used for the WISHBONE signals [p26-16]."
+signals = ["interface port list", "native tool compile report"]
+check = "when the interface is compiled in its native tool, every WISHBONE signal name is accepted as legal"
+coverage = ["native language (VHDL, Verilog)", "signal names (as specified, different)"]
+from = ["p26-14", "p26-16"]
+pages = [26]
+status = "needs_review"
+rejection_reason = ""
+scope = "in_scope"
+scope_reason = ""
+
+[[requirement]]
+id = "R3"
+name = "Use of the specified signal names"
+strength = "SHOULD"
+rule = "The interface uses the signal names defined in the specification [p26-23]."
+signals = ["interface port list"]
+check = "on review of the port list, each WISHBONE signal carries the name defined in the specification"
+coverage = ["interface type (MASTER, SLAVE)", "WISHBONE interfaces on the core (one, several)"]
+from = ["p26-23"]
+pages = [26]
+status = "needs_review"
+rejection_reason = ""
+scope = "in_scope"
+scope_reason = ""
+
+[[requirement]]
+id = "R4"
+name = "Active high logic"
+strength = "SHALL"
+rule = "All WISHBONE interface signals use active high logic [p26-39]."
+signals = ["all WISHBONE interface signals"]
+check = "when a WISHBONE signal is asserted, it is at the high logic level, and when negated it is at the low level"
+coverage = ["interface type (MASTER, SLAVE, SYSCON)", "signal (each control signal present on the interface)"]
+from = ["p26-39"]
+pages = [26]
+status = "needs_review"
+rejection_reason = ""
+scope = "in_scope"
+scope_reason = ""
+
+[[requirement]]
+id = "R5"
+name = "MASTER outputs qualified by STB_O"
+strength = "SHALL"
+rule = """
+The MASTER qualifies ADR_O, DAT_O, SEL_O, WE_O and TAGN_O with STB_O [p37-18:19]. Each of them that is present is valid and stable from the assertion of STB_O until the phase ends in standard mode, or until the request is taken with STALL_I negated in pipelined mode [decided Q3].
+
+| Signal | Valid content |
+|---|---|
+| ADR_O | the address [p40-6] [p43-6] |
+| WE_O | negated for READ, asserted for WRITE [p29-24:26] |
+| SEL_O | where data is expected (READ) or placed (WRITE) [p28-45:47] |
+| DAT_O | the write data, in WRITE cycles [p43-7] |
+
+User defined tags follow the timing of their TAG TYPE [p38-32:33]: address tags TGA_O [p29-9:10] and data tags TGD_O [p28-3:5] are qualified by STB_O. Cycle tags TGC_O are also judged while STB_O is asserted [decided Q4]."""
+signals = ["CLK_I", "STB_O", "ADR_O, DAT_O, SEL_O and WE_O", "TGA_O, TGD_O and TGC_O", "ACK_I, ERR_I and RTY_I", "STALL_I"]
+check = "while STB_O is asserted for one phase, all qualified outputs hold the valid values of the requested transfer unchanged"
+coverage = ["signal (ADR_O, DAT_O for WRITE only, SEL_O, WE_O, TGA_O, TGD_O for WRITE only, TGC_O)", "operation (read, write)", "mode (standard, pipelined)", "phase length (minimum, extended by wait states or STALL_I)", "phase (first, later)"]
+from = ["p37-18:19", "p40-6", "p43-6", "p29-24:26", "p28-45:47", "p43-7", "p38-32:33", "p29-9:10", "p28-3:5"]
+pages = [28, 29, 37, 38, 40, 43]
+status = "needs_review"
+rejection_reason = ""
+scope = "in_scope"
+scope_reason = ""
+
+[[requirement]]
+id = "R6"
+name = "Bus ownership under LOCK"
+strength = "SHALL"
+rule = """
+While LOCK_O is asserted the current bus cycle is uninterruptible: once the transfer has started, the INTERCON grants the bus to no other MASTER until the current MASTER negates LOCK_O or CYC_O [p28-36:39]. The transfer has started as soon as the MASTER that is granted the bus has both CYC_O and LOCK_O asserted, even before its first STB_O [decided Q11]. A SLAVE that receives LOCK_I is accessed by a single MASTER only, until LOCK_I or CYC_I is negated [p30-3:5].
+
+To hold the access until the end of a BLOCK cycle, the MASTER keeps LOCK_O asserted until then [p47-15:16]."""
+signals = ["LOCK_O, CYC_O and STB_O of each MASTER", "bus grant", "SLAVE-side CYC_I, STB_I and LOCK_I"]
+check = "from the time the granted MASTER has CYC_O and LOCK_O asserted until it negates LOCK_O or CYC_O, the grant does not change and only this MASTER accesses the SLAVE"
+coverage = ["competing MASTER request (none, before the first STB_O, during the locked cycle)", "release (LOCK_O negated first, CYC_O negated first, both together)", "cycle type (SINGLE, BLOCK, RMW)"]
+from = ["p28-36:39", "p30-3:5", "p47-15:16"]
+pages = [28, 30, 47]
+status = "needs_review"
+rejection_reason = ""
+scope = "in_scope"
+scope_reason = ""
+
+[[requirement]]
+id = "R7"
+name = "SLAVE ignores the bus when not selected"
+strength = "SHALL"
+rule = """
+A SLAVE does not respond to any SLAVE signals while CYC_I is negated [p33-22]. It responds to other WISHBONE signals only when STB_I is asserted [p30-20:21].
+
+Asserting ACK_O, ERR_O or RTY_O is a response [p30-22:24] [p34-9:10]. A change of stored content is also a response; a change of DAT_O without a termination signal is not [decided Q13].
+
+Exceptions:
+
+- The SLAVE always responds to SYSCON signals [p33-23] [p30-21:22].
+- In pipelined mode, termination of requests taken earlier is asserted independently of STB_I [p32-27:28].
+- With WISHBONE Registered Feedback, termination may be asserted without checking STB_I [p70-14:16].
+- A single SLAVE on a point-to-point interface that always operates without wait states may hold ACK_O asserted [p36-14:16]."""
+signals = ["CYC_I", "STB_I", "WE_I, ADR_I, SEL_I and DAT_I", "ACK_O, ERR_O and RTY_O", "later read data on DAT_O"]
+check = "when bus inputs toggle while CYC_I or STB_I is negated, no termination signal becomes asserted, apart from the listed exceptions, and later reads return the unchanged content"
+coverage = ["selection (CYC_I negated with STB_I asserted, CYC_I asserted with STB_I negated, both negated)", "WE_I (asserted, negated)", "mode (standard, pipelined)", "earlier pipelined requests (none, outstanding)"]
+from = ["p33-22", "p30-20:21", "p30-22:24", "p34-9:10", "p33-23", "p30-21:22", "p32-27:28", "p70-14:16", "p36-14:16"]
+pages = [30, 32, 33, 34, 36, 70]
+status = "needs_review"
+rejection_reason = ""
+scope = "in_scope"
+scope_reason = ""
+
+[[requirement]]
+id = "R8"
+name = "Minimum RST_I assertion"
+strength = "SHALL"
+rule = "RST_I is asserted for at least one complete clock cycle on all WISHBONE interfaces [p31-48:49]. It may be asserted for more than one clock cycle and indefinitely [p31-51]."
+signals = ["RST_I", "CLK_I"]
+check = "on each assertion of RST_I, it remains asserted for at least one complete CLK_I cycle"
+coverage = ["reset length (exactly one clock cycle, several, held asserted)"]
+from = ["p31-48:49", "p31-51"]
+pages = [31]
+status = "needs_review"
+rejection_reason = ""
+scope = "in_scope"
+scope_reason = ""
+
+[[requirement]]
+id = "R9"
+name = "Interface initialization on reset"
+strength = "SHALL"
+rule = """
+Every WISHBONE interface, and all self-starting state machines and counters in it, initialize at the rising CLK_I edge following the assertion of RST_I [p31-44:45] [p32-5:6].
+
+They stay in the initialized state until the rising CLK_I edge that follows the negation of RST_I [p31-45:46] [p32-6:7].
+
+The interface reacts to RST_I at any time [p32-3]; a SLAVE does so also when CYC_I [p33-23] or STB_I [p30-20:22] is negated.
+
+The initialized state is the reset state the design defines for each state machine and counter [decided Q1]."""
+signals = ["CLK_I", "RST_I", "state machines of the WISHBONE interface", "counters of the WISHBONE interface"]
+check = "at the first rising CLK_I edge with RST_I asserted, all interface state machines and counters take their reset state and hold it until the rising edge following the negation of RST_I"
+coverage = ["interface type (MASTER, SLAVE)", "moment of reset (idle, during a phase, in a wait state, during a burst)", "reset length (one clock cycle, several)", "SLAVE selection at reset (CYC_I negated, only STB_I negated, both asserted)"]
+from = ["p31-44:45", "p32-5:6", "p31-45:46", "p32-6:7", "p32-3", "p33-23", "p30-20:22"]
+pages = [30, 31, 32, 33]
+status = "needs_review"
+rejection_reason = ""
+scope = "in_scope"
+scope_reason = ""
+
+[[requirement]]
+id = "R10"
+name = "STB_O and CYC_O negated during reset"
+strength = "SHALL"
+rule = """
+On a MASTER, STB_O and CYC_O are negated at the rising CLK_I edge following the assertion of RST_I and stay negated until the rising CLK_I edge that follows the negation of RST_I [p32-17:19].
+
+They may be asserted beginning at that latter edge [p32-22:23]. The state of all other MASTER signals is undefined in response to reset and is not judged [p32-19:20].
+
+This holds for a reset at any time [p32-3]."""
+signals = ["CLK_I", "RST_I", "STB_O", "CYC_O"]
+check = "from the rising CLK_I edge following RST_I assertion until the rising edge following its negation, STB_O and CYC_O are both negated"
+coverage = ["moment of reset (idle, during a phase, in a MASTER wait state, during a burst)", "reset length (one clock cycle, several)", "MASTER request pending at reset release (yes, no)"]
+from = ["p32-17:19", "p32-22:23", "p32-19:20", "p32-3"]
+pages = [32]
+status = "needs_review"
+rejection_reason = ""
+scope = "in_scope"
+scope_reason = ""
+
+[[requirement]]
+id = "R11"
+name = "SYSCON power-up reset"
+strength = "SHOULD"
+rule = "The SYSCON module asserts RST_O during a power-up condition [p32-30], keeps it asserted until all voltage levels and clock frequencies in the system are stabilized [p32-31:32], and negates it synchronously [p32-32:33]."
+signals = ["RST_O", "CLK_O", "supply and clock stable indication"]
+check = "on power-up, RST_O is asserted until voltages and clocks are stable and is then negated synchronously to CLK_O"
+coverage = ["last to stabilize (voltage, clock frequency)"]
+from = ["p32-30", "p32-31:32", "p32-32:33"]
+pages = [32]
+status = "needs_review"
+rejection_reason = ""
+scope = "in_scope"
+scope_reason = ""
+
+[[requirement]]
+id = "R12"
+name = "CYC_O spans the whole bus cycle"
+strength = "SHALL"
+rule = """
+A MASTER asserts CYC_O for the duration of SINGLE READ / WRITE, BLOCK and RMW cycles [p33-11:12]:
+
+- It is asserted no later than the rising CLK_I edge that qualifies the assertion of STB_O [p33-12:13].
+- It is negated no earlier than the rising CLK_I edge that qualifies the negation of STB_O [p33-13:14].
+- In a BLOCK cycle it stays asserted from the first to the last data transfer [p28-22:24].
+- In an RMW cycle it stays asserted during both halves [p56-5:6].
+- In pipelined mode it is negated only after the last ACK_I of the cycle is received [p36-32:33].
+
+The MASTER may assert CYC_O indefinitely [p33-16]."""
+signals = ["CLK_I", "CYC_O", "STB_O", "ACK_I, ERR_I and RTY_I"]
+check = "from the rising CLK_I edge at which STB_O is first asserted until the last transfer of the cycle is terminated, CYC_O is asserted"
+coverage = ["cycle type (SINGLE READ, SINGLE WRITE, BLOCK READ, BLOCK WRITE, RMW)", "mode (standard, pipelined)", "MASTER wait states between phases (none, one, several; BLOCK and RMW only)", "CYC_O assertion (with STB_O, before STB_O)", "outstanding pipelined transactions when STB_O is negated (one, several; pipelined only)"]
+from = ["p33-11:12", "p33-12:13", "p33-13:14", "p28-22:24", "p56-5:6", "p36-32:33", "p33-16"]
+pages = [28, 33, 36, 56]
+status = "needs_review"
+rejection_reason = ""
+scope = "in_scope"
+scope_reason = ""
+
+[[requirement]]
+id = "R13"
+name = "CYC_O not asserted indefinitely"
+strength = "SHOULD"
+rule = "A MASTER does not keep CYC_O asserted indefinitely [p33-18:20]. When it has no further transfer to make, it negates CYC_O at the rising CLK_I edge that ends the last transfer of the bus cycle [decided Q12]."
+signals = ["CLK_I", "CYC_O", "STB_O", "ACK_I, ERR_I and RTY_I"]
+check = "at the rising CLK_I edge that ends the last transfer, when the MASTER has no further transfer to make, CYC_O is negated"
+coverage = ["cycle type (SINGLE, BLOCK, RMW)", "next request (none, much later)"]
+from = ["p33-18:20"]
+pages = [33]
+status = "needs_review"
+rejection_reason = ""
+scope = "in_scope"
+scope_reason = ""
+
+[[requirement]]
+id = "R14"
+name = "Standard mode MASTER handshake"
+strength = "SHALL"
+rule = """
+In standard mode the MASTER asserts STB_O when it is ready to transfer data and keeps it asserted until ACK_I, ERR_I or RTY_I is asserted [p33-28:30]. The terminating signal is sampled at every rising CLK_I edge, and when it is asserted the phase ends and STB_O is negated [p33-30:31]; in a BLOCK cycle, which can transfer data on every clock cycle, STB_O may instead stay asserted for the next phase [p48-3:4] [p52-3:4].
+
+A cycle terminates only when both the termination signal and STB_O are asserted; a termination signal seen with STB_O negated ends nothing [p70-26:28].
+
+The MASTER:
+
+- waits through any number of SLAVE wait states [p40-17:18] [p43-17:18] [p57-5];
+- operates normally when the SLAVE holds ACK_I asserted [p36-18:19].
+
+The rule holds for each supported cycle type: SINGLE [p39-8:9], BLOCK [p47-20:21] and RMW [p56-8:9]."""
+signals = ["CLK_I", "CYC_O", "STB_O", "ACK_I, ERR_I and RTY_I"]
+check = "once STB_O is asserted, it stays asserted until a rising CLK_I edge samples a termination signal asserted, and exactly one phase completes at that edge"
+coverage = ["cycle type (SINGLE READ, SINGLE WRITE, BLOCK READ, BLOCK WRITE, RMW)", "SLAVE wait states (0, 1, several)", "termination signal (ACK_I, ERR_I if supported, RTY_I if supported)", "ACK_I (pulsed per phase, held asserted)", "MASTER wait states between phases (0, 1, several; BLOCK and RMW only)"]
+from = ["p33-28:30", "p33-30:31", "p48-3:4", "p52-3:4", "p70-26:28", "p40-17:18", "p43-17:18", "p57-5", "p36-18:19", "p39-8:9", "p47-20:21", "p56-8:9"]
+pages = [33, 36, 39, 40, 43, 47, 48, 52, 56, 57, 70]
+status = "needs_review"
+rejection_reason = ""
+scope = "in_scope"
+scope_reason = ""
+
+[[requirement]]
+id = "R15"
+name = "Standard mode cycle termination follows CYC_I and STB_I"
+strength = "SHALL"
+rule = """
+In standard mode ACK_O, ERR_O and RTY_O are generated in response to the logical AND of CYC_I and STB_I, so none is asserted for STB_I alone or CYC_I alone [p34-12:13]. They are asserted and negated in response to the assertion and negation of STB_I [p35-34:35], and every assertion of STB_I is answered by one of them [p30-22:24].
+
+The SLAVE may insert any number of wait states before the assertion [p40-17:18] [p43-17:18] [p57-5]. Negation takes place in the clock cycle in which CYC_I or STB_I is negated, before the next rising CLK_I edge [decided Q2].
+
+Permitted:
+
+- ACK_O tied to the AND of STB_I and CYC_I, if the SLAVE keeps pace with all MASTERs and ERR_I and RTY_I are not used [p34-4:7].
+- Other signals included in generating the termination signals [p34-15:16].
+- Assertion asynchronous to CLK_I [p35-37:38].
+
+Exceptions:
+
+- A SLAVE may hold ACK_O asserted on a point-to-point interface where it is the single SLAVE and always operates without wait states [p36-14:16].
+- With WISHBONE Registered Feedback, a SLAVE may assert termination without checking STB_I [p70-14:16], also while STB_O is negated [p70-24]."""
+signals = ["CLK_I", "CYC_I", "STB_I", "ACK_O, ERR_O and RTY_O"]
+check = "when CYC_I and STB_I are both asserted, a termination signal is asserted in response, and at every rising CLK_I edge with CYC_I or STB_I negated all termination signals are negated, apart from the listed exceptions"
+coverage = ["termination signal (ACK_O, ERR_O if supported, RTY_O if supported)", "inputs (CYC_I and STB_I asserted, only CYC_I, only STB_I)", "SLAVE wait states (0, 1, several)", "termination generation (asynchronous, registered)", "next phase (STB_I negated, STB_I kept asserted)"]
+from = ["p34-12:13", "p35-34:35", "p30-22:24", "p40-17:18", "p43-17:18", "p57-5", "p34-4:7", "p34-15:16", "p35-37:38", "p36-14:16", "p70-14:16", "p70-24"]
+pages = [30, 34, 35, 36, 40, 43, 57, 70]
+status = "needs_review"
+rejection_reason = ""
+scope = "in_scope"
+scope_reason = ""
+
+[[requirement]]
+id = "R16"
+name = "Mandatory interface signals"
+strength = "SHALL"
+rule = """
+The interface has at least these signals:
+
+| Interface | Signals |
+|---|---|
+| MASTER | ACK_I, CLK_I, CYC_O, RST_I, STB_O [p34-36] [p35-2] |
+| SLAVE | ACK_O, CLK_I, CYC_I, STB_I, RST_I [p35-2:3] |
+| MASTER or SLAVE providing the improved bandwidth of Registered Feedback | additionally CTI_O or CTI_I [p69-5:6] |
+| MASTER or SLAVE supporting incrementing burst cycles | additionally BTE_O or BTE_I [p70-41:42] |
+
+CYC_O and STB_O are both present even when they are driven by the same signal [p37-26:27]. All other signals are optional [p35-3:4]; for example the address array may be absent on FIFO interfaces [p28-18:19] [p29-35:36], and the use of tags is optional [p56-26]."""
+signals = ["interface port list"]
+check = "on inspection of the interface, every signal listed for its type and supported features is present"
+coverage = ["interface type (MASTER, SLAVE)", "burst support (Classic only, constant address burst, incrementing burst)", "CYC_O and STB_O source (separate, same signal; MASTER only)"]
+from = ["p34-36", "p35-2", "p35-2:3", "p69-5:6", "p70-41:42", "p37-26:27", "p35-3:4", "p28-18:19", "p29-35:36", "p56-26"]
+pages = [28, 29, 34, 35, 37, 56, 69, 70]
+status = "needs_review"
+rejection_reason = ""
+scope = "in_scope"
+scope_reason = ""
+
+[[requirement]]
+id = "R17"
+name = "Termination signal matches the outcome"
+strength = "SHALL"
+rule = """
+The SLAVE terminates each transfer with the signal for its outcome:
+
+| Outcome | Signal |
+|---|---|
+| Normal termination | ACK_O [p29-29:30] |
+| An error has occurred during the bus cycle, where ERR_O is supported | ERR_O [p35-6:8] |
+| The interface is busy and the cycle should be retried later, where RTY_O is supported | RTY_O [p35-11:13] |"""
+signals = ["ACK_O, ERR_O and RTY_O", "CYC_I and STB_I", "SLAVE error or busy stimulus"]
+check = "when a transfer terminates, the asserted termination signal is the one assigned to its outcome"
+coverage = ["outcome (normal, error if ERR_O supported, busy if RTY_O supported)", "operation (read, write)", "mode (standard, pipelined)"]
+from = ["p29-29:30", "p35-6:8", "p35-11:13"]
+pages = [29, 35]
+status = "needs_review"
+rejection_reason = ""
+scope = "in_scope"
+scope_reason = ""
+
+[[requirement]]
+id = "R18"
+name = "At most one termination signal"
+strength = "SHALL"
+rule = "A SLAVE that supports ERR_O or RTY_O never asserts more than one of ACK_O, ERR_O and RTY_O at any time [p35-16:17]."
+signals = ["ACK_O, ERR_O and RTY_O"]
+check = "at all times, at most one of ACK_O, ERR_O and RTY_O is asserted"
+coverage = ["supported signals (ERR_O only, RTY_O only, both)", "consecutive outcomes (same signal, different signals)", "coinciding causes (error alone, busy alone, error and busy together)"]
+from = ["p35-16:17"]
+pages = [35]
+status = "needs_review"
+rejection_reason = ""
+scope = "in_scope"
+scope_reason = ""
+
+[[requirement]]
+id = "R19"
+name = "INTERCON prevents deadlock"
+strength = "SHOULD"
+rule = """
+The INTERCON module is designed to prevent deadlock conditions [p35-22], such as a SLAVE terminating with ERR_O or RTY_O when the MASTER does not support these signals [p35-19:20].
+
+One solution is a watchdog timer that monitors the MASTER's STB_O and asserts ERR_I or RTY_I if the cycle exceeds a pre-defined time limit [p35-22:24]."""
+signals = ["MASTER STB_O", "MASTER ACK_I, ERR_I and RTY_I", "SLAVE termination signals"]
+check = "when a SLAVE gives no termination the MASTER can see, the INTERCON ends the cycle so that the bus becomes usable again"
+coverage = ["cause (SLAVE silent, ERR_O not supported by the MASTER, RTY_O not supported by the MASTER)"]
+from = ["p35-22", "p35-19:20", "p35-22:24"]
+pages = [35]
+status = "needs_review"
+rejection_reason = ""
+scope = "in_scope"
+scope_reason = ""
+
+[[requirement]]
+id = "R20"
+name = "STB_O and CYC_O driven directly from flip-flops"
+strength = "SHOULD"
+rule = "A MASTER has no intermediate logic gates between a registered flip-flop and the signal outputs STB_O and CYC_O [p35-28:29]."
+signals = ["synthesized netlist", "drivers of STB_O and CYC_O"]
+check = "on inspection of the netlist, STB_O and CYC_O are each driven directly by a flip-flop output"
+coverage = ["output (STB_O, CYC_O)"]
+from = ["p35-28:29"]
+pages = [35]
+status = "needs_review"
+rejection_reason = ""
+scope = "in_scope"
+scope_reason = ""
+
+[[requirement]]
+id = "R21"
+name = "Pipelined requests obey STALL_I"
+strength = "SHALL"
+rule = """
+In pipelined mode the MASTER outputs requests as long as STALL_I is low, and waits while STALL_I is asserted [p36-28:29]. No new transaction is initiated until STALL_I is negated [p84-8:9]. A request that meets STALL_I is repeated [p50-4:5] [p50-21] [p54-18], and STB_O is negated only once STALL_I is inactive [p54-21].
+
+The MASTER does not wait for ACK_I before outputting the next address/data word [p36-22:23] [p54-2:3]: once a request is taken with STALL_I negated, it is not held until its ACK_I. The MASTER may still pause between requests with STB_O negated, for any time and also while ACK_I is outstanding [decided Q14].
+
+The interconnect pipeline likewise pushes no requests while STALL_I is asserted [p36-29:30]."""
+signals = ["CLK_I", "CYC_O", "STB_O", "STALL_I", "ACK_I", "ADR_O, DAT_O, SEL_O and WE_O"]
+check = "at a rising CLK_I edge with STB_O and STALL_I asserted, the same request is still presented in the next cycle; with STB_O asserted and STALL_I negated, the next cycle shows the next request or STB_O negated, whether or not ACK_I has been received"
+coverage = ["STALL_I length (0, 1, several cycles)", "stalled request (first, middle, last of the cycle)", "operation (read, write)", "ACK_I for earlier requests (already received, outstanding)", "MASTER pause between requests (none, 1, several cycles)", "observed at (MASTER, interconnect pipeline)"]
+from = ["p36-28:29", "p84-8:9", "p50-4:5", "p50-21", "p54-18", "p54-21", "p36-22:23", "p54-2:3", "p36-29:30"]
+pages = [36, 50, 54, 84]
+status = "needs_review"
+rejection_reason = ""
+scope = "in_scope"
+scope_reason = ""
+
+[[requirement]]
+id = "R22"
+name = "Bus arbiter forwards the targeted STALL_O"
+strength = "SHOULD"
+rule = "In pipelined mode a bus arbiter uses a multiplexer to select the STALL_O of the targeted SLAVE and feeds it to the MASTER. This path is non registered [p36-25:27]."
+signals = ["STALL_O of each SLAVE", "MASTER STALL_I", "SLAVE selection"]
+check = "whenever a SLAVE is targeted, the MASTER's STALL_I equals that SLAVE's STALL_O in the same clock cycle"
+coverage = ["targeted SLAVE (first, last)", "targeted STALL_O (asserted, negated)", "STALL_O of the other SLAVEs (same, opposite)"]
+from = ["p36-25:27"]
+pages = [36]
+status = "needs_review"
+rejection_reason = ""
+scope = "in_scope"
+scope_reason = ""
+
+[[requirement]]
+id = "R23"
+name = "Pipelined MASTER accepts ACK_I at any time"
+strength = "SHALL"
+rule = "In pipelined mode the MASTER accepts ACK_I at any time after a transaction is initiated [p37-14:15]. Each ACK_I counts as one finished transaction, and the MASTER terminates the bus cycle by negating CYC_O after receiving the last one [p36-31:33]."
+signals = ["CLK_I", "CYC_O", "STB_O", "STALL_I", "ACK_I"]
+check = "after N transactions are initiated, the MASTER counts every ACK_I and ends the cycle after the Nth"
+coverage = ["ACK_I arrival (earliest cycle after initiation, while STB_O is asserted for later requests, while STALL_I is asserted, long after STB_O is negated)", "ACK_I spacing (back to back, with gaps)", "transactions per cycle (1, 2, several)"]
+from = ["p37-14:15", "p36-31:33"]
+pages = [36, 37]
+status = "needs_review"
+rejection_reason = ""
+scope = "in_scope"
+scope_reason = ""
+
+[[requirement]]
+id = "R24"
+name = "One termination per pipelined transaction"
+strength = "SHALL"
+rule = """
+In pipelined mode a transaction starts when these levels are present:
+
+| Transaction | Asserted | Negated |
+|---|---|---|
+| Read | CYC_I, STB_I | STALL, WE_I [p37-4:7] |
+| Write | CYC_I, STB_I, WE_I | STALL [p37-9:12] |
+
+A cycle of N transactions is terminated with a sequence of N ACK_I [p36-31:32]. Each rising CLK_I edge with ACK asserted counts as one, so ACK may stay asserted without a break for several transactions [p73-4] [p82-2]. ERR_O or RTY_O may take the place of ACK_O for a transaction, since the SLAVE answers with one of the three [p30-22:24].
+
+Termination is asserted independently of STB_I [p32-27:28]. The SLAVE may insert any number of wait states before asserting it [p45-17:18]."""
+signals = ["CLK_I", "CYC_I", "STB_I", "WE_I", "STALL_O", "ACK_O, ERR_O and RTY_O"]
+check = "for each rising CLK_I edge with CYC_I and STB_I asserted and STALL_O negated, the SLAVE gives exactly one termination, counted per rising CLK_I edge with a termination signal asserted, and none for a stalled request"
+coverage = ["operation (read, write)", "transactions per cycle (1, 2, more than the SLAVE queue holds)", "STALL_O (never asserted, asserted on a request)", "SLAVE wait states (0, 1, several)", "STB_I at termination (asserted, negated)", "successive terminations (ACK_O kept asserted, ACK_O negated in between)"]
+from = ["p37-4:7", "p37-9:12", "p36-31:32", "p73-4", "p82-2", "p30-22:24", "p32-27:28", "p45-17:18"]
+pages = [30, 32, 36, 37, 45, 73, 82]
+status = "needs_review"
+rejection_reason = ""
+scope = "in_scope"
+scope_reason = ""
+
+[[requirement]]
+id = "R25"
+name = "Cycle tag for multiple bus cycle types"
+strength = "SHOULD"
+rule = """
+A MASTER that supports more than one defined bus cycle over a common set of signal lines includes a cycle tag of TAG TYPE TGC_O that identifies each type of bus cycle [p38-38:41]:
+
+| Cycle | Signal name |
+|---|---|
+| SINGLE | SGL_O |
+| BLOCK | BLK_O |
+| RMW | RMW_O |
+
+The names are those recommended [p38-41:42]."""
+signals = ["SGL_O, BLK_O and RMW_O", "CYC_O", "STB_O"]
+check = "during each bus cycle of a MASTER with several cycle types, the cycle tag asserted is the one for the type being performed"
+coverage = ["cycle type (SINGLE, BLOCK, RMW)"]
+from = ["p38-38:41", "p38-41:42"]
+pages = [38]
+status = "needs_review"
+rejection_reason = ""
+scope = "in_scope"
+scope_reason = ""
+
+[[requirement]]
+id = "R26"
+name = "SLAVE read data qualified by termination"
+strength = "SHALL"
+rule = """
+The SLAVE qualifies DAT_O with ACK_O, ERR_O or RTY_O [p38-4:5]: read data is valid when ACK is asserted [p36-34] [p40-13:14]. Data tags attached to the read data are presented valid with it [p40-13].
+
+The data value is compared only for a termination with ACK_O; with ERR_O or RTY_O it is not judged [decided Q5]."""
+signals = ["CLK_I", "DAT_O", "TGD_O", "ACK_O, ERR_O and RTY_O", "ADR_I and SEL_I"]
+check = "in a read, at each rising CLK_I edge that samples ACK_O asserted for a transfer, DAT_O and its tags carry the data of the addressed location on the selected lanes"
+coverage = ["cycle type (SINGLE READ, BLOCK READ, read half of RMW)", "mode (standard, pipelined)", "SLAVE wait states (0, 1, several)", "data tag (absent, present)"]
+from = ["p38-4:5", "p36-34", "p40-13:14", "p40-13"]
+pages = [36, 38, 40]
+status = "needs_review"
+rejection_reason = ""
+scope = "in_scope"
+scope_reason = ""
+
+[[requirement]]
+id = "R27"
+name = "RMW cycle phase order"
+strength = "SHALL"
+rule = """
+Where RMW cycles are supported [p56-8:9], the first half of the cycle is a single read data transfer and the second half a write data transfer [p56-3:5]:
+
+1. The MASTER presents the address, negates WE_O and asserts STB_O for the read [p56-20:24].
+2. When the read is acknowledged it latches the data; it may negate STB_O for any number of wait states [p56-30:33] [p56-37].
+3. It asserts WE_O, presents the write data and the new bank select, and asserts STB_O for the write [p56-36] [p56-39:41].
+4. When the write is acknowledged it negates STB_O, which ends the RMW cycle [p57-4] [p57-8].
+
+The MASTER may negate CYC_O together with STB_O at that point [p57-8] or keep it asserted. The RMW cycle ends at the rising CLK_I edge that ends the acknowledged write in either case, and a later transfer under the same CYC_O belongs to a new cycle [decided Q20].
+
+The write goes to the same address as the read: ADR_O has the same value in both halves [decided Q15]."""
+signals = ["CLK_I", "CYC_O", "STB_O", "WE_O", "ADR_O", "ACK_I"]
+check = "when the MASTER performs an RMW cycle, the bus shows exactly one read transfer followed by one write transfer to the same address with CYC_O asserted throughout, and STB_O is negated at the rising CLK_I edge that ends the acknowledged write"
+coverage = ["MASTER wait states between the halves (0, 1, several)", "SLAVE wait states in each half (0, 1, several)", "CYC_O after the write (negated, kept asserted)"]
+from = ["p56-8:9", "p56-3:5", "p56-20:24", "p56-30:33", "p56-37", "p56-36", "p56-39:41", "p57-4", "p57-8"]
+pages = [56, 57]
+status = "needs_review"
+rejection_reason = ""
+scope = "in_scope"
+scope_reason = ""
+
+[[requirement]]
+id = "R28"
+name = "Transfer from lower to higher addresses"
+strength = "SHOULD"
+rule = "Interfaces transfer data sequentially from lower addresses to higher addresses [p61-10:11]."
+signals = ["ADR_O", "STB_O", "ACK_I"]
+check = "when an operand is split over several transfers, the address of each transfer is higher than that of the one before"
+coverage = ["transfers per operand (2, 4, 8)", "ordering (BIG ENDIAN, LITTLE ENDIAN)", "operation (read, write)"]
+from = ["p61-10:11"]
+pages = [61]
+status = "needs_review"
+rejection_reason = ""
+scope = "in_scope"
+scope_reason = ""
+
+[[requirement]]
+id = "R29"
+name = "Data organization on the data port"
+strength = "SHALL"
+rule = """
+Operands are placed on DAT_I / DAT_O by the ordering of Illustration 3-15 [p61-3] [p59-31] and by the organization given for 64-bit [p62-4] [p62-84], 32-bit [p63-4] [p63-59], 16-bit [p64-4] [p64-53:54] and 8-bit ports [p65-4] [p65-39:40].
+
+SEL marks the lanes with valid data: SEL_O for the MASTER [p28-45:47], SEL_I for the SLAVE [p30-11:13].
+
+Unit n is the BYTE, WORD, DWORD or QWORD number. Lanes are listed from the most significant (highest SEL) to SEL(0).
+
+| Port | Granularity | Lowest ADR bit | SEL lines | BIG ENDIAN units | LITTLE ENDIAN units |
+|---|---|---|---|---|---|
+| 64 | 8 | 3 | 7..0 | 0,1,2,3,4,5,6,7 | 7,6,5,4,3,2,1,0 [p62-5:23] |
+| 64 | 16 | 2 | 3..0 | 0,1,2,3 | 3,2,1,0 [p62-24:42] |
+| 64 | 32 | 1 | 1..0 | 0,1 | 1,0 [p62-43:61] |
+| 64 | 64 | 0 | 0 | 0 | 0 [p62-62:83] |
+| 32 | 8 | 2 | 3..0 | 0,1,2,3 then 4,5,6,7 | 3,2,1,0 then 7,6,5,4 [p63-5:21] |
+| 32 | 16 | 1 | 1..0 | 0,1 then 2,3 | 1,0 then 3,2 [p63-22:38] |
+| 32 | 32 | 0 | 0 | 0 then 1 | 0 then 1 [p63-39:58] |
+| 16 | 8 | 1 | 1..0 | 0,1 then 2,3 then 4,5 then 6,7 | 1,0 then 3,2 then 5,4 then 7,6 [p64-5:28] |
+| 16 | 16 | 0 | 0 | 0 to 3, one per address | 0 to 3, one per address [p64-29:52] |
+| 8 | 8 | 0 | 0 | 0 to 7, one per address | 0 to 7, one per address [p65-5:38] |
+
+Each SEL line covers one granule of the data port: SEL(0) the lowest bits, the highest SEL line the most significant bits [p62-8:14] [p63-8:14] [p64-11:17].
+
+BIG ENDIAN stores the most significant portion of an operand at the lower address, LITTLE ENDIAN at the higher address [p58-4:7]."""
+signals = ["ADR_O or ADR_I", "SEL_O or SEL_I", "DAT_O and DAT_I", "STB_O or STB_I"]
+check = "when an operand of known value and address is transferred, each of its units appears at the address and on the data lane, with the SEL line, given by the table"
+coverage = ["port size and granularity (64/8, 64/16, 64/32, 64/64, 32/8, 32/16, 32/32, 16/8, 16/16, 8/8)", "ordering (BIG ENDIAN, LITTLE ENDIAN)", "unit address (each unit within 64 bits)", "operand size (one granule, full port, larger than the port)", "operation (read, write)", "interface type (MASTER, SLAVE)"]
+from = ["p61-3", "p59-31", "p62-4", "p62-84", "p63-4", "p63-59", "p64-4", "p64-53:54", "p65-4", "p65-39:40", "p28-45:47", "p30-11:13", "p62-5:23", "p62-24:42", "p62-43:61", "p62-62:83", "p63-5:21", "p63-22:38", "p63-39:58", "p64-5:28", "p64-29:52", "p65-5:38", "p62-8:14", "p63-8:14", "p64-11:17", "p58-4:7"]
+pages = [28, 30, 58, 59, 61, 62, 63, 64, 65]
+status = "needs_review"
+rejection_reason = ""
+scope = "in_scope"
+scope_reason = ""
+
+[[requirement]]
+id = "R30"
+name = "New IP cores support Registered Feedback"
+strength = "SHOULD"
+rule = "New IP cores are designed to support WISHBONE Registered Feedback bus cycles [p69-19:21]."
+signals = ["CTI_O or CTI_I", "ACK_O or ACK_I"]
+check = "when a burst is requested, a new IP core performs it as a WISHBONE Registered Feedback bus cycle"
+coverage = ["interface type (MASTER, SLAVE)"]
+from = ["p69-19:21"]
+pages = [69]
+status = "needs_review"
+rejection_reason = ""
+scope = "in_scope"
+scope_reason = ""
+
+[[requirement]]
+id = "R31"
+name = "Burst continues until End-Of-Burst"
+strength = "SHALL"
+rule = """
+The MASTER shows the cycle type on CTI_O(2:0) [p69-26:27]:
+
+| CTI_O | Cycle |
+|---|---|
+| 000 | Classic cycle [p69-31] |
+| 001 | Constant address burst [p69-32] |
+| 010 | Incrementing burst [p69-33] |
+| 011, 100, 101, 110 | Reserved [p69-34:37] |
+| 111 | End-Of-Burst [p69-38] |
+
+A MASTER signalling a constant address burst [p76-8] or an incrementing burst [p80-3] initiates another cycle. It sets End-Of-Burst to signal the end of the current burst [p73-9], on the last transfer of the burst [p73-6:7]. A burst cut short by ERR_I or RTY_I is not judged [decided Q8].
+
+The MASTER may start a new cycle after End-Of-Burst [p73-11] and may use End-Of-Burst for a single access [p74-3]. It does not drive a Reserved code [decided Q7]."""
+signals = ["CLK_I", "CYC_O", "STB_O", "CTI_O", "ACK_I, ERR_I and RTY_I"]
+check = "after each acknowledged transfer with CTI_O 001 or 010 the MASTER makes another transfer, and the last transfer of the burst carries CTI_O 111"
+coverage = ["burst type (constant address, incrementing)", "burst length (1 with End-Of-Burst, 2, several)", "after the burst (cycle ends, new cycle starts at once)", "mode (standard, pipelined)", "MASTER wait states within the burst (0, several)"]
+from = ["p69-26:27", "p69-31", "p69-32", "p69-33", "p69-34:37", "p69-38", "p76-8", "p80-3", "p73-9", "p73-6:7", "p73-11", "p74-3"]
+pages = [69, 73, 74, 76, 80]
+status = "needs_review"
+rejection_reason = ""
+scope = "in_scope"
+scope_reason = ""
+
+[[requirement]]
+id = "R32"
+name = "Classic completion of non-burst and unsupported cycles"
+strength = "SHALL"
+rule = """
+Every WISHBONE Registered Feedback compatible core supports WISHBONE Classic bus cycles [p69-23:24]. An interface that supports CTI_I / CTI_O supports at least Classic cycle '000' and End-of-Burst '111' [p70-3:5].
+
+These are completed as though they were WISHBONE Classic cycles, i.e. CTI = '000':
+
+- cycles signalled Classic; the SLAVE terminates them as described for Classic cycles [p71-11:12];
+- burst types the interface does not support [p70-7:9];
+- burst extensions the interface does not support [p71-6:8];
+- cycles where only one of MASTER and SLAVE supports Registered Feedback [p69-9:12].
+
+In a supported constant address burst [p76-12:13] or incrementing burst [p80-8:9] the SLAVE may assert the termination signal for the next cycle as soon as the current cycle terminates. In the other cases it negates ACK after the transfer:
+
+- A Classic cycle gives no information about what the MASTER will do in the next cycle [p71-12:13], and the SLAVE negates ACK after each transfer [p72-4:5] [p72-20:21] [p73-2]. The same holds for the unsupported cycles, which are completed as Classic ones [p70-7:9] [p71-6:8].
+- At End-Of-Burst the SLAVE ends the burst by negating ACK after the transfer [p74-25] [p74-36] [p78-14] [p81-24].
+
+This negation, after Classic, unsupported and End-Of-Burst transfers alike, binds a SLAVE with registered termination in standard mode. ACK may stay asserted when another transfer follows at once and the SLAVE terminates asynchronously or is permitted to hold ACK_O, and in pipelined mode when another taken request is being terminated [decided Q16]."""
+signals = ["CLK_I", "CTI_O or CTI_I", "BTE_O or BTE_I", "CYC and STB", "STALL_O", "ACK_O, ERR_O and RTY_O"]
+check = "when a transfer is Classic, End-Of-Burst or of an unsupported burst type or extension, it completes with Classic termination, and in standard mode a SLAVE with registered termination negates the termination signal after it, before terminating a following transfer"
+coverage = ["interface type (MASTER, SLAVE)", "cycle (Classic '000', End-Of-Burst '111', unsupported constant address burst, unsupported incrementing burst, unsupported burst extension)", "other interface (Registered Feedback, Classic only)", "operation (read, write)", "termination generation (registered, asynchronous, ACK_O held)", "next transfer (none, following at once)", "mode (standard, pipelined)"]
+from = ["p69-23:24", "p70-3:5", "p71-11:12", "p70-7:9", "p71-6:8", "p69-9:12", "p76-12:13", "p80-8:9", "p71-12:13", "p72-4:5", "p72-20:21", "p73-2", "p74-25", "p74-36", "p78-14", "p81-24"]
+pages = [69, 70, 71, 72, 73, 74, 76, 78, 80, 81]
+status = "needs_review"
+rejection_reason = ""
+scope = "in_scope"
+scope_reason = ""
+
+[[requirement]]
+id = "R33"
+name = "Next transfer of a burst"
+strength = "SHALL"
+rule = """
+After a transfer signalled as constant address or incrementing burst, the next transfer has:
+
+| Field | Constant address burst | Incrementing burst |
+|---|---|---|
+| Operation (WE_O) | same [p76-8:9] | same [p80-3:4] |
+| SEL_O | same value [p76-9:10] | same value [p80-4:5] |
+| ADR_O | same value [p76-10] | incremented [p80-5] |
+
+The increment equals the data array size: 1 for 8-bit, 2 for 16-bit, 4 for 32-bit, etc. [p79-7:9]. It is judged as a byte address: where the lowest bit of ADR_O counts larger units, ADR_O advances by the increment divided by the unit size in bytes, e.g. by 1 on a 32-bit port with 32-bit granularity [decided Q17].
+
+The wrap size is set by BTE_O [p80-5:6]:
+
+| BTE_O | Address sequence |
+|---|---|
+| 00 | Linear [p70-36]: one increment more than the current address [p79-10:11] |
+| 01 | 4-beat wrap [p70-37] |
+| 10 | 8-beat wrap [p70-38] |
+| 11 | 16-beat wrap [p70-39] |
+
+In a wrapped burst the address LSBs are modulo the wrap size [p79-11:12]. In increments, a start at 2 gives 2-3-4-5 linear, 2-3-0-1 for wrap-4 and 2-3-4-5-6-7-0-1 for wrap-8 [p79-13:17]; Illustration 4-10 shows N+8, N+C, N, N+4 on a 32-bit array [p81-25].
+
+A wrap-4 burst longer than 4 beats goes on in the next block, at the same offset as its start: 1-2-3-0-5-6-7-4 and 2-3-0-1-6-7-4-5 [p79-13:17]. Wrap-8 and wrap-16 bursts longer than their wrap size go on in the same way [decided Q18].
+
+A burst cut short by ERR_I or RTY_I is not judged [decided Q8]."""
+signals = ["CLK_I", "STB_O", "CTI_O", "BTE_O", "ADR_O", "SEL_O", "WE_O", "ACK_I, ERR_I and RTY_I"]
+check = "on each transfer following one with CTI_O 001 or 010, WE_O and SEL_O are unchanged and ADR_O equals the address predicted from the start address, the beat number, CTI_O, BTE_O, the data array size and the port granularity"
+coverage = ["burst type (constant address, incrementing)", "BTE_O (00, 01, 10, 11; incrementing only)", "start address within the wrap block (first, middle, last; incrementing only)", "burst length (up to the wrap size, longer than the wrap size; wrapped only)", "data array size (8, 16, 32, 64; incrementing only)", "port granularity (8-bit, equal to the port size; incrementing only)", "operation (read, write)", "position (second transfer, across the wrap point, End-Of-Burst transfer)", "mode (standard, pipelined)"]
+from = ["p76-8:9", "p80-3:4", "p76-9:10", "p80-4:5", "p76-10", "p80-5", "p79-7:9", "p80-5:6", "p70-36", "p79-10:11", "p70-37", "p70-38", "p70-39", "p79-11:12", "p79-13:17", "p81-25"]
+pages = [70, 76, 79, 80, 81]
+status = "needs_review"
+rejection_reason = ""
+scope = "in_scope"
+scope_reason = ""
+
+[[requirement]]
+id = "R34"
+name = "Standard MASTER to pipelined SLAVE adaptation"
+strength = "SHALL"
+rule = """
+Where a standard MASTER is connected to a pipelined SLAVE, the STB_I signal to the SLAVE is changed [p83-10], because the MASTER holds STB_O until ACK_I [p83-11:13] while the SLAVE starts a new transaction when STB_I is asserted [p83-14:15], with CYC_I asserted and STALL negated [p37-4:12]. Each phase of the MASTER thus reaches the SLAVE as one transaction only.
+
+A request counts at a rising CLK_I edge [p87-16:17] with CYC_I and STB_I asserted and STALL negated [p37-4:12]. While STALL is asserted no transaction has started [p37-4:12], so a request held during a stall counts once, when it is taken, and is not withdrawn before that.
+
+A finite state machine is needed to supervise the bus activity [p83-16]. How it is built is not judged; the recommended form (should) has two states [p83-16:17]:
+
+1. idle: on STB_I, change to wait4ack [p83-18:19].
+2. wait4ack: on ACK_O, change to idle [p83-20:21].
+
+STB_I to the SLAVE can then be a function of the state and the MASTER's STB_O [p83-22:23]; in the examples, which do not look at STALL, it follows STB_O in idle and is negated otherwise [p83-24:27]."""
+signals = ["CLK_I", "MASTER STB_O", "SLAVE CYC_I", "SLAVE STB_I", "SLAVE STALL_O", "SLAVE ACK_O"]
+check = "for each phase of the standard MASTER, exactly one rising CLK_I edge has CYC_I and STB_I asserted and STALL_O negated at the SLAVE, and no further request is presented before ACK_O ends the phase"
+coverage = ["SLAVE latency to ACK_O (1, several cycles)", "STALL_O when the request is presented (negated, asserted for 1 cycle, asserted for several cycles)", "operation (read, write)", "next phase (STB_O negated, STB_O kept asserted)"]
+from = ["p83-10", "p83-11:13", "p83-14:15", "p37-4:12", "p87-16:17", "p83-16", "p83-16:17", "p83-18:19", "p83-20:21", "p83-22:23", "p83-24:27"]
+pages = [37, 83, 87]
+status = "needs_review"
+rejection_reason = ""
+scope = "in_scope"
+scope_reason = ""
+
+[[requirement]]
+id = "R35"
+name = "Pipelined MASTER to standard SLAVE adaptation"
+strength = "SHALL"
+rule = """
+Where a pipelined MASTER is connected to a standard SLAVE, pipelining in the MASTER is not put into use [p84-3:4]: no new transaction is initiated while an earlier one still awaits its termination.
+
+One possible solution is to assert STALL_I, since a MASTER with STALL_I asserted initiates no new transactions [p84-8:9]. STALL_I can be a function of ACK_O and CYC_I [p84-9:10]; in the examples it is negated while CYC_I is negated, and otherwise is the inverse of ACK_O [p84-11:14]. Other solutions are not excluded.
+
+A simple SLAVE that directly supports pipelined mode is excepted [p84-5:6]."""
+signals = ["CLK_I", "MASTER CYC_O, STB_O and STALL_I", "SLAVE ACK_O"]
+check = "while a transaction awaits ACK_O from the standard SLAVE, the MASTER initiates no further transaction"
+coverage = ["operation (read, write)", "SLAVE wait states (0, 1, several)", "transactions in the cycle (1, several)"]
+from = ["p84-3:4", "p84-8:9", "p84-9:10", "p84-11:14", "p84-5:6"]
+pages = [84]
+status = "needs_review"
+rejection_reason = ""
+scope = "in_scope"
+scope_reason = ""
+
+[[requirement]]
+id = "R36"
+name = "Simple SLAVE timing in pipelined mode"
+strength = "SHALL"
+rule = """
+A simple SLAVE not designed for pipelined mode supports it directly only if these characteristics are true [p85-3:4]:
+
+- ACK_O is registered [p85-5].
+- A read or write classic bus cycle always occupies two clock cycles [p85-6]."""
+signals = ["CLK_I", "CYC_I", "STB_I", "ACK_O"]
+check = "when such a SLAVE is accessed, ACK_O changes only at a rising CLK_I edge and the cycle takes exactly two clock cycles"
+coverage = ["operation (read, write)", "address (each kind of register or memory in the SLAVE)", "accesses (isolated, back to back)"]
+from = ["p85-3:4", "p85-5", "p85-6"]
+pages = [85]
+status = "needs_review"
+rejection_reason = ""
+scope = "in_scope"
+scope_reason = ""
+
+[[requirement]]
+id = "R37"
+name = "Receiver latches data at the qualifying clock edge"
+strength = "SHALL"
+rule = """
+The receiving interface latches the data, and its data tags, at the rising CLK_I edge given below.
+
+| Transfer | Receiver | Edge |
+|---|---|---|
+| Read, standard | MASTER | the edge that ends the phase with ACK_I asserted [p40-14:16] [p40-19:20] [p48-32:33] [p56-31:32] |
+| Read, pipelined | MASTER | the edge that samples ACK_I asserted [p41-14:19] [p50-25:26] |
+| Write, standard | SLAVE | the edge that ends the phase with ACK asserted [p43-15] [p43-19:20] [p57-6:7] |
+| Write, pipelined | SLAVE | the edge at which the request is taken, STB asserted and STALL negated [decided Q6] |
+| Write, simple SLAVE directly used in pipelined mode | SLAVE | rising clock edge 1 [p85-7], the first rising CLK_I edge after the edge at which the MASTER presents CYC_O and STB_O [p85-12:17] |
+
+This applies to each supported cycle type: SINGLE [p39-8:9], BLOCK [p47-20:21] and RMW [p56-8:9]."""
+signals = ["CLK_I", "STB_O or STB_I", "ACK_I or ACK_O", "STALL_I or STALL_O", "data and data tag inputs of the receiver", "later use of the data (read back, or MASTER application output)"]
+check = "when data changes directly before and after the qualifying edge, the value the receiver uses is the one present at that edge"
+coverage = ["operation (read, write)", "mode (standard, pipelined, simple SLAVE in pipelined mode for write)", "cycle type (SINGLE, BLOCK, RMW)", "SLAVE wait states (0, 1, several)", "data tag (absent, present)"]
+from = ["p40-14:16", "p40-19:20", "p48-32:33", "p56-31:32", "p41-14:19", "p50-25:26", "p43-15", "p43-19:20", "p57-6:7", "p85-7", "p85-12:17", "p39-8:9", "p47-20:21", "p56-8:9"]
+pages = [39, 40, 41, 43, 47, 48, 50, 56, 57, 85]
+status = "needs_review"
+rejection_reason = ""
+scope = "in_scope"
+scope_reason = ""
+
+[[requirement]]
+id = "R38"
+name = "STALL_I tied low for a simple SLAVE"
+strength = "SHOULD"
+rule = "Where a simple SLAVE directly supports pipelined mode, the MASTER input STALL_I is statically tied low, inactive [p85-9]."
+signals = ["MASTER STALL_I"]
+check = "at all times with a simple SLAVE connected directly to a pipelined MASTER, STALL_I is low"
+coverage = ["bus activity (idle, read, write)"]
+from = ["p85-9"]
+pages = [85]
+status = "needs_review"
+rejection_reason = ""
+scope = "in_scope"
+scope_reason = ""
+
+[[requirement]]
+id = "R39"
+name = "Inputs stable before the rising CLK_I edge"
+strength = "SHALL"
+rule = "All WISHBONE input signals are stable before the rising edge of CLK_I [p87-18:19]. The time available is the delay from a positive clock edge to the setup of the next stage, Tpd,clk-su = 1/Fclk [p87-7:10] [p87-14]."
+signals = ["CLK_I", "all WISHBONE input signals", "timing analysis report"]
+check = "at each rising CLK_I edge, every WISHBONE input has settled at least the setup time before the edge"
+coverage = ["interface type (MASTER, SLAVE)", "path (registered output to input, asynchronous termination loop)", "clock frequency (maximum)"]
+from = ["p87-18:19", "p87-7:10", "p87-14"]
+pages = [87]
+status = "needs_review"
+rejection_reason = ""
+scope = "in_scope"
+scope_reason = ""
+
+[[requirement]]
+id = "R40"
+name = "Outputs registered at the rising CLK_I edge"
+strength = "SHALL"
+rule = """
+CLK_I coordinates all activities of the internal logic within the WISHBONE interface, and all WISHBONE output signals are registered at the rising edge of CLK_I [p87-16:18].
+
+Exceptions:
+
+- ACK_O, ERR_O and RTY_O may be asserted asynchronously to CLK_I, through a combinatorial path from STB_I [p35-37:38].
+- DAT_O and TGD_O of a SLAVE that terminates asynchronously may be presented combinatorially together with the termination signal [decided Q19].
+- STALL, as STALL_O of a SLAVE or as the STALL_I that an arbiter or wrapper feeds to the MASTER, may be generated combinatorially [decided Q21]."""
+signals = ["CLK_I", "all WISHBONE output signals", "STB_I"]
+check = "whenever a WISHBONE output changes, other than STALL, an asynchronous termination signal or the DAT_O and TGD_O of a SLAVE that terminates asynchronously, the change follows a rising CLK_I edge"
+coverage = ["interface type (MASTER, SLAVE)", "output group (address and data, control, tags, termination, STALL)", "SLAVE termination generation (registered, asynchronous)", "STALL generation (registered, combinatorial)", "input changes between edges (none, present)"]
+from = ["p87-16:18", "p35-37:38"]
+pages = [35, 87]
+status = "needs_review"
+rejection_reason = ""
+scope = "in_scope"
+scope_reason = ""
+
+[[requirement]]
+id = "R41"
+name = "Operation independent of clock frequency"
+strength = "SHALL"
+rule = """
+The WISHBONE interface uses synchronous, RTL design methodologies that, given nearly infinitely fast gate delays, operate over a nearly infinite range of clock frequencies on CLK_I [p87-26:28].
+
+It is judged by zero-delay RTL simulation: the cycle-by-cycle behaviour is the same at every CLK_I frequency [decided Q9]."""
+signals = ["CLK_I", "all WISHBONE interface signals"]
+check = "when the same stimulus per clock cycle is applied at different CLK_I frequencies in zero-delay RTL simulation, all WISHBONE outputs are identical cycle by cycle"
+coverage = ["CLK_I frequency (very low, typical, very high)", "interface type (MASTER, SLAVE)"]
+from = ["p87-26:28"]
+pages = [87]
+status = "needs_review"
+rejection_reason = ""
+scope = "in_scope"
+scope_reason = ""
+
+[[requirement]]
+id = "R42"
+name = "CLK_I duty cycle"
+strength = "SHALL"
+rule = "CLK_I has a duty cycle no less than 40% and no greater than 60% [p88-6:7], also while the SYSCON module changes the frequency with a variable clock generator [p88-9:11]. The period in which a gated clock is stopped is not judged [decided Q10]."
+signals = ["CLK_I"]
+check = "in each CLK_I period of the running clock, the high time is 40% to 60% of the period"
+coverage = ["duty cycle (40%, 50%, 60%)", "clock generator (fixed, variable during a frequency change, gated directly after restart)"]
+from = ["p88-6:7", "p88-9:11"]
+pages = [88]
+status = "needs_review"
+rejection_reason = ""
+scope = "in_scope"
+scope_reason = ""
+
+[[requirement]]
+id = "R43"
+name = "Clean and monotonic clock edges"
+strength = "SHALL"
+rule = """
+The clock edges remain clean and monotonic:
+
+- when the SYSCON module changes the frequency of a variable clock generator [p88-9:11];
+- when a gated clock is stopped and started [p88-14:15]."""
+signals = ["CLK_O"]
+check = "when the clock frequency is changed or the clock is stopped or started, every clock edge is a single monotonic transition without glitches"
+coverage = ["event (frequency raised, frequency lowered, clock stopped, clock started)", "moment of the request (clock high, clock low)"]
+from = ["p88-9:11", "p88-14:15"]
+pages = [88]
+status = "needs_review"
+rejection_reason = ""
+scope = "in_scope"
+scope_reason = ""
+
+[[requirement]]
+id = "R44"
+name = "Gated clock stops low"
+strength = "SHALL"
+rule = "Where the SYSCON module uses a gated clock generator, the clock is stopped in the low logic state [p88-13:14]."
+signals = ["CLK_O"]
+check = "while the gated clock is stopped, CLK_O is low"
+coverage = ["moment of the stop request (clock high, clock low)", "stop length (short, long)"]
+from = ["p88-13:14"]
+pages = [88]
+status = "needs_review"
+rejection_reason = ""
+scope = "in_scope"
+scope_reason = ""
+
+[[permission]]
+from = ["p26-30"]
+permission = "Non-WISHBONE signals may be used with IP core interfaces."
+applies_to = "IP cores"
+requirements = ["R4"]
+
+[[permission]]
+from = ["p27-39:40"]
+permission = "RST_I may also be used to reset other parts of the IP core; this is not required."
+applies_to = "IP cores"
+requirements = []
+
+[[permission]]
+from = ["p35-6:9"]
+permission = "MASTER and SLAVE interfaces may support the ERR_I / ERR_O signals; the MASTER's response is not dictated."
+applies_to = "MASTER and SLAVE interfaces"
+requirements = ["R17"]
+
+[[permission]]
+from = ["p35-11:14"]
+permission = "MASTER and SLAVE interfaces may support the RTY_I / RTY_O signals; the MASTER's response is not dictated."
+applies_to = "MASTER and SLAVE interfaces"
+requirements = ["R17"]
+
+[[permission]]
+from = ["p37-21:22"]
+permission = "A MASTER that generates no wait states may assign STB_O and CYC_O the same signal."
+applies_to = "MASTER interfaces"
+requirements = ["R16"]
+
+[[permission]]
+from = ["p38-35:36"]
+permission = "A tag may be a non-arrayed signal although TAG TYPEs are specified as arrays."
+applies_to = "Tag signals"
+requirements = ["R1"]
+
+[[permission]]
+from = ["p39-11:12"]
+permission = "Interfaces may be designed without support for SINGLE READ or SINGLE WRITE cycles."
+applies_to = "MASTER and SLAVE interfaces"
+requirements = ["R14", "R37"]
+
+[[permission]]
+from = ["p47-23:24"]
+permission = "Interfaces may be designed without support for BLOCK cycles."
+applies_to = "MASTER and SLAVE interfaces"
+requirements = ["R14", "R37"]
+
+[[permission]]
+from = ["p56-11:12"]
+permission = "Interfaces may be designed without support for RMW cycles."
+applies_to = "MASTER and SLAVE interfaces"
+requirements = ["R14", "R37", "R27"]
+
+[[permission]]
+from = ["p69-15:16"]
+permission = "Interfaces may support WISHBONE Registered Feedback bus cycles."
+applies_to = "MASTER and SLAVE interfaces"
+requirements = ["R15"]
+
+[[permission]]
+from = ["p69-40:42"]
+permission = "Interfaces may support CTI_I / CTI_O, and may support only a limited number of burst types."
+applies_to = "MASTER and SLAVE interfaces"
+requirements = ["R32"]
+
+[[permission]]
+from = ["p70-11:12"]
+permission = "CTI_I may be assigned the default value '000' in description languages that allow default values for input ports."
+applies_to = "SLAVE interfaces"
+requirements = []
+
+[[permission]]
+from = ["p71-3:4"]
+permission = "Interfaces may support only a limited number of burst extensions."
+applies_to = "MASTER and SLAVE interfaces"
+requirements = ["R32"]
+
+[[permission]]
+from = ["p71-15"]
+permission = "A MASTER may signal Classic Cycle indefinitely."
+applies_to = "MASTER interfaces"
+requirements = ["R31"]
+
+[[permission]]
+from = ["p87-21"]
+permission = "The user's place and route tool may be used to enforce the clocking rule for inputs and outputs."
+applies_to = "Timing verification"
+requirements = []
+
+[[permission]]
+from = ["p88-3:4"]
+permission = "The IP core connected to a WISHBONE interface may include application specific timing requirements."
+applies_to = "IP cores"
+requirements = ["R41"]
+
+[[question]]
+from = ["p31-44:46", "p32-5:7", "p32-13:15", "p32-17:20"]
+question = "What is the initialized state that a reset must produce?"
+context = "The rules demand that interfaces, state machines and counters initialize [p31-44:46] [p32-5:7], and the text speaks of a pre-defined state without giving it [p32-13:15]. External values are given only for STB_O and CYC_O on a MASTER [p32-17:20], which has its own rule, so the general rule must reach the internal state."
+answer = "It is the reset state the design defines for each state machine and counter of its interface, checked on the internal state."
+decided = "It is the reset state the design defines for each state machine and counter of its interface, checked on the internal state."
+alternative = "It is only what can be seen outside: STB_O and CYC_O negated on a MASTER, and ACK_O, ERR_O and RTY_O negated on a SLAVE."
+accepted = false
+updated = ["R9"]
+
+[[question]]
+from = ["p34-12:13", "p35-34:35", "p40-19:22", "p43-19:22"]
+question = "By when must a standard mode SLAVE negate its termination signal after CYC_I or STB_I is negated?"
+context = "The rules ask for generation from the logical AND of CYC_I and STB_I [p34-12:13] and for negation in response to the negation of STB_I, and give no time [p35-34:35]. The SINGLE cycle descriptions list the negation of STB_O, CYC_O and ACK_I under the same clock edge [p40-19:22] [p43-19:22]. The stricter reading fits these."
+answer = "In the same clock cycle in which CYC_I or STB_I is negated, before the next rising CLK_I edge."
+decided = "In the same clock cycle in which CYC_I or STB_I is negated, before the next rising CLK_I edge."
+alternative = "At the next rising CLK_I edge after CYC_I or STB_I is negated, so that a purely registered ACK_O may stay asserted one cycle longer."
+accepted = false
+updated = ["R15"]
+
+[[question]]
+from = ["p37-18:19", "p40-23", "p44-2", "p42-2"]
+question = "For how long must a signal qualified with STB_O be valid?"
+context = "The rule only says that the signals are qualified with STB_O [p37-18:19]. The timing diagrams show them valid from the assertion of STB_O to its end [p40-23] [p44-2] [p42-2], and an asynchronous SLAVE needs them throughout."
+answer = "It is valid and stable for the whole time STB_O is asserted for that phase or request."
+decided = "It is valid and stable for the whole time STB_O is asserted for that phase or request."
+alternative = "It needs to be valid only at the rising CLK_I edge at which the phase completes or the request is taken."
+accepted = false
+updated = ["R5"]
+
+[[question]]
+from = ["p29-16:17", "p37-18:19", "p49-2", "p42-2"]
+question = "Which signal decides when a cycle tag TGC_O must be valid?"
+context = "The signal description says TGC_O is qualified by CYC_O [p29-16:17], but the labelled rule lists all tags TAGN_O under STB_O [p37-18:19]. The BLOCK and pipelined diagrams show TGC_O undefined while CYC_O is asserted and STB_O is negated [p49-2] [p42-2]."
+answer = "TGC_O must be valid while STB_O is asserted; in cycles with only CYC_O asserted it is not judged."
+decided = "TGC_O must be valid while STB_O is asserted; in cycles with only CYC_O asserted it is not judged."
+alternative = "TGC_O must be valid for the whole time CYC_O is asserted, including MASTER wait states and the wait for pipelined acknowledges."
+accepted = false
+updated = ["R5"]
+
+[[question]]
+from = ["p38-4:5", "p40-14", "p36-34", "p30-7:8", "p29-47"]
+question = "What must DAT_O carry when a read ends with ERR_O or RTY_O?"
+context = "The rule names all three signals as qualifiers of DAT_O [p38-4:5]. Valid data is tied only to ACK [p40-14] [p36-34], while RTY_O says that the interface is not ready to send data [p30-7:8] and ERR_O marks an abnormal termination [p29-47]."
+answer = "Any value; read data is compared only when the read ends with ACK_O."
+decided = "Any value; read data is compared only when the read ends with ACK_O."
+alternative = "The data of the addressed location must be valid with ERR_O and RTY_O as well as with ACK_O."
+accepted = false
+updated = ["R26"]
+
+[[question]]
+from = ["p45-19:21", "p46-2", "p37-9:12", "p36-22:23"]
+question = "At which edge does a pipelined SLAVE take the write data?"
+context = "The step list for the pipelined SINGLE WRITE places latching and the negation of STB_O at clock edge 2 [p45-19:21]. Its diagram shows DAT_O and STB_O valid only up to edge 1 [p46-2], write transactions start on STB with STALL negated [p37-9:12], and the MASTER moves on without waiting for ACK_I [p36-22:23]."
+answer = "At the rising CLK_I edge at which the request is taken, with STB asserted and STALL negated."
+decided = "At the rising CLK_I edge at which the request is taken, with STB asserted and STALL negated."
+alternative = "At the later rising CLK_I edge that samples ACK asserted, with the MASTER holding DAT_O until then."
+accepted = false
+updated = ["R37"]
+
+[[question]]
+from = ["p69-34:37", "p70-7:9"]
+question = "What may a MASTER do with the CTI_O codes marked Reserved?"
+context = "The table only marks the codes as Reserved and gives no rule for them [p69-34:37]. The fallback to Classic is written for unsupported burst types [p70-7:9], which these codes do not name. The stricter reading is taken."
+answer = "A MASTER never drives a Reserved code while STB_O is asserted."
+decided = "A MASTER never drives a Reserved code while STB_O is asserted."
+alternative = "A MASTER may drive a Reserved code, and the SLAVE treats the cycle as a Classic cycle."
+accepted = false
+updated = ["R31"]
+
+[[question]]
+from = ["p76-8", "p80-3", "p73-9", "p35-8:9", "p35-13:14"]
+question = "What must a MASTER do with the rest of a burst after ERR_I or RTY_I?"
+context = "The burst rules demand another cycle without naming an exception [p76-8] [p80-3] [p73-9]. The specification expressly does not dictate what the MASTER does in response to ERR_I [p35-8:9] or RTY_I [p35-13:14]."
+answer = "Nothing is prescribed: after ERR_I or RTY_I the MASTER may abandon or repeat the burst, and the burst rules are judged again from the next burst."
+decided = "Nothing is prescribed: after ERR_I or RTY_I the MASTER may abandon or repeat the burst, and the burst rules are judged again from the next burst."
+alternative = "The MASTER must still initiate the next transfer and finish the burst with End-Of-Burst."
+accepted = false
+updated = ["R31", "R33"]
+
+[[question]]
+from = ["p87-26:28", "p87-30:31"]
+question = "How is operation over a nearly infinite frequency range judged?"
+context = "The rule is stated for nearly infinitely fast gate delays, which only a zero-delay simulation provides [p87-26:28]. The text adds that no real interface is expected to run over such a range [p87-30:31], and gives no test."
+answer = "By zero-delay RTL simulation: the cycle-by-cycle behaviour must be the same at all simulated CLK_I frequencies."
+decided = "By zero-delay RTL simulation: the cycle-by-cycle behaviour must be the same at all simulated CLK_I frequencies."
+alternative = "By review of the design method only, confirming that the interface is synchronous RTL without delay elements."
+accepted = false
+updated = ["R41"]
+
+[[question]]
+from = ["p88-6:7", "p88-13:14", "p88-9:11", "p88-14:15"]
+question = "Does the duty cycle limit cover the time in which a gated clock is stopped?"
+context = "The duty cycle rule has no exception [p88-6:7], but the gated clock is permitted and must be stopped low [p88-13:14]. The variable clock text repeats the duty cycle limit [p88-9:11], while the gated clock text asks only for clean edges [p88-14:15]; the other reading would leave gated clocks without use."
+answer = "No. The limit is judged on the periods of the running clock; the stretched low time while the clock is stopped is left out."
+decided = "No. The limit is judged on the periods of the running clock; the stretched low time while the clock is stopped is left out."
+alternative = "Yes. Every interval between two rising edges, including one with a stop in it, must have 40% to 60% high time."
+accepted = false
+updated = ["R42"]
+
+[[question]]
+from = ["p28-37:39", "p33-6", "p33-28"]
+question = "When has the transfer started, so that a locked bus may no longer be granted to another MASTER?"
+context = "LOCK is asserted to request complete ownership of the bus, and the grant is fixed 'once the transfer has started' [p28-37:39]. A MASTER initiates a transfer cycle by asserting CYC_O [p33-6]. On the other side, STB_O is what shows that the MASTER is ready to transfer data [p33-28]. The first is the earliest visible event and the stricter reading."
+answer = "As soon as the MASTER that is granted the bus has both CYC_O and LOCK_O asserted, even before its first STB_O."
+decided = "As soon as the MASTER that is granted the bus has both CYC_O and LOCK_O asserted, even before its first STB_O."
+alternative = "Only when that MASTER asserts its first STB_O, so that the grant may still change before it."
+accepted = false
+updated = ["R6"]
+
+[[question]]
+from = ["p33-19:20", "p40-19:21", "p41-18:20", "p48-32:34"]
+question = "When should a MASTER with no further transfer to make negate CYC_O?"
+context = "The recommendation only says that CYC_O is not indefinitely asserted, and gives no time [p33-19:20]. The cycle descriptions negate CYC_O at the edge that ends the last transfer [p40-19:21] [p41-18:20] [p48-32:34]. A check without a time could never fail."
+answer = "At the rising CLK_I edge that ends the last transfer of the bus cycle."
+decided = "At the rising CLK_I edge that ends the last transfer of the bus cycle."
+alternative = "At any later time, as long as CYC_O is negated eventually."
+accepted = false
+updated = ["R13"]
+
+[[question]]
+from = ["p33-22", "p30-20:21", "p30-22:24", "p36-34", "p70-27:28"]
+question = "What counts as a response of a SLAVE that is not selected?"
+context = "The text forbids a response to any SLAVE signals without defining it [p33-22] [p30-20:21]. It calls the termination signals a response to STB_I [p30-22:24]. Read data is valid only when ACK is high [p36-34], and the other signals are only valid when STB is asserted [p70-27:28], so DAT_O alone carries no meaning."
+answer = "Asserting a termination signal or changing stored content. A change of DAT_O without a termination signal does not count."
+decided = "Asserting a termination signal or changing stored content. A change of DAT_O without a termination signal does not count."
+alternative = "Any change of a SLAVE output counts, also DAT_O following ADR_I without a termination signal."
+accepted = false
+updated = ["R7"]
+
+[[question]]
+from = ["p36-22:23", "p36-28", "p54-2:3", "p50-2:3", "p79-4"]
+question = "May a pipelined MASTER pause between requests while STALL_I is negated?"
+context = "The protocol list says the MASTER doesn't wait for ACK_I [p36-22:23] and outputs requests as long as STALL_I is low [p36-28]. Elsewhere new transactions only 'can' be performed before earlier ones are confirmed [p54-2:3], and transactions 'can be overlapping' [p50-2:3]. The pipelined constant address burst shows STB_O negated for one cycle between requests with STALL_I low [p79-4]."
+answer = "Yes. It may negate STB_O between requests for any time, also while ACK_I is outstanding, but it does not hold a taken request until its ACK_I."
+decided = "Yes. It may negate STB_O between requests for any time, also while ACK_I is outstanding, but it does not hold a taken request until its ACK_I."
+alternative = "No. While it has further transactions, it must present the next request in the cycle after the previous one is taken."
+accepted = false
+updated = ["R21"]
+
+[[question]]
+from = ["p56-3", "p56-39:41", "p57-10", "p73-2", "p72-7"]
+question = "Must the write of an RMW cycle go to the same address as the read?"
+context = "The cycle is used for indivisible semaphore operations [p56-3], and the steps for the write name new data and a new bank select but no new address [p56-39:41]. The diagram shows ADR_O valid without a break [p57-10], but Illustration 4-4 does so too [p73-2] although a new address is presented there [p72-7]."
+answer = "Yes, ADR_O has the same value in both halves."
+decided = "Yes, ADR_O has the same value in both halves."
+alternative = "No, ADR_O only has to be valid in each half and may change between them."
+accepted = false
+updated = ["R27"]
+
+[[question]]
+from = ["p72-4:5", "p72-20:21", "p74-36", "p78-14", "p81-24", "p35-37:38", "p36-14:16", "p73-4"]
+question = "Must every SLAVE negate ACK after a Classic, unsupported or End-Of-Burst transfer, even when another transfer follows at once?"
+context = "The step lists show the SLAVE negating ACK after each Classic transfer [p72-4:5] [p72-20:21] and after the last transfer of a burst [p74-36] [p78-14] [p81-24], in examples of synchronous termination. Asynchronous termination [p35-37:38] and a held ACK_O [p36-14:16] are permitted without an exception for these transfers, and pipelined mode shows one continuous ACK for successive Classic transactions [p73-4]."
+answer = "Only a SLAVE with registered termination in standard mode must. ACK may stay asserted for a transfer that follows at once if the SLAVE terminates asynchronously or is permitted to hold ACK_O, and in pipelined mode if another taken request is being terminated."
+decided = "Only a SLAVE with registered termination in standard mode must. ACK may stay asserted for a transfer that follows at once if the SLAVE terminates asynchronously or is permitted to hold ACK_O, and in pipelined mode if another taken request is being terminated."
+alternative = "Every SLAVE must negate ACK for at least one clock cycle after each such transfer."
+accepted = false
+updated = ["R32"]
+
+[[question]]
+from = ["p79-7:9", "p79-6", "p63-39:58"]
+question = "In which unit is the address increment of an incrementing burst judged?"
+context = "The increments 1, 2 and 4 for 8-, 16- and 32-bit data arrays are the array sizes in bytes [p79-7:9], and a burst accesses consecutive addresses [p79-6]. On a 32-bit port with 32-bit granularity ADR_O starts at bit 0 and consecutive DWORDs differ by 1 [p63-39:58], so an increment of 4 there would skip data. The text does not mention granularity where it gives the increments."
+answer = "As a byte address. ADR_O advances by the increment divided by the size in bytes of the unit that its lowest bit counts."
+decided = "As a byte address. ADR_O advances by the increment divided by the size in bytes of the unit that its lowest bit counts."
+alternative = "Literally on ADR_O, which advances by 4 on every 32-bit data array whatever the port granularity."
+accepted = false
+updated = ["R33"]
+
+[[question]]
+from = ["p79-13:22", "p79-11:12"]
+question = "How does a wrap-8 or wrap-16 burst go on after more beats than its wrap size?"
+context = "Table 4-3 shows eight beats, so only its wrap-4 column passes the wrap size, and there the burst goes on in the next block [p79-13:22]. The text says only that the address LSBs are modulo the wrap size [p79-11:12], which could also mean repeating the block."
+answer = "In the next block, at the same offset as its start, as Table 4-3 shows for wrap-4."
+decided = "In the next block, at the same offset as its start, as Table 4-3 shows for wrap-4."
+alternative = "It wraps again within the same block."
+accepted = false
+updated = ["R33"]
+
+[[question]]
+from = ["p87-17:18", "p35-37:38", "p56-27:29", "p57-10", "p35-40:41"]
+question = "Must the read data of a SLAVE that terminates asynchronously be registered at the rising CLK_I edge?"
+context = "All WISHBONE output signals are registered at the rising edge [p87-17:18], and the permission for asynchronous assertion names only the termination signals [p35-37:38]. The RMW steps, however, present the read data together with ACK in the setup phase before the clock edge [p56-27:29], and the diagram shows both starting between two rising edges [p57-10]. Asynchronous termination is said to give one data transfer per clock cycle [p35-40:41], which a read can reach only if its data comes with it."
+answer = "No. Its DAT_O and TGD_O may be presented combinatorially together with the termination signal."
+decided = "No. Its DAT_O and TGD_O may be presented combinatorially together with the termination signal."
+alternative = "Yes. Only the termination signals are excepted, and DAT_O and TGD_O change only after a rising CLK_I edge."
+accepted = false
+updated = ["R40"]
+
+[[question]]
+from = ["p56-8:9", "p57-8", "p33-16", "p33-19:20", "p56-5:6"]
+question = "Must the MASTER negate CYC_O at the end of an RMW cycle?"
+context = "Interfaces that support RMW cycles must conform to the timing of the section [p56-8:9], whose last step negates STB_O and CYC_O to indicate the end of the cycle [p57-8]. But a MASTER may assert CYC_O indefinitely, with no exception for RMW cycles [p33-16], and keeping it asserted is only recommended against [p33-19:20]. The section itself only says that CYC_O remains asserted during both halves [p56-5:6]."
+answer = "No. CYC_O may stay asserted after the RMW cycle. The cycle ends at the rising CLK_I edge that ends the acknowledged write, and a later transfer under the same CYC_O belongs to a new cycle."
+decided = "No. CYC_O may stay asserted after the RMW cycle. The cycle ends at the rising CLK_I edge that ends the acknowledged write, and a later transfer under the same CYC_O belongs to a new cycle."
+alternative = "Yes. CYC_O is negated together with STB_O at the edge that ends the write."
+accepted = false
+updated = ["R27"]
+
+[[question]]
+from = ["p87-17:18", "p35-37:38", "p36-25:27", "p84-9:14", "p84-17:18"]
+question = "Must STALL be registered at the rising CLK_I edge like the other WISHBONE outputs?"
+context = "All WISHBONE output signals are registered at the rising edge [p87-17:18], and the permission for asynchronous assertion names only the termination signals [p35-37:38]. However, the STALL path through a bus arbiter should be non registered [p36-25:27], and the wrapper examples derive STALL_I combinatorially from ACK_O and CYC_I [p84-9:14], with the result presented as a pipelined peripheral [p84-17:18]."
+answer = "No. STALL may be generated combinatorially, both as the output of a SLAVE and where an arbiter or wrapper feeds it to the MASTER."
+decided = "No. STALL may be generated combinatorially, both as the output of a SLAVE and where an arbiter or wrapper feeds it to the MASTER."
+alternative = "Yes. Only the termination signals are excepted, and STALL changes only after a rising CLK_I edge."
+accepted = false
+updated = ["R40"]
+
+[[uncited]]
+sentence = "p12-29:31"
+why = "defines the keywords; outside Chapters 2 to 6"
+
+[[uncited]]
+sentence = "p12-45"
+why = "defines the keywords; outside Chapters 2 to 6"
+
+[[uncited]]
+sentence = "p13-7"
+why = "defines the keywords; outside Chapters 2 to 6"
+
+[[uncited]]
+sentence = "p13-13"
+why = "defines the keywords; outside Chapters 2 to 6"
+
+[[uncited]]
+sentence = "p13-19"
+why = "out of scope, Section 1.4"
+
+[[uncited]]
+sentence = "p25-4:7"
+why = "chapter introduction and heading"
+
+[[uncited]]
+sentence = "p26-20:21"
+why = "informative observation on VHDL naming"
+
+[[uncited]]
+sentence = "p26-27"
+why = "informative observation"
+
+[[uncited]]
+sentence = "p27-7"
+why = "informative observation, rationale for active high logic"
+
+[[uncited]]
+sentence = "p27-11"
+why = "introduction; optional signals are settled with the mandatory signal list"
+
+[[uncited]]
+sentence = "p28-42"
+why = "describes the meaning of RTY_I; retry behaviour is left to the IP core supplier"
+
+[[uncited]]
+sentence = "p31-15"
+why = "introduction to reset"
+
+[[uncited]]
+sentence = "p31-40"
+why = "diagram note repeating that STB_O and CYC_O may be asserted after reset"
+
+[[uncited]]
+sentence = "p32-9:10"
+why = "informative observation, rationale"
+
+[[uncited]]
+sentence = "p32-41"
+why = "suggestion on non-WISHBONE asynchronous resets"
+
+[[uncited]]
+sentence = "p34-30:31"
+why = "narrative on the meaning of RTY_I; the MASTER's response is not dictated"
+
+[[uncited]]
+sentence = "p37-24"
+why = "informative observation repeating the CYC_O rule"
+
+[[uncited]]
+sentence = "p58-22"
+why = "example explaining granularity"
+
+[[uncited]]
+sentence = "p61-14"
+why = "informative observation"
+
+[[uncited]]
+sentence = "p66-37:38"
+why = "introduction explaining the synchronous termination wait state"
+
+[[uncited]]
+sentence = "p70-18:21"
+why = "informative observation explaining how a SLAVE can avoid the wait state"
+
+[[uncited]]
+sentence = "p70-31"
+why = "remark on future burst types"
+
+[[uncited]]
+sentence = "p71-20"
+why = "informative observation"
+
+[[uncited]]
+sentence = "p87-30:32"
+why = "informative observation, rationale"
+
+[[uncited]]
+sentence = "p87-35"
+why = "informative observation; an assumption about the target device clock distribution"

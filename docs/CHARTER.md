@@ -85,7 +85,7 @@ The *"bootstrap"* framing is intentional and honest: senior DV engineers rightly
 
 ## 6. Known Risks & Roadmap Priorities
 
-1. **Time-to-first-"aha!" for new users**: Drafting 65 to 72 dense pages takes about 700,000 to 830,000 tokens, which is much for a first try. Provide a fast **Wishbone B4 quickstart** and a committed public example (`examples/wishbone-b4/requirements.toml`, [#31](https://github.com/madsr2d2/BootstrapVP/issues/31)).
+1. **Time-to-first-"aha!" for new users**: Drafting 65 to 72 dense pages takes about 700,000 to 830,000 tokens, which is much for a first try. The committed [Wishbone B4 example](../examples/wishbone-b4/) opens on the review page without any. It is still an unreviewed draft: a human has to review it before it shows what a finished plan looks like.
 2. **No quality measurement of the present path is recorded**: How many binding rules a draft misses, and how often a reviewer corrects it, has to be measured before the results above can be claimed for it. A Specification too long for one request is drafted in parts that nothing joins.
 3. **One-off bootstrap vs. recurring daily value**: Bootstrapping a Verification Plan is a high-value one-off per spec/IP; **Half 2 — Testbench Auditing ([ADR 0013](adr/0013-testbench-auditing-is-skill-driven-and-tag-based.md), [#29](https://github.com/madsr2d2/BootstrapVP/issues/29))** is the recurring CI/PR workflow that makes teams keep using the tool every week.
 4. **Export ([#28](https://github.com/madsr2d2/BootstrapVP/issues/28)) & Public Launch ([#31](https://github.com/madsr2d2/BootstrapVP/issues/31))**: Add one-way export to StrictDoc / ReqIF ahead of public launch.

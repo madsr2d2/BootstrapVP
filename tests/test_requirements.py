@@ -2,6 +2,7 @@
 
 import subprocess
 import sys
+from pathlib import Path
 
 import pytest
 
@@ -55,3 +56,11 @@ def test_runs_at_the_same_time_lose_nothing(path):
     runs = [subprocess.Popen([*command, each], stdout=subprocess.DEVNULL) for each in asked]
     assert [run.wait() for run in runs] == [0] * 6
     assert len(read_requirements(path).question) == 6
+
+
+def test_the_public_example_is_in_the_present_form(tmp_path):
+    example = Path(__file__).resolve().parents[1] / "examples/wishbone-b4/requirements.toml"
+    file = read_requirements(example)
+    write_requirements(tmp_path / "again.toml", file)
+    assert len(file.requirement) == 44
+    assert (tmp_path / "again.toml").read_text() == example.read_text()
