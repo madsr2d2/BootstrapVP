@@ -78,7 +78,7 @@ def test_a_binding_line_that_nothing_cites_is_repaired_and_the_change_compared(d
     done = drafting.run({"requirements": [CLOSE], "permissions": [RED]}, faithful("R1"), repair(wider), faithful("R1"))
     assert done.returncode == 0, done.stderr
     assert drafting.steps() == ["Derive", "Compare", "Repair", "Compare"]
-    assert "Cite or explain: p1-3." in drafting.text(3)
+    assert "State and cite, or explain: p1-3." in drafting.text(3)
     assert '"id": "R1"' in drafting.text(3)  # whole, to be extended
     assert drafting.images(3) == drafting.images(4) == ["Page 1"]
     assert "0 findings left by code" in done.stdout

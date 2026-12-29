@@ -159,7 +159,7 @@ class Draft:
                         found.append({"id": about, "kind": "citation", "fix": f"There is no line {citation!r}."})
         left = [i for i, line in self.lines.items() if self.binding.search(line.text) and i not in accounted]
         if left:
-            found.append({"id": None, "kind": "unexplained", "fix": f"Cite or explain: {', '.join(left)}."})
+            found.append({"id": None, "kind": "unexplained", "fix": f"State and cite, or explain: {', '.join(left)}."})
         return found
 
     def compare(self, *, everything: bool) -> list[dict]:
