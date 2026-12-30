@@ -265,7 +265,7 @@ def test_a_pdf_that_cannot_be_opened_is_refused(drafting):
 def test_prompts_and_skills_name_no_protocol():
     """They serve every Specification: none may be fitted to one."""
     root = Path(__file__).resolve().parents[1]
-    files = [*PROMPTS.glob("*.md"), *(root / "skills").glob("*/SKILL.md")]
+    files = [*PROMPTS.glob("*.md"), *(root / "skills").glob("*/*.md")]
     assert len(files) == 6
     of_one = re.compile(r"\bCAN\b|\b(?:11898|MQTT|Wishbone|SOF|EOF|bus|buses|arbitration|dominant|recessive|bit[- ]stuffing)\b")
     assert {f.name: found for f in files if (found := of_one.findall(f.read_text()))} == {}
@@ -279,7 +279,7 @@ def test_every_step_knows_the_defaults_for_what_the_text_leaves_open(drafting):
 
 def test_the_agent_that_reviews_goes_by_the_same_defaults():
     defaults = (PROMPTS / "RULES.md").read_text().split("## Defaults")[1]
-    skill = (Path(__file__).resolve().parents[1] / "skills/bvp/SKILL.md").read_text()
+    skill = (Path(__file__).resolve().parents[1] / "skills/bootstrap-pv/REVIEW.md").read_text()
     listed = [line for line in defaults.splitlines() if line.startswith("- ")]
     assert len(listed) == 8 and "\n".join(listed) in skill
 

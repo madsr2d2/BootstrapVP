@@ -43,11 +43,18 @@ def repair(*changed: dict, accept: bool = True, **fields) -> dict:
     }  # fmt: skip
 
 
+def _outside() -> dict[str, str]:
+    """The environment without what the agent that runs the tests, or the user, has set."""
+    ours = ("BVP_", "CLAUDE", "OPENCODE", "ANTIGRAVITY", "GEMINI")
+    return {name: value for name, value in os.environ.items() if not name.startswith(ours)}
+
+
 class FakeClaude:
     """Runs a module with a ``claude`` that never calls a model."""
 
     def __init__(self, root: Path):
         self.root = root
+        self.env: dict[str, str] = {}
         (root / "bin").mkdir()
         claude = root / "bin/claude"
         claude.write_text(CLAUDE.format(python=sys.executable, root=str(root)))
@@ -58,7 +65,7 @@ class FakeClaude:
         (self.root / "replies.json").write_text(json.dumps(replies))
         return subprocess.run(
             [sys.executable, "-m", name, *arguments],
-            env=os.environ | {"PATH": f"{self.root / 'bin'}:{os.environ['PATH']}"},
+            env=_outside() | {"PATH": f"{self.root / 'bin'}:{os.environ['PATH']}", "BVP_HARNESS": "claude"} | self.env,
             capture_output=True, text=True, check=False,
         )  # fmt: skip
 

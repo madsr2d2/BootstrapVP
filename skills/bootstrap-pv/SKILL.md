@@ -1,6 +1,6 @@
 ---
 name: bootstrap-pv
-description: Turn a Specification PDF into reviewed Requirements with BootstrapVP (e.g. `/bootstrap-pv @my-standard.pdf`), or resume where an existing `bvp/` folder stands.
+description: Turn a Specification PDF into reviewed Requirements with BootstrapVP (`bvp`), e.g. `/bootstrap-pv @my-standard.pdf`, or resume where an existing `bvp/` folder stands. Also for all of the review - serve the review page, explain what is on screen ("this", "R4", "Q5"), and carry the user's answers and corrections through.
 ---
 
 # From a Specification PDF to Requirements
@@ -11,7 +11,7 @@ Licensed text, and all that is worded from it, stays in `bvp/local/` and `bvp/ou
 
 ## 1. See where it stands
 
-Run `bvp status`. If there are Requirements already, go on with their review: the `bvp` skill says how. A draft never overwrites them. For another PDF, or another run, agree on a second file with the user and give it as `--requirements`, here and to every later command.
+Run `bvp status`. If there are Requirements already, go on with their review, as [REVIEW.md](REVIEW.md), beside this file, says. A draft never overwrites them. For another PDF, or another run, agree on a second file with the user and give it as `--requirements`, here and to every later command.
 
 ## 2. Agree on what to run
 
@@ -25,8 +25,8 @@ Say once, with the proposal, roughly what it takes: about 700,000 tokens for 65 
 bvp draft <pdf> --pages 14-85 --scope "Clauses 5 to 8 and Annex A"
 ```
 
-Run it in the background: it takes minutes. `bvp draft --help` lists the choice of harness and model. Exit code 3 means that it stopped before the end, and it says why. Every reply is kept, so the same command goes on from there. Only after a stop at a `--cap` does it need a higher one, and another `--requirements` if that file was written.
+Run it in the background: it takes minutes. It drafts with the harness and the model of this session, and prints both: tell the user. Name others with `--harness` and `--model` only if the user asks for them, or if it cannot tell the model; then ask the user which one this session uses. The model must be able to read images. Exit code 3 means that it stopped before the end, and it says why. Every reply is kept, so the same command goes on from there, with the same harness and model: name those it printed if the session has changed to another. Only after a stop at a `--cap` does it need a higher one, and another `--requirements` if that file was written.
 
 ## 4. Report and review
 
-Read `bvp/out/draft/report.md`. Tell the user how many Requirements and questions there are, what the checks left open, and the tokens used. Then start the review with the `bvp` skill.
+Read `bvp/out/draft/report.md`. Tell the user how many Requirements and questions there are, what the checks left open, and the tokens used. Then read [REVIEW.md](REVIEW.md) and start the review.

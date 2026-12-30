@@ -1,11 +1,6 @@
----
-name: bvp
-description: Review Requirements with BootstrapVP (bvp) - see where the review stands, serve the review page, explain what is on screen, and carry the user's answers and corrections through.
----
-
 # Reviewing Requirements with `bvp`
 
-`bvp status` says how far the review is and what comes next. `bvp <command> --help` lists the options. To start from a PDF, use `/bootstrap-pv`.
+`bvp status` says how far the review is and what comes next. `bvp <command> --help` lists the options.
 
 Licensed text, and all that is worded from it, stays in the folders git ignores. Never put it in a commit, a pull request or an issue.
 

@@ -530,6 +530,8 @@ def main(argv: list[str] | None = None) -> int:
     draft = Draft(pages, images, args.scope, re.compile(rf"\b(?:{words})\b", re.IGNORECASE), model)
     source = source_of(args.pdf, numbers)
     say(f"{len(numbers)} pages, {len(draft.lines)} lines, {sum(bool(draft.binding.search(i.text)) for i in draft.lines.values())} that may bind")
+    others = "".join(f", {step} with {name}" for step, name in model.step_models.items())
+    say(f"Drafting with {model.harness}, model {model.model or 'not named'}{others}")
     finished = True
     try:
         draft.run()

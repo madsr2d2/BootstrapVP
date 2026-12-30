@@ -35,6 +35,8 @@ There is no limit unless you set one. With `--cap <tokens>`, it also ends with e
 
 ## Models
 
+Started from an agent, `bvp draft` uses that harness and the model of that session, in calls of its own without the chat. Gemini CLI does not say which model a session uses, so give `--model` there. In a plain terminal, name the harness with `--harness`.
+
 `bvp draft` takes `--harness` (`claude`, `agy`, `gemini`, `opencode`), `--model`, and `--step-model STEP=MODEL` for one of the steps `derive`, `compare` and `repair`. The variables `BVP_HARNESS`, `BVP_MODEL` and `BVP_STEP_MODELS` set the same.
 
 **A harness of your own.** `--harness` also takes a shell command, in which `{model}` stands for the model. It gets JSON with `model`, `system`, `text` and `images` (each with a `caption` and a `path`) on stdin, and prints:
@@ -62,6 +64,6 @@ The address has a port number because the one browsers leave out, port 80, needs
 | `BVP_HOME` | Where to clone BootstrapVP | `~/.local/share/bvp` |
 | `BVP_REPO` | The Git repository | this one |
 | `BVP_REF` | The branch or tag to install | `main` |
-| `BVP_SKIP_SKILLS` | `1` leaves the skills unlinked | `0` |
+| `BVP_SKIP_SKILLS` | `1` leaves the skill and the command unlinked | `0` |
 
-It links the skills into `~/.agents/skills`, `~/.claude/skills` and `~/.gemini/config/skills`. Run it again to update.
+It links the `bootstrap-pv` skill into `~/.agents/skills`, `~/.claude/skills` and `~/.gemini/config/skills`, and the `/bootstrap-pv` command for OpenCode into `~/.config/opencode/commands`. The `bvp` skill of earlier versions is removed. Run it again to update.

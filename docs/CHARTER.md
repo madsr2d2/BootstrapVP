@@ -32,7 +32,7 @@ The *"bootstrap"* framing is intentional and honest: senior DV engineers rightly
    Reading the PDF's lines (PyMuPDF only, no local models), checking every citation, ID stability and file I/O live in pure Python (`src/bvp/`). The package holds **zero LLM API keys** and never calls a model API: `bvp draft` starts the coding-agent harness the engineer already uses ([ADR 0004](adr/0004-cpu-only-pipeline-vision-through-claude.md), [ADR 0021](adr/0021-draft-from-pages-in-one-go.md)).
 
 2. **Agent harness is the control plane; Browser UI is the visual lens.**
-   Developers work in their coding agent (`agy`, Claude Code, OpenCode, Gemini CLI) via two thin skills (`skills/bootstrap-pv/SKILL.md`, `skills/bvp/SKILL.md`) anchored on live `bvp --help` and `bvp status`, for example with `/bootstrap-pv @my-standard.pdf` in their RTL/project repo. The browser UI (`bvp review`) is for what terminals do poorly: reading Requirements side by side with the highlighted PDF. It tells the agent what is on screen (`bvp review show`), so that the reviewer can simply ask about it.
+   Developers work in their coding agent (`agy`, Claude Code, OpenCode, Gemini CLI) via one thin skill (`skills/bootstrap-pv/`) anchored on live `bvp --help` and `bvp status`, for example with `/bootstrap-pv @my-standard.pdf` in their RTL/project repo. The browser UI (`bvp review`) is for what terminals do poorly: reading Requirements side by side with the highlighted PDF. It tells the agent what is on screen (`bvp review show`), so that the reviewer can simply ask about it.
 
 3. **Human steers and approves; Agent edits through a guarded CLI (no direct manual edit path).**
    By design, BootstrapVP is a **human/agent collaboration tool**, not a manual requirements editor:
@@ -49,7 +49,7 @@ The *"bootstrap"* framing is intentional and honest: senior DV engineers rightly
    Nothing in the code, the prompts or the skills is fitted to one Specification or protocol, and a test checks the prompts and skills for protocol terms. The words that may bind are an option (`--binding`), not a profile per standard.
 
 6. **Harness-agnostic.**
-   `bvp draft`, the one command that calls a model, accepts `--harness` (`claude`, `agy`, `gemini`, `opencode`, or any custom command speaking JSON over stdin/stdout), `--model`, and `--step-model STEP=MODEL`.
+   `bvp draft`, the one command that calls a model, uses the harness and the model of the session it is started from. It also accepts `--harness` (`claude`, `agy`, `gemini`, `opencode`, or any custom command speaking JSON over stdin/stdout), `--model`, and `--step-model STEP=MODEL`.
 
 7. **Local-first privacy ([ADR 0001](adr/0001-licensed-specifications-stay-local.md)).**
    Licensed PDFs and everything derived from them stay in gitignored paths (`bvp/local/`, `bvp/out/` via `bvp/.gitignore`, or `specs/local/`, `out/` here). The review page has no login and listens on all addresses by default: what can reach its port is up to the network. It answers only to IP addresses, `localhost`, its own name (`bootstrapvp.localhost`, or `bootstrapvp` on a network that knows it) and the name given with `--host`, so that no other web site can read it through the browser. All public demos, test fixtures, and examples use public-domain or open standards.

@@ -79,7 +79,7 @@ _Avoid_: Interpretation, guess
 What the deriving model calls an answer it gave itself, in its replies. In the review it is a Question that is answered.
 
 **Default**:
-A built-in rule for how to decide a kind of point the text leaves open, such as whether something is optional. The text goes before a Default, and a Default before a model's judgement. There are eight, the same in the prompts and in the `bvp` skill.
+A built-in rule for how to decide a kind of point the text leaves open, such as whether something is optional. The text goes before a Default, and a Default before a model's judgement. There are eight, the same in the prompts and in the `bootstrap-pv` skill.
 _Avoid_: Policy, convention
 
 **Open question**:

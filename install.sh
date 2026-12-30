@@ -7,7 +7,7 @@
 #   BVP_HOME        Where to clone BootstrapVP (default: ~/.local/share/bvp)
 #   BVP_REPO        Git repository URL (default: https://github.com/madsr2d2/BootstrapVP.git)
 #   BVP_REF         Branch or tag to install (default: main)
-#   BVP_SKIP_SKILLS Set to 1 to skip linking skills into ~/.agents/skills, ~/.claude/skills, and ~/.gemini/config/skills
+#   BVP_SKIP_SKILLS Set to 1 to skip linking the skill and the OpenCode command
 
 set -eu
 
@@ -50,15 +50,20 @@ fi
 info "Installing bvp CLI (Python 3.12 via uv)..."
 uv tool install --python 3.12 --force --editable "$BVP_HOME"
 
-# 4. Link agent skills for Antigravity (agy), Claude Code, OpenCode, etc.
+# 4. Link the agent skill for Antigravity (agy), Claude Code, OpenCode, etc.
 if [ "${BVP_SKIP_SKILLS:-0}" != "1" ]; then
     for target in "$HOME/.agents/skills" "$HOME/.claude/skills" "$HOME/.gemini/config/skills"; do
         mkdir -p "$target"
         ln -sfn "$BVP_HOME/skills/bootstrap-pv" "$target/bootstrap-pv"
-        ln -sfn "$BVP_HOME/skills/bvp" "$target/bvp"
-        if [ -L "$target/bvp-derive" ]; then rm "$target/bvp-derive"; fi  # linked by earlier versions
+        for old in bvp bvp-derive; do  # linked by earlier versions
+            if [ -L "$target/$old" ]; then rm "$target/$old"; fi
+        done
     done
-    info "Linked skills (bootstrap-pv, bvp) into ~/.agents/skills, ~/.claude/skills, and ~/.gemini/config/skills"
+    # OpenCode lists commands under "/", not skills.
+    commands="${XDG_CONFIG_HOME:-$HOME/.config}/opencode/commands"
+    mkdir -p "$commands"
+    ln -sfn "$BVP_HOME/opencode/bootstrap-pv.md" "$commands/bootstrap-pv.md"
+    info "Linked the bootstrap-pv skill for your agents, and /bootstrap-pv for OpenCode"
 fi
 
 echo ""
@@ -68,7 +73,7 @@ echo "Make sure ~/.local/bin is on your PATH, then try:"
 echo "  bvp --help"
 echo "  bvp status"
 echo ""
-echo "Or open your coding agent (agy, claude, opencode) in your RTL/project directory and run:"
+echo "Or open your coding agent (agy, claude, gemini, opencode) in your RTL/project directory and run:"
 echo "  /bootstrap-pv @my-standard.pdf"
 echo ""
 echo "The checkout is at: $BVP_HOME"

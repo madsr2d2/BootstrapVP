@@ -20,6 +20,7 @@ from pathlib import Path
 from pydantic import BaseModel, ValidationError
 
 from bvp.requirements import describe
+from bvp.session import session_harness, session_model
 
 PROMPTS = Path(__file__).parent / "prompts"
 
@@ -28,13 +29,13 @@ def say(message: str, *, error: bool = False) -> None:
     print(message, file=sys.stderr if error else sys.stdout, flush=True)
 
 
-HARNESS = os.environ.get("BVP_HARNESS", "claude")
 DEFAULT_MODELS: dict[str, str] = {
     "claude": "claude-opus-5-6",
     "agy": "gemini-4-neon-medium",
     "gemini": "auto",
     "opencode": "deepseek/deepseek-flash",
 }
+"""For a harness that is named, and is not the one the command is run from."""
 
 
 CHARACTERS_PER_TOKEN = 2.15
@@ -74,7 +75,7 @@ class Model:
     cap: int | None
     """Tokens all replies may take together; None for no limit."""
     model: str
-    harness: str = HARNESS
+    harness: str = "claude"
     step_models: dict[str, str] = field(default_factory=dict)
 
     def model_for(self, step: str) -> str:
@@ -360,11 +361,16 @@ def _tokens(reply: dict) -> int:
 def add_model_arguments(parser: argparse.ArgumentParser) -> None:
     """The flags that ``model_from`` reads."""
     parser.add_argument(
-        "--harness", default=HARNESS,
-        help=f"agent harness: {', '.join(DEFAULT_MODELS)}, or a custom shell command (default: %(default)s)",
+        "--harness", default=os.environ.get("BVP_HARNESS") or None,
+        help=f"agent harness: {', '.join(DEFAULT_MODELS)}, or a custom shell command "
+        "(default: $BVP_HARNESS if set, else the one this command is run from)",
     )  # fmt: skip
     defaults = ", ".join(f"{model} for {harness}" for harness, model in DEFAULT_MODELS.items())
-    parser.add_argument("--model", default=None, help=f"model ID (default: $BVP_MODEL if set, else {defaults})")
+    parser.add_argument(
+        "--model", default=None,
+        help="model ID (default: $BVP_MODEL if set, else the one of the session this command is run from; "
+        f"for another harness {defaults})",
+    )  # fmt: skip
     parser.add_argument(
         "--step-model", action="append", metavar="STEP=MODEL",
         help=f"override the model for one step of {', '.join(ROOM)} (repeatable)",
@@ -372,10 +378,18 @@ def add_model_arguments(parser: argparse.ArgumentParser) -> None:
 
 
 def model_from(parser: argparse.ArgumentParser, args: argparse.Namespace, out: Path) -> Model:
-    """The model the flags or their variables ask for, its replies kept in ``out``."""
+    """The model the flags or their variables ask for, else the session's; its replies kept in ``out``."""
     try:
         step_models = parse_step_models(args.step_model)
     except ValueError as error:
         parser.error(str(error))
-    model = args.model or os.environ.get("BVP_MODEL") or DEFAULT_MODELS.get(args.harness, "")
-    return Model(out, args.cap, model, harness=args.harness, step_models=step_models)
+    here = session_harness()
+    harness = args.harness or here
+    if not harness:
+        parser.error(f"not run from an agent harness: name one with --harness ({', '.join(DEFAULT_MODELS)})")
+    model = args.model or os.environ.get("BVP_MODEL")
+    if not model and harness == here:
+        model = session_model(harness)
+        if not model:
+            parser.error(f"cannot tell which model this {harness} session uses: name it with --model")
+    return Model(out, args.cap, model or DEFAULT_MODELS.get(harness, ""), harness=harness, step_models=step_models)

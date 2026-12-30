@@ -70,7 +70,7 @@ That draft read 66 pages and wrote **44 Requirements and 21 questions in 10½ mi
 curl -fsSL https://raw.githubusercontent.com/madsr2d2/BootstrapVP/main/install.sh | sh
 ```
 
-This works on macOS and Linux. It installs `uv` if needed, puts `bvp` on your `PATH`, and links the `bootstrap-pv` and `bvp` skills for your agents.
+This works on macOS and Linux. It installs `uv` if needed, puts `bvp` on your `PATH`, and adds one command, `/bootstrap-pv`, to your agents. Restart an agent that is open already.
 
 ## Try it without spending a token
 
@@ -96,8 +96,8 @@ It agrees with you on the pages and the scope, drafts the Requirements, and open
 The same steps by hand:
 
 ```sh
-# 1. Derive Requirements from the pages you name
-bvp draft my-standard.pdf --pages 14-85 --scope "Clauses 5 to 8 and Annex A"
+# 1. Derive Requirements from the pages you name, with claude, agy, gemini or opencode
+bvp draft my-standard.pdf --harness claude --pages 14-85 --scope "Clauses 5 to 8 and Annex A"
 
 # 2. Review them in the browser, beside the PDF
 bvp review   # open http://bootstrapvp.localhost:8765/
