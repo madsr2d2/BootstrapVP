@@ -1,7 +1,7 @@
 [project]
 name = "bootstrap-vp"
 version = "0.1.0"
-description = "Bootstrap audited Verification Plans from technical specification PDFs"
+description = "Turn a technical standard into Requirements you have signed off, ready for your agents to verify against"
 authors = [{ name = "madsr2d2" }]
 license = "MIT"
 license-files = ["LICENSE"]

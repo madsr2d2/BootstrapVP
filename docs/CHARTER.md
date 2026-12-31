@@ -4,9 +4,9 @@
 
 ## 1. Mission & Identity
 
-**BootstrapVP (`bvp`)** bootstraps audited, checker-sized **Verification Plans** (`requirements.toml`) from dense technical Specification PDFs — keeping the human verification engineer firmly in control through visual, PDF-linked review gates.
+Code is getting cheap; deciding what it must do is not. **BootstrapVP (`bvp`)** is for that decision. It bootstraps reviewed, checker-sized **Verification Plans** (`requirements.toml`) from dense technical Specification PDFs — keeping the human verification engineer firmly in control through visual, PDF-linked review gates.
 
-Once a Verification Plan is frozen, a companion skill audits tagged testbench checkers against the plan ([ADR 0013](adr/0013-testbench-auditing-is-skill-driven-and-tag-based.md), [#29](https://github.com/madsr2d2/BootstrapVP/issues/29)).
+The product is the approved plan. Once it is frozen, the engineer hands it to the agents or engineers who write the testbench, and their normal verification workflow takes over. An audit of testbench checkers against the plan is on hold ([ADR 0013](adr/0013-testbench-auditing-is-skill-driven-and-tag-based.md), [#29](https://github.com/madsr2d2/BootstrapVP/issues/29)).
 
 ---
 
@@ -17,7 +17,7 @@ Verification teams today face three incomplete options:
 | Category | Examples | Strength | Gap |
 | :--- | :--- | :--- | :--- |
 | **Enterprise EDA / ALM** | Cadence vManager, Synopsys VC Planner, Polarion, Jama, DOORS | Deep enterprise tracking & sign-off | Heavy, expensive, GUI-locked; engineers still read 150-page PDFs and transcribe requirements by hand. |
-| **Git-native requirements tools** | StrictDoc, Doorstop, TRLC, Sphinx-Needs, OpenFastTrace | Clean text formats, Git diffs, CI traceability | Zero PDF extraction; zero semantic auditing of whether a tagged checker actually enforces the spec. |
+| **Git-native requirements tools** | StrictDoc, Doorstop, TRLC, Sphinx-Needs, OpenFastTrace | Clean text formats, Git diffs, CI traceability | Zero PDF extraction; the requirements still have to be written by hand. |
 | **Generic PDF → LLM wrappers** | Chat-with-PDF / ad-hoc prompts | Fast initial demo | Silently drops table cells, mangles subscripts/formulas, hallucinates quotes, and produces 1,000+ unusable sentence fragments with no audit trail. |
 
 **Our wedge:** Combine **citations that code checks** (rules name the printed lines of the PDF they rest on, and every line that may bind is cited or explained) with **checker-sized LLM synthesis** (plan before writing, a fresh-context Comparison and repair, `signals`/`check`/`coverage` for each checker) and a **human review beside the highlighted PDF**, in a **plain-text, harness-agnostic** workflow.
@@ -59,6 +59,7 @@ The *"bootstrap"* framing is intentional and honest: senior DV engineers rightly
 ## 4. Explicit Non-Goals
 
 - **Not a "zero-human" autonomous verifier** — human visual sign-off on every Requirement is a feature, not a temporary crutch.
+- **Not a testbench generator, simulator or regression tool**: coding agents and the usual verification workflow do that, from the approved plan.
 - **Not a manual requirements editor** — the browser UI is intentionally a review and sign-off lens, not a form editor; edits flow through human/agent collaboration and the guarded CLI so citation grounding, PDF page numbers, and frozen IDs never silently drift.
 - **Not a hosted SaaS or ALM database** — `requirements.toml` stays a plain text file, which can be committed where the Specification's licence allows it. Teams that need an ALM get an export to StrictDoc/ReqIF, not built yet ([#28](https://github.com/madsr2d2/BootstrapVP/issues/28)).
 - **Not an LLM SDK/API wrapper** — rely on the agent harnesses engineers already authenticate and work in.
@@ -87,5 +88,6 @@ The *"bootstrap"* framing is intentional and honest: senior DV engineers rightly
 
 1. **Time-to-first-"aha!" for new users**: Drafting 65 to 72 dense pages takes about 700,000 to 830,000 tokens, which is much for a first try. The committed [Wishbone B4 example](../examples/wishbone-b4/) opens on the review page without any. It is still an unreviewed draft: a human has to review it before it shows what a finished plan looks like.
 2. **No quality measurement of the present path is recorded**: How many binding rules a draft misses, and how often a reviewer corrects it, has to be measured before the results above can be claimed for it. A Specification too long for one request is drafted in parts that nothing joins.
-3. **One-off bootstrap vs. recurring daily value**: Bootstrapping a Verification Plan is a high-value one-off per spec/IP; **Half 2 — Testbench Auditing ([ADR 0013](adr/0013-testbench-auditing-is-skill-driven-and-tag-based.md), [#29](https://github.com/madsr2d2/BootstrapVP/issues/29))** is the recurring CI/PR workflow that makes teams keep using the tool every week.
-4. **Export ([#28](https://github.com/madsr2d2/BootstrapVP/issues/28)) & Public Launch ([#31](https://github.com/madsr2d2/BootstrapVP/issues/31))**: Add one-way export to StrictDoc / ReqIF ahead of public launch.
+3. **One-off bootstrap vs. recurring daily value**: Bootstrapping a Verification Plan is a high-value one-off per spec/IP. The audit was meant to bring teams back every week; with it on hold, nothing in the tool does. We accept that for now, and put the effort into review.
+4. **The handover is untested**: No agent has written a checker from a reviewed Requirement yet. A trial on an open-source CAN FD core comes first, and shows what the plan lacks for that ([#29](https://github.com/madsr2d2/BootstrapVP/issues/29)).
+5. **Export ([#28](https://github.com/madsr2d2/BootstrapVP/issues/28)) & Public Launch ([#31](https://github.com/madsr2d2/BootstrapVP/issues/31))**: Add one-way export to StrictDoc / ReqIF ahead of public launch.

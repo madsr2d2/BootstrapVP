@@ -14,6 +14,13 @@
 
 An edited Requirement is to be reviewed again, and none can be accepted before the questions it rests on ([ADR 0020](adr/0020-unclear-points-are-decided-and-shown.md)).
 
+## How a draft is made
+
+1. **Derive.** The model gets the pages as images and as numbered lines, and writes Requirements that cite those lines.
+2. **Check.** Code finds citations of lines that do not exist, rules without a citation, and binding lines that nothing cites or explains.
+3. **Compare and repair.** A fresh model compares each Requirement with the text, and a repair settles the findings. What is still open goes into a report.
+4. **Review.** You accept the questions, then the Requirements that rest on them.
+
 ## Files
 
 | File | What it holds |

@@ -1,24 +1,18 @@
 # BootstrapVP (`bvp`)
 
-**From a technical standard to a verification plan. Your coding agent does the legwork, and you make the decisions.**
+**Code is getting cheap. Deciding what it must do is not.**
+
+Coding agents can already write a decent testbench. But they can't answer for *what* it should check. Standards are vague in places, and one rule can be spread over a paragraph, a table and an exception forty pages later. An agent that guesses will build a testbench that passes the wrong design.
+
+BootstrapVP is for that decision. Your agent drafts Requirements from the standard, each linked to the lines it came from. You settle what the standard leaves open, and sign off on each one.
+
+**The result is a plain file of approved Requirements**, each with a rule, what to check and what to cover. It is made to hand to the agents or engineers who write your testbench.
 
 ![Movie: in the browser, the engineer reads a Requirement beside the standard. In their own agent, they ask what a term means and whether two rules contradict each other, then overrule a decision of the draft. The agent changes the Requirement, and the engineer accepts it](docs/images/review.gif)
 
 <p align="center"><em>Above, the review page in your browser. Below, the coding agent you already use.</em></p>
 
-## The problem
-
-Before you can verify a design against a standard, someone has to turn the standard into requirements. That job is:
-
-- **Hard.** One rule can be spread over a paragraph, a table, a figure and an exception forty pages later. You have to find all of them and turn them into something a checker can judge.
-- **Slow.** It means reading a hundred dense pages or more, line by line, before the first checker is written.
-- **Easy to get wrong.** A missed "unless" becomes a checker that passes a broken design. And where the standard is vague, every engineer quietly fills the gap in their own way.
-
-Handing the whole job to an AI does not solve it. You get a long list that looks right, and no way to tell what it missed, made up or guessed. Someone still has to answer for the plan, and that is you.
-
-## The idea: you steer, your agent works
-
-BootstrapVP is not a button that writes your verification plan. It is a way for you and your coding agent to work through a standard together.
+## You decide, your agent does the legwork
 
 | Your agent | You |
 | :--- | :--- |
@@ -30,7 +24,7 @@ BootstrapVP is not a button that writes your verification plan. It is a way for 
 
 Between the two of you stands `bvp`, plain code that checks the work. It refuses citations of lines that do not exist, reports lines with a `shall` or `must` that nobody accounted for, and sends every edited Requirement back to you for review.
 
-**Use the agent you already have:** Claude Code, Antigravity (`agy`), Gemini CLI, OpenCode, or a command of your own. There is no new chat window to learn, and `bvp` needs no API key.
+**Use the agent you already have:** Claude Code, Antigravity (`agy`), Gemini CLI, OpenCode, or a command of your own. `bvp` needs no API key.
 
 ## What a review looks like
 
@@ -62,7 +56,19 @@ coverage = ["cycle type (SINGLE, BLOCK, RMW)", "next request (none, much later)"
 
 `[p33-18:20]` is page 33, lines 18 to 20. The standard says "not indefinitely" and gives no time, so a checker could never fail. `[decided Q12]` marks that the time was decided, not read. This is the draft, before the engineer in the movie changed it.
 
-That draft read 66 pages and wrote **44 Requirements and 21 questions in 10½ minutes**, with 698,200 tokens of Opus 5.6. All 186 lines with a binding word are cited or explained. How complete such a draft is has not been measured yet, which is why you review it.
+That draft read 66 pages and wrote **44 Requirements and 21 questions in 10½ minutes**, with 698,200 tokens of Opus 5.6. All 186 lines with a binding word are cited or explained. How complete such a draft is has not been measured yet, so look for missing rules too when you review.
+
+### Hand it on
+
+Once every Requirement is reviewed, `bvp review update freeze` makes the IDs final, so that a testbench can name them. Then ask the agent that writes your testbench, for example:
+
+```
+Write a checker for R13 in bvp/local/requirements.toml, and coverage for the cases
+it lists. Name the Requirement in both. Then break the rule in a copy of the design,
+and show me that the checker fails.
+```
+
+From here on it is your normal verification workflow. BootstrapVP does not generate or run testbenches.
 
 ## Install
 
@@ -111,13 +117,6 @@ bvp status
 
 About 65 dense pages take 700,000 tokens, in five calls at most. If a draft is interrupted, for example by a usage limit, the same command goes on where it stopped.
 
-## Under the hood
-
-1. **Derive.** The model gets the pages as images and as numbered lines, and writes Requirements that cite those lines.
-2. **Check.** Code finds citations of lines that do not exist, rules without a citation, and binding lines that nothing cites or explains.
-3. **Compare and repair.** A fresh model compares each Requirement with the text, and a repair settles the findings. What is still open goes into a report.
-4. **Review.** You accept the questions, then the Requirements that rest on them.
-
 ## Privacy
 
 - **Licensed text stays out of git.** `bvp` keeps its files in a `bvp/` folder and has git ignore them. The pages you draft from do go to the model of the harness you choose.
@@ -125,11 +124,11 @@ About 65 dense pages take 700,000 tokens, in five calls at most. If a draft is i
 
 ## Status
 
-Drafting, checking and reviewing work end to end. Next are export to StrictDoc and ReqIF ([#28](https://github.com/madsr2d2/BootstrapVP/issues/28)) and an audit of whether your testbench's checkers really check their Requirements ([#29](https://github.com/madsr2d2/BootstrapVP/issues/29)).
+Drafting, checking and reviewing work end to end. How well agents build checkers from a reviewed plan is what we try next. Export to StrictDoc and ReqIF is planned ([#28](https://github.com/madsr2d2/BootstrapVP/issues/28)).
 
 ## Documentation
 
-- [Reference](docs/REFERENCE.md): commands, files, models, a harness of your own, and addresses
+- [Reference](docs/REFERENCE.md): commands, how a draft is made, files, models, a harness of your own, and addresses
 - [Charter](docs/CHARTER.md): scope, principles and measurements
 - [Glossary](GLOSSARY.md): the terms used in code, skills and issues
 - [Decision records](docs/adr/): start with [ADR 0021](docs/adr/0021-draft-from-pages-in-one-go.md), which describes the present path
